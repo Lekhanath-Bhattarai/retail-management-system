@@ -1,0 +1,32 @@
+# --- Secrets and environment settings (NEVER commit) ---
+.env
+.env.*
+!.env.example
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# --- Django generated files ---
+staticfiles/
+media/
+*.sqlite3
+*.log
+
+# --- Database dumps and backups (may contain real business data) ---
+*.dump
+*.sql.gz
+backups/
+
+# --- Testing ---
+.pytest_cache/
+.coverage
+htmlcov/
+
+# --- Editor and operating system files ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
