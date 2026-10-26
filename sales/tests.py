@@ -253,6 +253,16 @@ class SalesViewTests(TestCase):
         self.assertEqual(summary["CREDIT"], Decimal("500.00"))
         self.assertEqual(summary["ESEWA"], Decimal("0.00"))
 
+    def test_bill_search_matches_every_word_including_products_sold(self):
+        tee = make_product(stock="5", name="Rijalco Single Tee 110 mm")
+        bill = sell(self.cashier, tee, "1", customer_name="Ram Shrestha", customer_phone="9800000001")
+        sell(self.cashier, self.product, "1", customer_name="Ram Shrestha", customer_phone="9800000001")
+        sell(self.cashier, tee, "1")
+        self.client.force_login(self.manager)
+        found = self.client.get(reverse("sales:sale_list"), {"q": "tee ram 110"}).context["page_obj"]
+        self.assertEqual([s.pk for s in found], [bill.pk])
+        self.assertEqual(found.paginator.count, 1)  # one row per bill, however many lines match
+
     def test_store_name_and_sales_history_in_top_bar(self):
         self.client.force_login(self.cashier)
         with override_settings(BARCODES={**settings.BARCODES, "SHOP_NAME": "Bishal Electronic"}, SHOP_ADDRESS="New Road"):

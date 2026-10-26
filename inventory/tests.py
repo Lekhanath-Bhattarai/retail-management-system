@@ -202,6 +202,50 @@ class InventoryViewTests(TestCase):
                 self.assertEqual(self.client.get(url).status_code, 200)
 
 
+class ProductSearchTests(TestCase):
+    """The POS search (every word, any order, exact code first) on every screen."""
+
+    def setUp(self):
+        self.tee = make_product(stock="3", name="Rijalco Single Tee 110 mm", sku="RIJALCO-1001", brand="Rijalco")
+        self.y = make_product(stock="3", name="Rijalco Single Y 110 mm", sku="RIJALCO-1002", brand="Rijalco")
+        self.client.force_login(make_user("Cashier"))
+
+    def test_product_list_matches_every_word_in_any_order(self):
+        found = self.client.get(reverse("inventory:product_list"), {"q": "tee 110 single"}).context["page_obj"]
+        self.assertEqual(list(found), [self.tee])
+        both = self.client.get(reverse("inventory:product_list"), {"q": "rijalco 110"}).context["page_obj"]
+        self.assertEqual(list(both), [self.tee, self.y])
+
+    def test_matches_while_typing_exact_code_first(self):
+        url = reverse("inventory:product_search")
+        found = self.client.get(url, {"q": "  single   110 "}).json()
+        self.assertEqual(found["q"], "single 110")
+        self.assertEqual([p["name"] for p in found["results"]], [self.tee.name, self.y.name])
+        first = self.client.get(url, {"q": "rijalco-1002"}).json()["results"][0]
+        self.assertEqual(first["url"], reverse("inventory:product_detail", args=[self.y.pk]))
+        self.assertEqual(self.client.get(url, {"q": " "}).json()["results"], [])
+
+    def test_whole_words_rank_first(self):
+        small = make_product(name='G.I. Nipple 1/2" x 12"')
+        big = make_product(name='G.I. Nipple 1-1/2" x 12"')
+        found = self.client.get(reverse("inventory:product_search"), {"q": "nipple 1/2 12"}).json()["results"]
+        self.assertEqual([p["name"] for p in found], [small.name, big.name])  # not by name: "1-" sorts before "1/"
+
+    def test_movement_list_matches_words_and_picked_codes(self):
+        url = reverse("inventory:movement_list")
+        found = self.client.get(url, {"q": "110 tee opening"}).context["page_obj"]
+        self.assertEqual([m.product for m in found], [self.tee])
+        picked = self.client.get(url, {"q": self.y.sku}).context["page_obj"]
+        self.assertEqual([m.product for m in picked], [self.y])
+
+    def test_search_boxes_have_matches_while_typing(self):
+        for url in [reverse("inventory:dashboard"), reverse("inventory:product_list"), reverse("inventory:movement_list")]:
+            with self.subTest(url=url):
+                page = self.client.get(url)
+                self.assertContains(page, "data-product-search=")
+                self.assertContains(page, reverse("inventory:product_search"))
+
+
 class AutoSkuTests(TestCase):
     """SKU left empty is made from the name; SKU locks with stock history (D17)."""
 

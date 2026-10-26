@@ -12,7 +12,8 @@
     <!-- Header Actions with Quick Search -->
     <div class="flex flex-wrap items-center gap-3">
         <form method="get" action="{% url 'inventory:product_list' %}" class="flex items-center gap-1">
-            <input type="text" name="q" placeholder="Scan or search SKU / name..." autocomplete="off" data-barcode-scan="open"
+            <input type="text" name="q" placeholder="Scan or search name, SKU, brand..." autocomplete="off" data-barcode-scan="open"
+                data-product-search="open" spellcheck="false"
                 class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 shadow-sm focus:border-blue-600 focus:outline-none w-48 sm:w-64">
             <button type="submit" class="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800">
                 Search

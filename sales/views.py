@@ -7,7 +7,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import DatabaseError
-from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, Sum
+from django.db.models import Count, DecimalField, Exists, ExpressionWrapper, F, OuterRef, Q, Sum
 from django.db.models.functions import Coalesce
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -20,6 +20,7 @@ from barcodes.products import find_product
 from core.numbers import ZERO_MONEY
 from core.roles import permission_required
 from inventory.models import Product
+from inventory.search import clean_query, search_products, word_match
 
 from . import counter, services
 from .models import Sale, SaleLineItem
@@ -80,31 +81,14 @@ def pos_cart(request):
 
 
 def _search_products(q: str, limit: int):
-    """
-    Products matching every word typed (name, SKU, barcode or brand), the closest
-    first: exact code, then names starting with the text, then the rest by name.
-    """
-    words = q.split()
-    products = Product.objects.filter(is_active=True)
-    for word in words:
-        products = products.filter(
-            Q(name__icontains=word) | Q(sku__icontains=word) | Q(barcode__icontains=word) | Q(brand__icontains=word)
-        )
-    ranked = sorted(
-        products.prefetch_related("packs")[:200],
-        key=lambda p: (
-            q.upper() not in (p.sku.upper(), (p.barcode or "").upper()),
-            not p.name.lower().startswith(q.lower()),
-            p.name.lower(),
-        ),
-    )
-    return ranked[:limit]
+    """Active products matching every word typed, the closest first (inventory.search)."""
+    return list(search_products(Product.objects.filter(is_active=True), q).prefetch_related("packs")[:limit])
 
 
 @login_required
 def pos_search(request):
     """Matches while typing in the POS search box (pos-counter.js shows them as a list)."""
-    q = " ".join(request.GET.get("q", "").split())[:100]
+    q = clean_query(request.GET.get("q", ""))
     results = []
     for product in _search_products(q, 10) if q else []:
         results.append({
@@ -266,12 +250,15 @@ def pos_checkout(request):
 def sale_list(request):
     qs = Sale.objects.with_payment_status().select_related("cashier", "void").order_by("-created_at", "-id")
 
-    q = request.GET.get("q", "").strip()
-    if q:
+    q = clean_query(request.GET.get("q", ""))
+    for word in q.split():
+        # Every word must match the bill, the customer or a product on the bill.
+        sold = SaleLineItem.objects.filter(word_match(word, "product__"), sale=OuterRef("pk"))
         qs = qs.filter(
-            Q(bill_number__icontains=q)
-            | Q(customer_name__icontains=q)
-            | Q(customer_phone__icontains=q)
+            Q(bill_number__icontains=word)
+            | Q(customer_name__icontains=word)
+            | Q(customer_phone__icontains=word)
+            | Exists(sold)
         )
 
     payment_method = request.GET.get("payment", "").strip()
