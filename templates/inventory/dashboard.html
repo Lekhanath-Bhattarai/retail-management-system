@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard — Retail Management System{% endblock %}
+
+{% block content %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Shop Overview</h1>
+        <p class="text-sm text-slate-600">Live inventory status and recent stock activity.</p>
+    </div>
+    
+    <!-- Header Actions with Quick Search -->
+    <div class="flex flex-wrap items-center gap-3">
+        <form method="get" action="{% url 'inventory:product_list' %}" class="flex items-center gap-1">
+            <input type="text" name="q" placeholder="Quick search SKU / name..."
+                class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 shadow-sm focus:border-blue-600 focus:outline-none w-48 sm:w-64">
+            <button type="submit" class="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800">
+                Search
+            </button>
+        </form>
+
+        <a href="{% url 'inventory:product_list' %}" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            Browse Catalogue
+        </a>
+        <a href="{% url 'inventory:product_create' %}" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500">
+            + Add Product
+        </a>
+    </div>
+</div>
+
+<!-- POS Quick Launch Banner -->
+<div class="mb-8 rounded-lg border border-emerald-200 bg-emerald-50 p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+    <div>
+        <h2 class="text-lg font-bold text-emerald-900">Ready to make a sale?</h2>
+        <p class="text-sm text-emerald-700">Open the POS counter to scan items, manage the cart, and print customer bills.</p>
+    </div>
+    <a href="{% url 'sales:pos_counter' %}" class="rounded-md bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-500 flex items-center gap-2">
+        <span>⚡ Open POS Billing Counter</span>
+    </a>
+</div>
+
+<!-- Summary Metrics ... -->
+<div class="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Active Products</p>
+        <p class="mt-2 text-2xl font-bold text-slate-900">{{ total_products }}</p>
+    </div>
+    <div class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-amber-700">Low Stock Items</p>
+        <p class="mt-2 text-2xl font-bold text-amber-700">{{ low_stock_count }}</p>
+        <a href="{% url 'inventory:product_list' %}?stock=low" class="mt-1 inline-block text-xs font-medium text-blue-600 hover:underline">View low stock &rarr;</a>
+    </div>
+    <div class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-red-700">Out of Stock</p>
+        <p class="mt-2 text-2xl font-bold text-red-700">{{ out_of_stock_count }}</p>
+        <a href="{% url 'inventory:product_list' %}?stock=out" class="mt-1 inline-block text-xs font-medium text-blue-600 hover:underline">View out of stock &rarr;</a>
+    </div>
+    <div class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Inventory Cost Value</p>
+        <p class="mt-2 text-2xl font-bold text-slate-900">NPR {{ total_inventory_cost|floatformat:2 }}</p>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+<!-- Low Stock Alert Table -->
+    <div class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+            <h2 class="text-base font-semibold text-slate-900">Low &amp; Out-of-Stock Alerts</h2>
+            <a href="{% url 'inventory:product_list' %}?stock=low" class="text-xs font-medium text-blue-600 hover:underline">See all</a>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-sm">
+                <thead class="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-600">
+                    <tr>
+                        <th class="px-4 py-3">Product</th>
+                        <th class="px-4 py-3 text-right">Current</th>
+                        <th class="px-4 py-3 text-right">Reorder At</th>
+                        <th class="px-4 py-3 text-right">Action</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200">
+                    {% for prod in low_stock_products %}
+                    <tr class="hover:bg-slate-50">
+                        <td class="px-4 py-3">
+                            <a href="{% url 'inventory:product_detail' prod.pk %}" class="font-medium text-slate-900 hover:text-blue-600">{{ prod.name }}</a>
+                            <div class="text-xs text-slate-500">{{ prod.sku }} &middot; {{ prod.category.name }}</div>
+                        </td>
+                        <td class="whitespace-nowrap px-4 py-3 text-right font-semibold {% if prod.current_stock == 0 %}text-red-700{% else %}text-amber-700{% endif %}">
+                            {{ prod.current_stock|floatformat:-3 }} {{ prod.unit }}
+                        </td>
+                        <td class="whitespace-nowrap px-4 py-3 text-right text-slate-600">
+                            {{ prod.reorder_threshold|floatformat:-3 }} {{ prod.unit }}
+                        </td>
+                        <td class="whitespace-nowrap px-4 py-3 text-right">
+                            <a href="{% url 'inventory:stock_adjust' prod.pk %}" class="inline-flex items-center gap-1 rounded-md border border-blue-600 px-3 py-1.5 text-xs font-semibold text-blue-600 hover:bg-blue-50">
+                                <span>+</span> Restock
+                            </a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4" class="px-4 py-6 text-center text-slate-500">All active products are above their reorder thresholds.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Recent Stock Movements -->
+    <div class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+            <h2 class="text-base font-semibold text-slate-900">Recent Stock Movements</h2>
+            <a href="{% url 'inventory:movement_list' %}" class="text-xs font-medium text-blue-600 hover:underline">Full ledger</a>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-sm">
+                <thead class="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-600">
+                    <tr>
+                        <th class="px-4 py-3">Date / Time</th>
+                        <th class="px-4 py-3">Product</th>
+                        <th class="px-4 py-3">Type</th>
+                        <th class="px-4 py-3 text-right">Change</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200">
+                    {% for m in recent_movements %}
+                    <tr class="hover:bg-slate-50">
+                        <td class="whitespace-nowrap px-4 py-3 text-xs text-slate-500">
+                            {{ m.created_at|date:"Y-m-d H:i" }}
+                        </td>
+                        <td class="px-4 py-3">
+                            <a href="{% url 'inventory:product_detail' m.product.pk %}" class="font-medium text-slate-900 hover:text-blue-600">{{ m.product.sku }}</a>
+                            <div class="text-xs text-slate-500">{{ m.reason }}</div>
+                        </td>
+                        <td class="px-4 py-3 text-xs font-medium text-slate-700">
+                            {{ m.get_movement_type_display }}
+                        </td>
+                        <td class="whitespace-nowrap px-4 py-3 text-right font-semibold {% if m.quantity_change > 0 %}text-emerald-700{% else %}text-red-700{% endif %}">
+                            {% if m.quantity_change > 0 %}+{% endif %}{{ m.quantity_change|floatformat:-3 }} {{ m.product.unit }}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4" class="px-4 py-6 text-center text-slate-500">No stock movements recorded yet.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

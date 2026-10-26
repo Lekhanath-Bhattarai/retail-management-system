@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Retail Management System{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @media print {
+            .no-print { display: none !important; }
+            body { background: #ffffff !important; }
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+    {% if user.is_authenticated %}
+    <!-- Top Navigation -->
+    <header class="no-print bg-slate-900 text-white shadow-sm">
+        <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+            <div class="flex items-center gap-6">
+                <a href="{% url 'inventory:dashboard' %}" class="text-lg font-bold tracking-tight text-white">
+                    RMS <span class="text-xs font-normal text-slate-400">Electronics &amp; Hardware</span>
+                </a>
+                <nav class="flex flex-wrap items-center gap-1 text-sm font-medium">
+                    <a href="{% url 'inventory:dashboard' %}" class="rounded-md px-3 py-1.5 hover:bg-slate-800">Dashboard</a>
+                    <a href="{% url 'inventory:product_list' %}" class="rounded-md px-3 py-1.5 hover:bg-slate-800">Products</a>
+                    <a href="{% url 'sales:pos_counter' %}" class="rounded-md bg-emerald-600/20 px-3 py-1.5 text-emerald-400 hover:bg-emerald-600/30">⚡ POS Counter</a>
+                    <a href="{% url 'inventory:category_list' %}" class="rounded-md px-3 py-1.5 hover:bg-slate-800">Categories</a>
+                    <a href="{% url 'inventory:movement_list' %}" class="rounded-md px-3 py-1.5 hover:bg-slate-800">Stock Ledger</a>
+                    <a href="{% url 'sales:sales_report' %}" class="rounded-md px-3 py-1.5 hover:bg-slate-800">Reports</a>
+                </nav>
+            </div>
+            <div class="flex items-center gap-3 text-sm">
+                <a href="{% url 'inventory:product_create' %}" class="rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-500">
+                    + Add Product
+                </a>
+                <span class="hidden text-slate-300 sm:inline">{{ user.username }}</span>
+                <form method="post" action="{% url 'logout' %}" class="inline">
+                    {% csrf_token %}
+                    <button type="submit" class="rounded-md border border-slate-700 px-3 py-1.5 text-slate-300 hover:bg-slate-800 hover:text-white">
+                        Logout
+                    </button>
+                </form>
+            </div>
+        </div>
+    </header>
+    {% endif %}
+
+    <!-- Main Content Container -->
+    <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        {% if messages %}
+        <div class="no-print mb-6 space-y-2">
+            {% for message in messages %}
+            <div class="rounded-md border px-4 py-3 text-sm font-medium {% if message.tags == 'error' %}border-red-300 bg-red-50 text-red-800{% elif message.tags == 'warning' %}border-amber-300 bg-amber-50 text-amber-800{% else %}border-emerald-300 bg-emerald-50 text-emerald-800{% endif %}">
+                {{ message }}
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>

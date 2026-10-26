@@ -48,6 +48,8 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "inventory",
+    "sales",
 ]
 
 MIDDLEWARE = [
@@ -116,6 +118,13 @@ USE_TZ = True  # Stored in UTC in the database, displayed in Nepal time.
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+
+# --- Authentication Redirects -----------------------------------------------
+
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "inventory:dashboard"
+LOGOUT_REDIRECT_URL = "login"
 
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Bill #{{ sale.bill_number }} — Retail Management System{% endblock %}
+
+{% block content %}
+<div class="no-print mb-6 flex flex-wrap items-center justify-between gap-4">
+    <a href="{% url 'sales:pos_counter' %}" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+        &larr; Back to POS Counter
+    </a>
+    <div class="flex flex-wrap items-center gap-2">
+        {% if not sale.is_voided and sale.payment_method == 'CREDIT' %}
+        <form method="post" action="{% url 'sales:sale_settle_credit' sale.pk %}" class="flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 p-1">
+            {% csrf_token %}
+            <select name="payment_method" class="rounded border border-emerald-300 bg-white px-2 py-1 text-xs font-medium text-slate-800">
+                <option value="CASH">Cash</option>
+                <option value="ESEWA">eSewa</option>
+                <option value="BANK">Bank / Card</option>
+            </select>
+            <button type="submit" class="rounded bg-emerald-600 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-500">
+                ✓ Settle Credit Due
+            </button>
+        </form>
+        {% endif %}
+
+        {% if not sale.is_voided %}
+        <form method="post" action="{% url 'sales:sale_void' sale.pk %}" onsubmit="return confirm('Void this bill and restore all items to stock?');">
+            {% csrf_token %}
+            <button type="submit" class="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">
+                Void Bill &amp; Restore Stock
+            </button>
+        </form>
+        {% else %}
+        <span class="rounded-md bg-red-100 px-3 py-2 text-xs font-bold uppercase text-red-800 border border-red-300">
+            ⚠️ BILL VOIDED (Stock Restored)
+        </span>
+        {% endif %}
+
+        <button onclick="window.print()" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500">
+            Print A4 Bill
+        </button>
+        <a href="{% url 'sales:sale_list' %}" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            Sales History
+        </a>
+    </div>
+</div>
+
+<!-- Printable A4 Bill Box -->
+<div class="mx-auto max-w-3xl rounded-lg border border-slate-300 bg-white p-8 shadow-sm print:border-none print:shadow-none print:p-0">
+    <!-- Header -->
+    <div class="flex justify-between items-start border-b border-slate-300 pb-6">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900">Retail Management System</h1>
+            <p class="text-sm text-slate-600">Electronics &amp; Hardware Shop</p>
+            <p class="text-xs text-slate-500 mt-1">Kathmandu, Nepal</p>
+        </div>
+        <div class="text-right">
+            <span class="inline-block rounded bg-amber-100 px-3 py-1 font-bold text-xs text-amber-900 uppercase tracking-widest border border-amber-300">
+                NOT A TAX INVOICE
+            </span>
+            <p class="mt-2 text-sm font-mono font-semibold text-slate-900">{{ sale.bill_number }}</p>
+            <p class="text-xs text-slate-500">{{ sale.created_at|date:"Y-m-d H:i" }}</p>
+        </div>
+    </div>
+
+    <!-- Customer & Cashier Info -->
+    <div class="grid grid-cols-2 gap-4 my-6 text-sm">
+        <div>
+            <p class="text-xs font-semibold uppercase text-slate-500">Billed To:</p>
+            <p class="font-medium text-slate-900">{{ sale.customer_name }}</p>
+            {% if sale.customer_phone %}<p class="text-slate-600 text-xs">Phone: {{ sale.customer_phone }}</p>{% endif %}
+        </div>
+        <div class="text-right">
+            <p class="text-xs font-semibold uppercase text-slate-500">Served By:</p>
+            <p class="font-medium text-slate-900">{{ sale.cashier.username }}</p>
+            <p class="text-slate-600 text-xs">Payment: {{ sale.get_payment_method_display }}</p>
+        </div>
+    </div>
+
+    <!-- Line Items Table -->
+    <table class="min-w-full divide-y divide-slate-300 text-sm my-6">
+        <thead class="bg-slate-100 text-left text-xs font-semibold uppercase text-slate-700">
+            <tr>
+                <th class="px-3 py-2.5">Item / SKU</th>
+                <th class="px-3 py-2.5 text-right">Qty</th>
+                <th class="px-3 py-2.5 text-right">Unit Price</th>
+                <th class="px-3 py-2.5 text-right">Total</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200">
+            {% for item in sale.items.all %}
+            <tr>
+                <td class="px-3 py-2.5">
+                    <div class="font-medium text-slate-900">{{ item.product.name }}</div>
+                    <div class="text-xs font-mono text-slate-500">{{ item.product.sku }}</div>
+                </td>
+                <td class="px-3 py-2.5 text-right font-semibold">{{ item.quantity|floatformat:-3 }} {{ item.product.unit }}</td>
+                <td class="px-3 py-2.5 text-right text-slate-600">NPR {{ item.unit_selling_price|floatformat:2 }}</td>
+                <td class="px-3 py-2.5 text-right font-bold text-slate-900">NPR {{ item.line_total|floatformat:2 }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <!-- Bill Totals -->
+    <div class="border-t border-slate-300 pt-4 flex justify-end">
+        <div class="w-64 space-y-2 text-sm">
+            <div class="flex justify-between text-slate-600">
+                <span>Subtotal</span>
+                <span>NPR {{ sale.subtotal|floatformat:2 }}</span>
+            </div>
+            {% if sale.discount_amount > 0 %}
+            <div class="flex justify-between text-slate-600">
+                <span>Discount</span>
+                <span>- NPR {{ sale.discount_amount|floatformat:2 }}</span>
+            </div>
+            {% endif %}
+            <div class="flex justify-between text-base font-bold text-slate-900 border-t border-slate-300 pt-2">
+                <span>Grand Total</span>
+                <span>NPR {{ sale.total_amount|floatformat:2 }}</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer Note -->
+    <div class="border-t border-slate-200 mt-12 pt-6 text-center text-xs text-slate-500">
+        <p>Thank you for shopping with us! Goods once sold will be exchanged within 7 days with bill.</p>
+        <p class="mt-1 font-mono">Internal Sales Bill — Not Valid for Tax Credit</p>
+    </div>
+</div>
+{% endblock %}

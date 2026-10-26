@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+
+{% block title %}{{ product.name }} — Retail Management System{% endblock %}
+
+{% block content %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div>
+        <div class="flex items-center gap-3">
+            <span class="rounded-md bg-slate-200 px-2.5 py-1 font-mono text-xs font-semibold text-slate-800">{{ product.sku }}</span>
+            <span class="text-sm text-slate-500">{{ product.category.name }}</span>
+        </div>
+        <h1 class="mt-1 text-2xl font-bold text-slate-900">{{ product.name }}</h1>
+    </div>
+    
+    <!-- Action Buttons & Direct POS Cart Form -->
+    <div class="flex flex-wrap items-center gap-2">
+        <form method="post" action="{% url 'sales:pos_add_item' product.pk %}" class="flex items-center gap-2 bg-white p-1 rounded-md border border-slate-300 shadow-sm">
+            {% csrf_token %}
+            <input type="number" name="quantity" value="1" step="0.001" min="0.001"
+                class="w-16 rounded border border-slate-200 px-2 py-1 text-xs text-center focus:outline-none focus:border-blue-600">
+            <button type="submit" {% if product.current_stock <= 0 %}disabled{% endif %}
+                class="rounded bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:bg-slate-300 disabled:cursor-not-allowed">
+                + Add to POS Cart
+            </button>
+        </form>
+
+        <a href="{% url 'inventory:stock_adjust' product.pk %}" class="rounded-md bg-blue-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-blue-500">
+            Adjust / Restock
+        </a>
+        <a href="{% url 'inventory:product_edit' product.pk %}" class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            Edit
+        </a>
+        <a href="{% url 'inventory:product_list' %}" class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            &larr; Catalogue
+        </a>
+    </div>
+</div>
+
+<!-- Product Details Grid -->
+<div class="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
+    <div class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
+        <h2 class="text-base font-semibold text-slate-900">Product Information</h2>
+        <dl class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 text-sm">
+            <div>
+                <dt class="text-xs font-semibold uppercase text-slate-500">Brand &amp; Model</dt>
+                <dd class="mt-1 font-medium text-slate-900">
+                    {% if product.brand %}{{ product.brand }}{% else %}—{% endif %}
+                    {% if product.model_number %} ({{ product.model_number }}){% endif %}
+                </dd>
+            </div>
+            <div>
+                <dt class="text-xs font-semibold uppercase text-slate-500">Unit of Measurement</dt>
+                <dd class="mt-1 font-medium text-slate-900">{{ product.get_unit_display }}</dd>
+            </div>
+            <div>
+                <dt class="text-xs font-semibold uppercase text-slate-500">Purchase Cost Price</dt>
+                <dd class="mt-1 font-medium text-slate-900">NPR {{ product.cost_price|floatformat:2 }}</dd>
+            </div>
+            <div>
+                <dt class="text-xs font-semibold uppercase text-slate-500">Default Selling Price</dt>
+                <dd class="mt-1 font-medium text-slate-900">NPR {{ product.selling_price|floatformat:2 }}</dd>
+            </div>
+            <div>
+                <dt class="text-xs font-semibold uppercase text-slate-500">Reorder Threshold</dt>
+                <dd class="mt-1 font-medium text-slate-900">{{ product.reorder_threshold|floatformat:-3 }} {{ product.unit }}</dd>
+            </div>
+            <div>
+                <dt class="text-xs font-semibold uppercase text-slate-500">Status</dt>
+                <dd class="mt-1">
+                    {% if product.is_active %}
+                    <span class="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">Active</span>
+                    {% else %}
+                    <span class="inline-flex rounded-full bg-slate-200 px-2.5 py-0.5 text-xs font-semibold text-slate-700">Inactive</span>
+                    {% endif %}
+                </dd>
+            </div>
+        </dl>
+        {% if product.description %}
+        <div class="mt-6 border-t border-slate-200 pt-4">
+            <dt class="text-xs font-semibold uppercase text-slate-500">Description / Specifications</dt>
+            <dd class="mt-1 text-sm text-slate-700 whitespace-pre-line">{{ product.description }}</dd>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Stock Summary Card with Direct Adjust Stock Action -->
+    <div class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm flex flex-col justify-between">
+        <div>
+            <div class="flex items-center justify-between">
+                <h2 class="text-base font-semibold text-slate-900">Current Stock Balance</h2>
+                <a href="{% url 'inventory:stock_adjust' product.pk %}" class="text-xs font-semibold text-blue-600 hover:underline">
+                    Adjust Stock &rarr;
+                </a>
+            </div>
+            <div class="mt-4">
+                <p class="text-4xl font-bold {% if product.current_stock == 0 %}text-red-700{% elif product.is_low_stock %}text-amber-700{% else %}text-emerald-700{% endif %}">
+                    {{ product.current_stock|floatformat:-3 }}
+                </p>
+                <p class="text-sm font-medium text-slate-500 mt-1">{{ product.get_unit_display }}</p>
+            </div>
+            <div class="mt-4">
+                <a href="{% url 'inventory:stock_adjust' product.pk %}" class="inline-flex w-full items-center justify-center rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100">
+                    &#9881; Adjust Stock (Restock / Return / Damage)
+                </a>
+            </div>
+        </div>
+        <div class="mt-6 border-t border-slate-200 pt-4">
+            {% if product.current_stock == 0 %}
+            <p class="text-xs font-semibold text-red-700">⚠️ Out of Stock! Immediate restock required.</p>
+            {% elif product.is_low_stock %}
+            <p class="text-xs font-semibold text-amber-700">⚠️ Low stock alert (below {{ product.reorder_threshold|floatformat:-3 }}).</p>
+            {% else %}
+            <p class="text-xs font-semibold text-emerald-700">✓ Stock level is healthy.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Stock Movement History for this Product -->
+<div class="rounded-lg border border-slate-200 bg-white shadow-sm">
+    <div class="flex flex-wrap items-center justify-between border-b border-slate-200 px-5 py-4 gap-4">
+        <div class="flex items-center gap-3">
+            <h2 class="text-base font-semibold text-slate-900">Stock Movement Audit Trail</h2>
+            <a href="{% url 'inventory:stock_adjust' product.pk %}" class="rounded border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100">
+                + Record Adjustment
+            </a>
+        </div>
+        
+        <form method="get" class="flex items-center gap-2">
+            <select name="type" class="rounded-md border border-slate-300 bg-white px-3 py-1 text-xs text-slate-700 focus:border-blue-600 focus:outline-none">
+                <option value="">All Movement Types</option>
+                {% for code, label in movement_types %}
+                <option value="{{ code }}" {% if selected_type == code %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="rounded-md bg-slate-900 px-3 py-1 text-xs font-medium text-white hover:bg-slate-800">
+                Filter
+            </button>
+            {% if selected_type %}
+            <a href="{% url 'inventory:product_detail' product.pk %}" class="text-xs text-blue-600 hover:underline">Reset</a>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-600">
+                <tr>
+                    <th class="px-4 py-3">Date / Time</th>
+                    <th class="px-4 py-3">Movement Type</th>
+                    <th class="px-4 py-3 text-right">Change</th>
+                    <th class="px-4 py-3 text-right">Previous</th>
+                    <th class="px-4 py-3 text-right">New Balance</th>
+                    <th class="px-4 py-3">Reason / Reference</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200">
+                {% for m in page_obj %}
+                <tr class="hover:bg-slate-50">
+                    <td class="whitespace-nowrap px-4 py-3 text-xs text-slate-500">{{ m.created_at|date:"Y-m-d H:i" }}</td>
+                    <td class="whitespace-nowrap px-4 py-3 font-medium">
+                        {% if m.movement_type == 'SALE' %}
+                        <span class="inline-flex rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-800">Sale</span>
+                        {% elif m.movement_type == 'PURCHASE' %}
+                        <span class="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">Purchase / Stock Receipt</span>
+                        {% elif m.movement_type == 'RETURN' %}
+                        <span class="inline-flex rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-semibold text-purple-800">Customer Return</span>
+                        {% elif m.movement_type == 'DAMAGED' %}
+                        <span class="inline-flex rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">Damaged / Lost Stock</span>
+                        {% else %}
+                        <span class="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">{{ m.get_movement_type_display }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="whitespace-nowrap px-4 py-3 text-right font-semibold {% if m.quantity_change > 0 %}text-emerald-700{% else %}text-red-700{% endif %}">
+                        {% if m.quantity_change > 0 %}+{% endif %}{{ m.quantity_change|floatformat:-3 }}
+                    </td>
+                    <td class="whitespace-nowrap px-4 py-3 text-right text-slate-600">{{ m.previous_quantity|floatformat:-3 }}</td>
+                    <td class="whitespace-nowrap px-4 py-3 text-right font-semibold text-slate-900">{{ m.new_quantity|floatformat:-3 }}</td>
+                    <td class="px-4 py-3">
+                        <div class="text-slate-900 font-medium">{{ m.reason }}</div>
+                        {% if m.reference %}
+                            <div class="mt-1 flex items-center gap-1.5 text-xs font-mono">
+                                <span class="text-slate-500">Ref:</span>
+                                {% if m.related_sale_pk %}
+                                    <a href="{% url 'sales:sale_detail' m.related_sale_pk %}" class="inline-flex items-center gap-1 font-semibold text-blue-600 hover:text-blue-800 hover:underline bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
+                                        <span>📄 {{ m.reference }}</span>
+                                        <span class="text-[10px]">&rarr; View Bill</span>
+                                    </a>
+                                {% else %}
+                                    <span class="text-slate-700">{{ m.reference }}</span>
+                                {% endif %}
+                            </div>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="px-4 py-6 text-center text-slate-500">No stock movements recorded matching this filter.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if page_obj.paginator.num_pages > 1 %}
+    <div class="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+        <div>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</div>
+        <div class="flex gap-2">
+            {% if page_obj.has_previous %}
+            <a href="?page={{ page_obj.previous_page_number }}&type={{ selected_type }}" class="rounded border border-slate-300 bg-white px-3 py-1 hover:bg-slate-100">Previous</a>
+            {% endif %}
+            {% if page_obj.has_next %}
+            <a href="?page={{ page_obj.next_page_number }}&type={{ selected_type }}" class="rounded border border-slate-300 bg-white px-3 py-1 hover:bg-slate-100">Next</a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

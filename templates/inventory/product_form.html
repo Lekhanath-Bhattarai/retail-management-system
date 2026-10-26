@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+
+{% block title %}{% if is_edit %}Edit Product{% else %}Add New Product{% endif %} — Retail Management System{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-2xl rounded-lg border border-slate-200 bg-white p-8 shadow-sm">
+    <div class="mb-6">
+        <h1 class="text-xl font-bold text-slate-900">{% if is_edit %}Edit Product: {{ product.name }}{% else %}Add New Product{% endif %}</h1>
+        <p class="mt-1 text-sm text-slate-600">Enter product details, pricing, and stock thresholds.</p>
+    </div>
+
+    <form method="post" class="space-y-4">
+        {% csrf_token %}
+        
+        {% if form.non_field_errors %}
+        <div class="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+            {{ form.non_field_errors }}
+        </div>
+        {% endif %}
+
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+                <label class="block text-sm font-medium text-slate-700">Product Name *</label>
+                {{ form.name }}
+                {{ form.name.errors }}
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-slate-700">SKU / Product Code *</label>
+                {{ form.sku }}
+                {{ form.sku.errors }}
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+                <label class="block text-sm font-medium text-slate-700">Category *</label>
+                {{ form.category }}
+                {{ form.category.errors }}
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-slate-700">Brand</label>
+                {{ form.brand }}
+                {{ form.brand.errors }}
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-slate-700">Model / Spec</label>
+                {{ form.model_number }}
+                {{ form.model_number.errors }}
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-4">
+            <div>
+                <label class="block text-sm font-medium text-slate-700">Unit *</label>
+                {{ form.unit }}
+                {{ form.unit.errors }}
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-slate-700">Cost (NPR) *</label>
+                {{ form.cost_price }}
+                {{ form.cost_price.errors }}
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-slate-700">Selling (NPR) *</label>
+                {{ form.selling_price }}
+                {{ form.selling_price.errors }}
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-slate-700">Reorder At *</label>
+                {{ form.reorder_threshold }}
+                {{ form.reorder_threshold.errors }}
+            </div>
+        </div>
+
+        {% if not is_edit %}
+        <div>
+            <label class="block text-sm font-medium text-slate-700">Opening Stock Quantity</label>
+            {{ form.opening_stock }}
+            <p class="mt-1 text-xs text-slate-500">{{ form.opening_stock.help_text }}</p>
+            {{ form.opening_stock.errors }}
+        </div>
+        {% endif %}
+
+        <div>
+            <label class="block text-sm font-medium text-slate-700">Description / Notes</label>
+            {{ form.description }}
+            {{ form.description.errors }}
+        </div>
+
+        <div class="flex items-center gap-2">
+            {{ form.is_active }}
+            <label class="text-sm font-medium text-slate-700">Product is active and available for sale</label>
+        </div>
+
+        <div class="flex gap-3 pt-4">
+            <button type="submit" class="rounded-md bg-blue-600 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500">
+                {% if is_edit %}Save Changes{% else %}Create Product{% endif %}
+            </button>
+            <a href="{% url 'inventory:product_list' %}" class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                Cancel
+            </a>
+        </div>
+    </form>
+</div>
+{% endblock %}
