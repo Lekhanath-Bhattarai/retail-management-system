@@ -1,0 +1,4 @@
+/* Source for static/css/app.css. Do not link this file; run scripts\build_css.ps1. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

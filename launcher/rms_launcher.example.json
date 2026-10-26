@@ -1,0 +1,15 @@
+{
+    "project_dir": "..\\..",
+    "postgres_bin": "C:\\Program Files\\PostgreSQL\\18\\bin",
+    "postgres_data": "C:\\Program Files\\PostgreSQL\\18\\data",
+    "manage_postgres": true,
+    "host": "127.0.0.1",
+    "port": 8000,
+    "backup_dir": "C:\\rms-backups",
+    "extra_backup_dirs": ["E:\\rms-backups"],
+    "browser": "",
+    "kiosk_printing": false,
+    "keep_daily_days": 30,
+    "keep_monthly_days": 730,
+    "backup_every_hours": 2
+}

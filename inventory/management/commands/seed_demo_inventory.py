@@ -3,7 +3,8 @@ from decimal import Decimal
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from inventory.models import Category, Product, StockMovement
+from inventory.models import Category, Product
+from inventory.services import create_product
 
 
 DEMO_CATEGORIES = [
@@ -179,31 +180,24 @@ class Command(BaseCommand):
         skipped_count = 0
 
         for item in DEMO_PRODUCTS:
-            product, created = Product.objects.get_or_create(
-                sku=item["sku"],
-                defaults={
-                    "name": item["name"],
-                    "category": category_map[item["category"]],
-                    "brand": item["brand"],
-                    "model_number": item["model_number"],
-                    "unit": item["unit"],
-                    "cost_price": item["cost_price"],
-                    "selling_price": item["selling_price"],
-                    "reorder_threshold": item["reorder_threshold"],
-                },
-            )
-
-            if created:
-                created_count += 1
-                if item["opening_stock"] > Decimal("0.000"):
-                    product.record_stock_movement(
-                        movement_type=StockMovement.MovementType.OPENING,
-                        quantity_change=item["opening_stock"],
-                        reason="Initial demo opening stock",
-                        reference="DEMO-INIT",
-                    )
-            else:
+            if Product.objects.filter(sku=item["sku"]).exists():
                 skipped_count += 1
+                continue
+            create_product(
+                Product(
+                    sku=item["sku"],
+                    name=item["name"],
+                    category=category_map[item["category"]],
+                    brand=item["brand"],
+                    model_number=item["model_number"],
+                    unit=item["unit"],
+                    cost_price=item["cost_price"],
+                    selling_price=item["selling_price"],
+                    reorder_threshold=item["reorder_threshold"],
+                ),
+                opening_stock=item["opening_stock"],
+            )
+            created_count += 1
 
         self.stdout.write(
             self.style.SUCCESS(

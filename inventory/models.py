@@ -1,17 +1,19 @@
 from decimal import Decimal
 
 from django.conf import settings
-from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
-from django.db import models, transaction
+from django.db import models
 from django.db.models import F, Q
+from django.db.models.functions import Now
+
+from core.models import ChainedRecord
 
 
 class Category(models.Model):
     name = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
-    created_at = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField(db_default=Now(), editable=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -34,6 +36,13 @@ class Product(models.Model):
         PAIR = "pair", "Pairs"
         KILOGRAM = "kg", "Kilograms (kg)"
 
+    # Units that may be sold in fractions. Must match inventory_movement_apply()
+    # in inventory/migrations/0003_ledger_triggers.py.
+    FRACTIONAL_UNITS = frozenset({Unit.METRE, Unit.KILOGRAM})
+
+    # Columns the app may never write directly (see save()).
+    SYSTEM_MANAGED_FIELDS = frozenset({"current_stock", "created_at"})
+
     name = models.CharField(max_length=200)
     sku = models.CharField(
         max_length=64,
@@ -53,6 +62,7 @@ class Product(models.Model):
         max_length=16,
         choices=Unit.choices,
         default=Unit.PIECE,
+        help_text="Cannot be changed once the product has stock history.",
     )
 
     cost_price = models.DecimalField(
@@ -74,8 +84,9 @@ class Product(models.Model):
         max_digits=12,
         decimal_places=3,
         default=Decimal("0.000"),
-        validators=[MinValueValidator(Decimal("0.000"))],
-        help_text="Cached stock balance updated atomically via StockMovement.",
+        db_default=Decimal("0.000"),
+        editable=False,
+        help_text="Maintained by the database from stock movements; never written by the app.",
     )
     reorder_threshold = models.DecimalField(
         max_digits=12,
@@ -86,11 +97,12 @@ class Product(models.Model):
     )
 
     is_active = models.BooleanField(default=True)
-    created_at = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField(db_default=Now(), editable=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["name"]
+        permissions = [("adjust_stock", "Can record stock adjustments and purchases")]
         indexes = [
             models.Index(fields=["name"], name="inv_prod_name_idx"),
             models.Index(fields=["brand", "model_number"], name="inv_prod_brand_model_idx"),
@@ -114,6 +126,10 @@ class Product(models.Model):
                 condition=Q(reorder_threshold__gte=Decimal("0.000")),
                 name="inv_prod_reorder_threshold_non_negative",
             ),
+            models.CheckConstraint(
+                condition=Q(sku__regex=r"^[A-Z0-9][A-Z0-9._/-]*$"),
+                name="inv_prod_sku_normalized",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -127,64 +143,46 @@ class Product(models.Model):
     def save(self, *args, **kwargs) -> None:
         if self.sku:
             self.sku = self.sku.strip().upper()
+        if not self._state.adding and kwargs.get("update_fields") is None:
+            # Never write current_stock from Python, even unchanged: a stale
+            # in-memory value would otherwise overwrite a concurrent sale.
+            kwargs["update_fields"] = [
+                f.name
+                for f in self._meta.concrete_fields
+                if not f.primary_key and f.name not in self.SYSTEM_MANAGED_FIELDS
+            ]
         super().save(*args, **kwargs)
 
     @property
     def is_low_stock(self) -> bool:
         return self.current_stock <= self.reorder_threshold
 
-    @transaction.atomic
-    def record_stock_movement(
-        self,
-        *,
-        movement_type: str,
-        quantity_change: Decimal,
-        reason: str,
-        performed_by=None,
-        reference: str = "",
-        notes: str = "",
-    ) -> "StockMovement":
-        """
-        Atomically locks this product row, validates the resulting stock,
-        updates current_stock, and records an auditable StockMovement row.
-        """
-        quantity_change = Decimal(str(quantity_change))
-        if quantity_change == Decimal("0.000"):
-            raise ValidationError("Stock movement quantity change cannot be zero.")
-        if not reason or not reason.strip():
-            raise ValidationError("A reason is required for every stock movement.")
+    @property
+    def allows_fractional_quantity(self) -> bool:
+        return self.unit in self.FRACTIONAL_UNITS
 
-        locked_product = Product.objects.select_for_update().get(pk=self.pk)
-        previous_qty = locked_product.current_stock
-        new_qty = previous_qty + quantity_change
+    def record_stock_movement(self, **kwargs) -> "StockMovement":
+        """Shortcut for inventory.services.record_movement(product=self, ...)."""
+        from .services import record_movement
 
-        if new_qty < Decimal("0.000"):
-            raise ValidationError(
-                f"Insufficient stock for '{locked_product.name}' ({locked_product.sku}). "
-                f"Available: {previous_qty} {locked_product.unit}, "
-                f"requested deduction: {abs(quantity_change)} {locked_product.unit}."
-            )
-
-        locked_product.current_stock = new_qty
-        locked_product.save(update_fields=["current_stock", "updated_at"])
-
-        # Keep in-memory instance synchronized
-        self.current_stock = new_qty
-
-        return StockMovement.objects.create(
-            product=locked_product,
-            movement_type=movement_type,
-            quantity_change=quantity_change,
-            previous_quantity=previous_qty,
-            new_quantity=new_qty,
-            reason=reason.strip(),
-            reference=reference.strip(),
-            notes=notes.strip(),
-            performed_by=performed_by,
-        )
+        return record_movement(product=self, **kwargs)
 
 
-class StockMovement(models.Model):
+# Movement-type groups (also used by the CHECK constraints below).
+_INCREASING_TYPES = ("OPENING", "PURCHASE", "RETURN", "REVERSAL")
+_DECREASING_TYPES = ("SALE", "DAMAGED")
+_SALE_LINKED_TYPES = ("SALE", "REVERSAL")
+
+
+class StockMovement(ChainedRecord):
+    """
+    The stock ledger (D3). Append-only and hash-chained.
+
+    previous_quantity and new_quantity are computed by the database trigger
+    inventory_movement_apply(), which also updates Product.current_stock in
+    the same statement, so the cached balance can never drift from the ledger.
+    """
+
     class MovementType(models.TextChoices):
         OPENING = "OPENING", "Opening Stock"
         PURCHASE = "PURCHASE", "Purchase / Stock Receipt"
@@ -193,6 +191,10 @@ class StockMovement(models.Model):
         REVERSAL = "REVERSAL", "Sale Cancellation / Reversal"
         ADJUSTMENT = "ADJUSTMENT", "Manual Adjustment"
         DAMAGED = "DAMAGED", "Damaged / Lost Stock"
+
+    INCREASING_TYPES = _INCREASING_TYPES
+    DECREASING_TYPES = _DECREASING_TYPES
+    SALE_LINKED_TYPES = _SALE_LINKED_TYPES
 
     product = models.ForeignKey(
         Product,
@@ -209,14 +211,10 @@ class StockMovement(models.Model):
         help_text="Positive for stock additions, negative for stock deductions.",
     )
     previous_quantity = models.DecimalField(
-        max_digits=12,
-        decimal_places=3,
-        validators=[MinValueValidator(Decimal("0.000"))],
+        max_digits=12, decimal_places=3, db_default=Decimal("0.000"), editable=False
     )
     new_quantity = models.DecimalField(
-        max_digits=12,
-        decimal_places=3,
-        validators=[MinValueValidator(Decimal("0.000"))],
+        max_digits=12, decimal_places=3, db_default=Decimal("0.000"), editable=False
     )
     reason = models.CharField(max_length=255)
     reference = models.CharField(
@@ -225,6 +223,14 @@ class StockMovement(models.Model):
         help_text="Related bill number, purchase reference, or adjustment code.",
     )
     notes = models.TextField(blank=True)
+    sale = models.ForeignKey(
+        "sales.Sale",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="stock_movements",
+        help_text="Set for SALE and REVERSAL movements.",
+    )
     performed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -232,16 +238,7 @@ class StockMovement(models.Model):
         blank=True,
         related_name="stock_movements",
     )
-    created_at = models.DateTimeField(auto_now_add=True)
-    def __str__(self):
-        return f"{self.product.sku} | {self.get_movement_type_display()} | Change: {self.quantity_change}"
-
-    def get_related_sale(self):
-        """Returns the Sale object if the movement reference matches a bill number."""
-        if self.reference and self.reference.startswith("BILL-"):
-            from sales.models import Sale
-            return Sale.objects.filter(bill_number=self.reference).first()
-        return None
+    created_at = models.DateTimeField(db_default=Now(), editable=False)
 
     class Meta:
         ordering = ["-created_at", "-id"]
@@ -266,8 +263,31 @@ class StockMovement(models.Model):
                 condition=Q(new_quantity=F("previous_quantity") + F("quantity_change")),
                 name="inv_move_balance_math_valid",
             ),
+            models.CheckConstraint(
+                condition=Q(reason__regex=r"\S"),
+                name="inv_move_reason_required",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(movement_type__in=_INCREASING_TYPES, quantity_change__gt=0)
+                    | Q(movement_type__in=_DECREASING_TYPES, quantity_change__lt=0)
+                    | Q(movement_type="ADJUSTMENT")
+                ),
+                name="inv_move_sign_matches_type",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(movement_type__in=_SALE_LINKED_TYPES, sale__isnull=False)
+                    | (~Q(movement_type__in=_SALE_LINKED_TYPES) & Q(sale__isnull=True))
+                ),
+                name="inv_move_sale_link_matches_type",
+            ),
         ]
 
     def __str__(self) -> str:
         sign = "+" if self.quantity_change > 0 else ""
         return f"{self.product.sku}: {sign}{self.quantity_change} ({self.get_movement_type_display()})"
+
+    def get_related_sale(self):
+        """The bill this movement belongs to (SALE / REVERSAL), if any."""
+        return self.sale

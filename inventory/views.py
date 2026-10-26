@@ -4,12 +4,14 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.db import transaction
 from django.db.models import Count, ExpressionWrapper, F, Q, Sum
 from django.db.models.fields import DecimalField
 from django.shortcuts import get_object_or_404, redirect, render
 
-from sales.models import Sale
+from core.db import ledger_transaction, set_audit_user
+from core.roles import permission_required
+
+from . import services
 from .forms import CategoryForm, ProductForm, StockAdjustmentForm
 from .models import Category, Product, StockMovement
 
@@ -51,6 +53,7 @@ def dashboard(request):
 
 
 @login_required
+@permission_required("inventory.view_product")
 def product_list(request):
     qs = Product.objects.select_related("category")
 
@@ -103,10 +106,11 @@ def product_list(request):
 
 
 @login_required
+@permission_required("inventory.view_product")
 def product_detail(request, pk):
     product = get_object_or_404(Product.objects.select_related("category"), pk=pk)
     
-    movements_qs = product.stock_movements.select_related("performed_by").order_by(
+    movements_qs = product.stock_movements.select_related("performed_by", "sale").order_by(
         "-created_at", "-id"
     )
 
@@ -117,11 +121,8 @@ def product_detail(request, pk):
     paginator = Paginator(movements_qs, 25)
     page_obj = paginator.get_page(request.GET.get("page"))
 
-    bill_refs = [m.reference for m in page_obj if m.reference and m.reference.startswith("BILL-")]
-    sales_map = {s.bill_number: s.pk for s in Sale.objects.filter(bill_number__in=bill_refs)}
-
     for m in page_obj:
-        m.related_sale_pk = sales_map.get(m.reference) if m.reference else None
+        m.related_sale_pk = m.sale_id
 
     context = {
         "product": product,
@@ -133,20 +134,16 @@ def product_detail(request, pk):
 
 
 @login_required
+@permission_required("inventory.add_product")
 def product_create(request):
     if request.method == "POST":
         form = ProductForm(request.POST)
         if form.is_valid():
-            with transaction.atomic():
-                product = form.save()
-                opening_stock = form.cleaned_data.get("opening_stock") or Decimal("0.000")
-                if opening_stock > Decimal("0.000"):
-                    product.record_stock_movement(
-                        movement_type=StockMovement.MovementType.OPENING,
-                        quantity_change=opening_stock,
-                        reason="Opening stock recorded at product creation",
-                        performed_by=request.user,
-                    )
+            product = services.create_product(
+                form.save(commit=False),
+                opening_stock=form.cleaned_data.get("opening_stock") or Decimal("0.000"),
+                created_by=request.user,
+            )
             messages.success(
                 request,
                 f"Product '{product.name}' ({product.sku}) created successfully.",
@@ -163,12 +160,13 @@ def product_create(request):
 
 
 @login_required
+@permission_required("inventory.change_product")
 def product_edit(request, pk):
     product = get_object_or_404(Product, pk=pk)
     if request.method == "POST":
         form = ProductForm(request.POST, instance=product)
         if form.is_valid():
-            product = form.save()
+            product = services.update_product(form.save(commit=False), changed_by=request.user)
             messages.success(
                 request,
                 f"Product '{product.name}' ({product.sku}) updated successfully.",
@@ -185,6 +183,7 @@ def product_edit(request, pk):
 
 
 @login_required
+@permission_required("inventory.adjust_stock")
 def stock_adjust(request, pk):
     product = get_object_or_404(Product.objects.select_related("category"), pk=pk)
     if request.method == "POST":
@@ -221,9 +220,14 @@ def stock_adjust(request, pk):
 @login_required
 def category_list(request):
     if request.method == "POST":
+        if not request.user.has_perm("inventory.add_category"):
+            messages.error(request, "You do not have permission to do that. Ask a manager.")
+            return redirect("inventory:category_list")
         form = CategoryForm(request.POST)
         if form.is_valid():
-            category = form.save()
+            with ledger_transaction():
+                set_audit_user(request.user.pk)
+                category = form.save()
             messages.success(request, f"Category '{category.name}' added.")
             return redirect("inventory:category_list")
     else:
@@ -238,8 +242,9 @@ def category_list(request):
 
 
 @login_required
+@permission_required("inventory.view_stockmovement")
 def movement_list(request):
-    qs = StockMovement.objects.select_related("product", "performed_by").order_by("-created_at", "-id")
+    qs = StockMovement.objects.select_related("product", "performed_by", "sale").order_by("-created_at", "-id")
 
     q = request.GET.get("q", "").strip()
     if q:
@@ -257,11 +262,8 @@ def movement_list(request):
     paginator = Paginator(qs, 25)
     page_obj = paginator.get_page(request.GET.get("page"))
 
-    bill_refs = [m.reference for m in page_obj if m.reference and m.reference.startswith("BILL-")]
-    sales_map = {s.bill_number: s.pk for s in Sale.objects.filter(bill_number__in=bill_refs)}
-
     for m in page_obj:
-        m.related_sale_pk = sales_map.get(m.reference) if m.reference else None
+        m.related_sale_pk = m.sale_id
 
     context = {
         "page_obj": page_obj,
