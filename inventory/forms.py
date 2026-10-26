@@ -7,9 +7,12 @@ from django.core.exceptions import ValidationError
 from core.numbers import is_whole
 
 from .models import Category, Product, StockMovement
+from .services import code_owner
 
 # Same rule as the inv_prod_sku_normalized database constraint.
 SKU_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9._/-]*$")
+# Same rule as inv_prod_barcode_printable: printable ASCII, no spaces.
+BARCODE_PATTERN = re.compile(r"^[!-~]*$")
 
 INPUT_CLASSES = (
     "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm "
@@ -57,6 +60,7 @@ class ProductForm(forms.ModelForm):
         fields = [
             "name",
             "sku",
+            "barcode",
             "category",
             "brand",
             "model_number",
@@ -74,7 +78,17 @@ class ProductForm(forms.ModelForm):
             "sku": forms.TextInput(
                 attrs={"class": INPUT_CLASSES, "placeholder": "e.g., CAB-RATHI-25R"}
             ),
-            "category": forms.Select(attrs={"class": INPUT_CLASSES}),
+            "barcode": forms.TextInput(
+                attrs={
+                    "class": INPUT_CLASSES,
+                    "placeholder": "Scan or type the barcode on the box",
+                    "autocomplete": "off",
+                    "data-barcode-scan": "fill",
+                }
+            ),
+            "category": forms.Select(
+                attrs={"class": INPUT_CLASSES, "data-searchable": "", "data-placeholder": "Type to search or add"}
+            ),
             "brand": forms.TextInput(
                 attrs={"class": INPUT_CLASSES, "placeholder": "e.g., Rathi, CG, Philips"}
             ),
@@ -100,24 +114,53 @@ class ProductForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["category"].queryset = Category.objects.filter(is_active=True)
+        sku = self.fields["sku"]
         if self.instance and self.instance.pk:
             del self.fields["opening_stock"]
+            sku.help_text = (
+                "Can be changed any time. Every change is recorded, and the old SKU is kept "
+                "as an old code so printed labels keep scanning."
+            )
+        else:
+            sku.required = False
+            sku.widget.attrs["placeholder"] = "Leave empty to create one, e.g. PHILIPS-1001"
+            sku.help_text = "Leave empty to create one from the product name and a running number."
 
     def clean_sku(self):
-        sku = self.cleaned_data.get("sku", "").strip().upper()
+        sku = (self.cleaned_data.get("sku") or "").strip().upper()
         if not sku:
-            raise ValidationError("SKU / Product Code is required.")
+            if self.instance and self.instance.pk:
+                raise ValidationError("SKU / Product Code is required.")
+            return ""  # created by services.create_product (auto_sku)
         if not SKU_PATTERN.match(sku):
             raise ValidationError(
                 "SKU may contain only letters, digits and . _ / - (no spaces), "
                 "and must start with a letter or digit."
             )
-        qs = Product.objects.filter(sku=sku)
-        if self.instance and self.instance.pk:
-            qs = qs.exclude(pk=self.instance.pk)
-        if qs.exists():
-            raise ValidationError(f"A product with SKU '{sku}' already exists.")
+        self._refuse_code_of_other_product(sku)
         return sku
+
+    def clean_barcode(self):
+        barcode = self.cleaned_data.get("barcode", "").strip()
+        if not barcode:
+            return ""
+        if not BARCODE_PATTERN.match(barcode):
+            raise ValidationError("A barcode may contain only letters, digits and symbols (no spaces).")
+        self._refuse_code_of_other_product(barcode)
+        return barcode
+
+    def _refuse_code_of_other_product(self, code: str) -> None:
+        """One code, one product (D17): SKUs, barcodes and old codes together."""
+        owner = code_owner(code, exclude=self.instance)
+        if owner is None:
+            return
+        product, kind = owner
+        if kind == "old code":
+            raise ValidationError(
+                f"{code} is an old code of {product} (on printed labels). "
+                "To use it here, a manager removes it on that product's page first."
+            )
+        raise ValidationError(f"{code} is already the {kind} of {product}.")
 
     def clean(self):
         cleaned = super().clean()

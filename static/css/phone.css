@@ -1,0 +1,34 @@
+/* Phone layout (Android/iPhone on the shop Wi-Fi). Hand-written, loaded after app.css by
+   base.html; classes start with "ph-" so the offline class test skips them. Below 640px
+   (Tailwind's "sm"), wider screens are unchanged. Details: D20 in PROJECT_NOTES.md. */
+
+.ph-only { display: none; }
+
+@media screen and (max-width: 639px) {
+  .ph-hide { display: none !important; }
+  .ph-only { display: flex; }
+
+  /* Header: brand and buttons on one row, the menu as one row you swipe sideways. */
+  .ph-head { gap: 0.5rem 0.75rem; padding-top: 0.5rem; padding-bottom: 0.5rem; }
+  .ph-head-left { display: contents; }
+  .ph-nav { order: 3; width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -0.25rem; }
+  .ph-nav::-webkit-scrollbar { display: none; }
+  .ph-nav a { flex: none; white-space: nowrap; }
+
+  /* Tables: tighter cells so more columns fit; the rest scrolls sideways inside the box. */
+  .overflow-x-auto > table th, .overflow-x-auto > table td { padding-left: 0.5rem; padding-right: 0.5rem; min-width: 6.5rem; }
+  .overflow-x-auto > table th { white-space: nowrap; }
+  .overflow-x-auto > table th:first-child, .overflow-x-auto > table td:first-child { padding-left: 0.75rem; min-width: 10rem; }
+
+  /* POS: the cart total stays at the bottom of the screen; tap it to jump to the cart. */
+  .ph-cartbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+    align-items: center; justify-content: space-between; gap: 0.75rem;
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+    background: #0f172a; color: #fff; font-size: 0.875rem; box-shadow: 0 -2px 8px rgb(15 23 42 / 0.25);
+  }
+  .ph-cartbar strong { font-size: 1rem; }
+  .ph-cartbar a { flex: none; border-radius: 0.375rem; background: #059669; padding: 0.5rem 0.875rem; font-weight: 700; color: #fff; }
+  body:has(.ph-cartbar) { padding-bottom: 4.5rem; }
+  #cart { scroll-margin-top: 0.5rem; }
+}

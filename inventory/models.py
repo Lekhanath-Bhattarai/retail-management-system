@@ -4,7 +4,7 @@ from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import F, Q
-from django.db.models.functions import Now
+from django.db.models.functions import Now, Upper
 
 from core.models import ChainedRecord
 
@@ -54,6 +54,12 @@ class Product(models.Model):
         Category,
         on_delete=models.PROTECT,
         related_name="products",
+    )
+    barcode = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        help_text="Barcode printed on the product (EAN/UPC). Leave empty if none; labels then use the SKU.",
     )
     brand = models.CharField(max_length=100, blank=True)
     model_number = models.CharField(max_length=100, blank=True)
@@ -130,6 +136,16 @@ class Product(models.Model):
                 condition=Q(sku__regex=r"^[A-Z0-9][A-Z0-9._/-]*$"),
                 name="inv_prod_sku_normalized",
             ),
+            # A scan must find exactly one product (D16).
+            models.UniqueConstraint(
+                fields=["barcode"],
+                condition=~Q(barcode=""),
+                name="inv_prod_barcode_unique",
+            ),
+            models.CheckConstraint(
+                condition=Q(barcode__regex=r"^[!-~]*$"),
+                name="inv_prod_barcode_printable",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -143,6 +159,7 @@ class Product(models.Model):
     def save(self, *args, **kwargs) -> None:
         if self.sku:
             self.sku = self.sku.strip().upper()
+        self.barcode = (self.barcode or "").strip()
         if not self._state.adding and kwargs.get("update_fields") is None:
             # Never write current_stock from Python, even unchanged: a stale
             # in-memory value would otherwise overwrite a concurrent sale.
@@ -161,11 +178,84 @@ class Product(models.Model):
     def allows_fractional_quantity(self) -> bool:
         return self.unit in self.FRACTIONAL_UNITS
 
+    def sku_at(self, when) -> str:
+        """The SKU this product had at `when` (e.g. on an old bill)."""
+        later_change = self.sku_history.filter(changed_at__gt=when).order_by("changed_at", "id").first()
+        return later_change.old_sku if later_change else self.sku
+
     def record_stock_movement(self, **kwargs) -> "StockMovement":
         """Shortcut for inventory.services.record_movement(product=self, ...)."""
         from .services import record_movement
 
         return record_movement(product=self, **kwargs)
+
+
+class ProductSkuHistory(models.Model):
+    """
+    Permanent log of every SKU change (D17), written by the database trigger
+    inventory_product_sku_change() whenever a product's SKU changes, from any
+    screen or tool. Append-only. Old bills show the SKU of their day from it.
+    """
+
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="sku_history")
+    old_sku = models.CharField(max_length=64)
+    new_sku = models.CharField(max_length=64)
+    changed_at = models.DateTimeField(db_default=Now(), editable=False)
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+
+    class Meta:
+        ordering = ["-changed_at", "-id"]
+        verbose_name = "SKU change"
+        indexes = [models.Index(Upper("old_sku"), name="inv_skuhist_old_sku_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.old_sku} → {self.new_sku}"
+
+
+class ProductOldCode(models.Model):
+    """
+    A former SKU that still finds its product, so printed labels keep scanning
+    (D17). Created by the database when a SKU changes. While active, no other
+    product may use the code; a manager removes it to free the code (recorded,
+    never deleted).
+    """
+
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="old_codes")
+    code = models.CharField(max_length=64)
+    created_at = models.DateTimeField(db_default=Now(), editable=False)
+    removed_at = models.DateTimeField(null=True, blank=True)
+    removed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        verbose_name = "old product code"
+        constraints = [
+            # An active old code belongs to exactly one product.
+            models.UniqueConstraint(
+                Upper("code"),
+                condition=Q(removed_at__isnull=True),
+                name="inv_oldcode_active_unique",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.code
+
+    @property
+    def is_active(self) -> bool:
+        return self.removed_at is None
 
 
 # Movement-type groups (also used by the CHECK constraints below).
@@ -291,3 +381,40 @@ class StockMovement(ChainedRecord):
     def get_related_sale(self):
         """The bill this movement belongs to (SALE / REVERSAL), if any."""
         return self.sale
+
+
+class ProductPack(models.Model):
+    """
+    Another unit a product is sold in, e.g. 1 box = 100 pcs or 1 roll = 90 m, with
+    its own price (D23). Stock always stays in the product's own unit: selling
+    2 boxes takes 200 pcs out of stock. Turned off, never deleted (old bills keep
+    their own copy of the unit and size).
+    """
+
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="packs")
+    name = models.CharField(max_length=20, help_text="e.g. box, carton, roll, dozen")
+    contains = models.DecimalField(
+        max_digits=12, decimal_places=3, validators=[MinValueValidator(Decimal("0.001"))],
+        help_text="How many of the product's unit are in one",
+    )
+    selling_price = models.DecimalField(
+        max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal("0.00"))],
+        help_text="Normal price for one",
+    )
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(db_default=Now(), editable=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["contains", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                "product", Upper("name"), condition=Q(is_active=True), name="inv_pack_one_active_per_name"
+            ),
+            models.CheckConstraint(condition=Q(contains__gt=0), name="inv_pack_contains_positive"),
+            models.CheckConstraint(condition=Q(selling_price__gte=0), name="inv_pack_price_non_negative"),
+            models.CheckConstraint(condition=Q(name__regex=r"\S"), name="inv_pack_name_required"),
+        ]
+
+    def __str__(self) -> str:
+        return f"1 {self.name} = {self.contains.normalize():f} {self.product.unit}"

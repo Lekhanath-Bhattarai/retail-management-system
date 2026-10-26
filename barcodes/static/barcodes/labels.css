@@ -1,0 +1,43 @@
+/* Barcode labels. Sizes come from --w/--h/--cols set by the page for the chosen paper.
+   Screen colours follow the app's Tailwind palette (slate, blue-600, amber); labels print black on white. */
+* { box-sizing: border-box; }
+html { color-scheme: light; }
+body { margin: 0; background: #f8fafc; color: #000; font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
+
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding: 12px 16px; background: #fff; border-bottom: 1px solid #e2e8f0; color: #0f172a; font-size: 14px; }
+.controls a { color: #2563eb; font-weight: 500; text-decoration: none; }
+.controls a:hover { color: #3b82f6; }
+.controls label { display: flex; align-items: center; gap: .4rem; color: #334155; }
+.controls select, .controls input[type=number] { font: inherit; padding: .375rem .5rem; border: 1px solid #cbd5e1; border-radius: .375rem; background: #fff; }
+.controls input[type=number] { width: 4.5rem; }
+.controls button { font: inherit; font-weight: 500; padding: .5rem .875rem; border-radius: .375rem; border: 1px solid #cbd5e1; background: #fff; color: #334155; cursor: pointer; }
+.controls button:hover { background: #f8fafc; }
+.controls button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+.controls button.primary:hover { background: #3b82f6; }
+.controls button:disabled { opacity: .5; cursor: default; }
+.hint { flex-basis: 100%; margin: 0; color: #64748b; font-size: 13px; }
+.warn { color: #92400e; }
+
+.labels { display: grid; grid-template-columns: repeat(var(--cols), var(--w)); grid-auto-rows: var(--h); justify-content: center; margin: 16px auto; background: #fff; width: max-content; }
+.label { width: var(--w); height: var(--h); padding: 1.6mm 2.4mm; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; outline: 1px dashed #cbd5e1; }
+.shop { font-size: 2.1mm; line-height: 1; color: #333; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.name { font-size: 2.8mm; font-weight: 600; line-height: 1.15; max-height: 2.3em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.price { font-size: 4mm; font-weight: 800; line-height: 1.1; }
+.price span { font-size: 2.3mm; font-weight: 500; }
+.barcode { display: block; width: 100%; height: 30%; min-height: 6mm; flex-shrink: 0; }
+.code { font: 600 2.4mm/1 ui-monospace, Consolas, monospace; letter-spacing: .05em; }
+.roll .labels { gap: 8px; background: transparent; }
+.roll .label { background: #fff; }
+
+/* Phones: a sheet wider than the screen scrolls sideways inside its own box. */
+@media screen and (max-width: 639px) {
+  .labels { max-width: 100%; overflow-x: auto; justify-content: start; }
+}
+
+@media print {
+  body { background: #fff; }
+  .noprint { display: none; }
+  .labels { margin: 0; gap: 0; }
+  .label { outline: none; }
+  .roll .label { break-after: page; }
+}

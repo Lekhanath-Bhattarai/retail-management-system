@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Product Inventory — Retail Management System{% endblock %}
+{% block title %}Product Inventory — {{ shop_name }}{% endblock %}
 
 {% block content %}
 <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
@@ -9,6 +9,12 @@
         <p class="text-sm text-slate-600">Showing {{ total_matching }} matching product{{ total_matching|pluralize }}.</p>
     </div>
     <div class="flex gap-2">
+        {% if perms.inventory.add_product and page_obj.object_list %}
+        <a href="{% url 'barcodes:labels' %}?ids={% for p in page_obj %}{{ p.pk }}{% if not forloop.last %},{% endif %}{% endfor %}"
+            class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            Print Labels
+        </a>
+        {% endif %}
         <a href="{% url 'inventory:category_list' %}" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
             Manage Categories
         </a>
@@ -23,8 +29,12 @@
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <div class="lg:col-span-2">
             <label class="block text-xs font-semibold uppercase text-slate-600">Search (Name, SKU, Brand, Model)</label>
-            <input type="text" name="q" value="{{ q }}" placeholder="e.g., Rathi, CAB-RATHI, Samsung..."
-                class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+            <div class="mt-1 flex gap-2">
+                <input type="text" name="q" value="{{ q }}" placeholder="Scan barcode, or e.g. Rathi, CAB-RATHI..."
+                    class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+                    autocomplete="off" data-barcode-scan="open" data-photo-target="#list-photo-matches">
+            </div>
+            <div id="list-photo-matches"></div>
         </div>
         <div>
             <label class="block text-xs font-semibold uppercase text-slate-600">Category</label>

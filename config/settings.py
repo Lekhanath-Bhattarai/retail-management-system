@@ -38,6 +38,21 @@ ALLOWED_HOSTS = [
     if host.strip()
 ]
 
+# Phones on the shop Wi-Fi (D18). The desktop app sets this when
+# "mobile_access" is on in rms_launcher.json; the server then also answers on
+# this PC's network addresses.
+MOBILE_ACCESS = env("RMS_MOBILE_ACCESS", "0") == "1"
+if MOBILE_ACCESS:
+    from core.network import lan_addresses, local_name
+
+    ALLOWED_HOSTS += lan_addresses() + [name for name in [local_name()] if name]
+
+# https for phones (D22), set by the launcher: the port (0 = off) and the folder
+# holding the shop certificate that phones install once.
+HTTPS_PORT = int(env("RMS_HTTPS_PORT", "0") or 0) if MOBILE_ACCESS else 0
+HTTP_PORT = int(env("RMS_HTTP_PORT", "0") or 0)
+TLS_DIR = env("RMS_TLS_DIR", "")
+
 
 # --- Applications -----------------------------------------------------------
 
@@ -51,6 +66,7 @@ INSTALLED_APPS = [
     "django.contrib.postgres",
     "inventory",
     "sales",
+    "barcodes",
     # Keep last: its post_migrate hook syncs roles after all permissions exist.
     "core",
 ]
@@ -80,6 +96,8 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "core.context_processors.https",
+                "core.context_processors.shop",
             ],
         },
     },
@@ -134,6 +152,32 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 
 
+# --- Barcodes (barcodes app, see barcodes/conf.py) ---------------------------
+
+# Printed under the store name on bills (optional).
+SHOP_ADDRESS = env("SHOP_ADDRESS", "")
+SHOP_PHONE = env("SHOP_PHONE", "")
+
+BARCODES = {
+    "PRODUCT_MODEL": "inventory.Product",
+    "BARCODE_FIELD": "barcode",
+    "CODE_FIELD": "sku",
+    "NAME_FIELD": "name",
+    "PRICE_FIELD": "selling_price",
+    "BRAND_FIELD": "brand",
+    "STOCK_FIELD": "current_stock",
+    "SEARCH_FIELDS": ["name", "sku", "barcode", "brand", "model_number"],
+    "ACTIVE_FILTER": {"is_active": True},
+    "DETAIL_URL": "inventory:product_detail",
+    "BACK_URL": "inventory:product_list",
+    "SHOP_NAME": env("SHOP_NAME", ""),  # labels, top bar, bills, page titles
+    "CURRENCY": "NPR",
+    "CAN_MANAGE": "core.roles.can_manage_barcodes",
+    # Former SKUs on printed labels still find their product (D17).
+    "EXTRA_LOOKUP": "inventory.services.find_by_old_code",
+}
+
+
 # --- Sessions ---------------------------------------------------------------
 
 # Counter PCs are shared: log out when the browser closes, and after 12 hours.
@@ -160,7 +204,7 @@ LOGGING = {
             "class": "logging.handlers.RotatingFileHandler",
             "filename": str(LOG_DIR / "rms.log"),
             "maxBytes": 5 * 1024 * 1024,
-            "backupCount": 20,
+            "backupCount": 5,  # at most about 30 MB, like the launcher logs
             "encoding": "utf-8",
             "formatter": "standard",
         },

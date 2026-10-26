@@ -28,6 +28,8 @@ APP_ROLE_FORBIDDEN = [
     ("core_documentsequence", "DELETE"),
     ("core_fiscalyear", "UPDATE"),
     ("core_fiscalyear", "DELETE"),
+    *[("inventory_productskuhistory", priv) for priv in ("INSERT", "UPDATE", "DELETE", "TRUNCATE")],
+    *[("inventory_productoldcode", priv) for priv in ("INSERT", "DELETE", "TRUNCATE")],
 ]
 
 
@@ -114,8 +116,31 @@ def check_app_role(report: IntegrityReport) -> None:
     for table, privilege in APP_ROLE_FORBIDDEN:
         if _rows("SELECT has_table_privilege(%s, %s, %s)", [APP_ROLE, table, privilege])[0][0]:
             report.problems.append(f"[privileges] {APP_ROLE} has {privilege} on {table}")
-    if _rows("SELECT has_column_privilege(%s, 'inventory_product', 'current_stock', 'UPDATE')", [APP_ROLE])[0][0]:
-        report.problems.append(f"[privileges] {APP_ROLE} can write inventory_product.current_stock")
+    for table, column in [
+        ("inventory_product", "current_stock"),
+        ("inventory_product", "created_at"),
+        ("inventory_productoldcode", "code"),
+        ("inventory_productoldcode", "product_id"),
+    ]:
+        if _rows("SELECT has_column_privilege(%s, %s, %s, 'UPDATE')", [APP_ROLE, table, column])[0][0]:
+            report.problems.append(f"[privileges] {APP_ROLE} can write {table}.{column}")
+
+
+def check_product_codes(report: IntegrityReport) -> None:
+    """One code, one product: SKUs, barcodes and active old codes together (D17)."""
+    for code, products in _rows(
+        """
+        SELECT upper(code), string_agg(DISTINCT product, ', ') FROM (
+            SELECT sku AS code, sku AS product FROM inventory_product
+            UNION ALL
+            SELECT barcode, sku FROM inventory_product WHERE barcode <> ''
+            UNION ALL
+            SELECT o.code, p.sku FROM inventory_productoldcode o
+              JOIN inventory_product p ON p.id = o.product_id WHERE o.removed_at IS NULL
+        ) c GROUP BY upper(code) HAVING count(DISTINCT product) > 1
+        """
+    ):
+        report.problems.append(f"[product codes] {code} points to more than one product: {products}")
 
 
 def verify_all() -> IntegrityReport:
@@ -131,5 +156,6 @@ def verify_all() -> IntegrityReport:
         check_stock(report)
         check_sales(report)
         check_bill_numbers(report)
+        check_product_codes(report)
         check_app_role(report)
     return report

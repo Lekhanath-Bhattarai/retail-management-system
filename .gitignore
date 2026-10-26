@@ -2,6 +2,9 @@
 .env
 .env.*
 !.env.example
+# Shop https certificate and its private key (D22)
+secrets/
+*.key
 
 # --- Python ---
 __pycache__/

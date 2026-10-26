@@ -1,3 +1,4 @@
+import uuid
 from decimal import Decimal
 
 from django.conf import settings
@@ -139,6 +140,7 @@ class Sale(ChainedRecord):
         permissions = [
             ("void_sale", "Can void a bill"),
             ("view_reports", "Can view sales reports and profit"),
+            ("sell_below_cost", "Can sell an item below its cost price"),
         ]
         indexes = [
             models.Index(fields=["-created_at"], name="sales_sale_date_idx"),
@@ -206,6 +208,17 @@ class Sale(ChainedRecord):
 
 
 class SaleLineItem(ChainedRecord):
+    """
+    One line of a bill. `quantity` and `unit_selling_price` are in the product's own
+    unit (stock moves by `quantity`). Since D23 a line may be sold in another unit
+    (2 box of 100 pcs): then sold_unit / sold_unit_contains / sold_quantity /
+    sold_unit_price hold what the bill shows, and the total is sold_quantity x
+    sold_unit_price. list_price is the normal price of the unit sold (the pack's
+    price for a pack) at the moment of sale, so price changes made at the counter
+    show on the bill screen and in reports.
+    New columns are nullable: older rows keep their hash (D8).
+    """
+
     sale = models.ForeignKey(Sale, on_delete=models.PROTECT, related_name="items")
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="sale_items")
     stock_movement = models.OneToOneField(
@@ -220,6 +233,12 @@ class SaleLineItem(ChainedRecord):
     )
     line_total = models.DecimalField(**MONEY, validators=[MinValueValidator(Decimal("0.00"))])
     created_at = models.DateTimeField(db_default=Now(), editable=False)
+    list_price = models.DecimalField(**MONEY, null=True, blank=True)
+    sold_unit = models.CharField(max_length=20, null=True, blank=True)
+    sold_unit_contains = models.DecimalField(**QTY, null=True, blank=True)
+    sold_quantity = models.DecimalField(**QTY, null=True, blank=True)
+    sold_unit_price = models.DecimalField(**MONEY, null=True, blank=True)
+    description = models.CharField(max_length=200, null=True, blank=True)
 
     class Meta:
         ordering = ["id"]
@@ -228,13 +247,49 @@ class SaleLineItem(ChainedRecord):
             models.CheckConstraint(condition=Q(unit_selling_price__gte=0), name="sales_line_price_non_negative"),
             models.CheckConstraint(condition=Q(unit_cost_price__gte=0), name="sales_line_cost_non_negative"),
             models.CheckConstraint(
-                condition=Q(line_total=Round(F("quantity") * F("unit_selling_price"), 2)),
-                name="sales_line_total_math_valid",
+                condition=(
+                    Q(sold_unit__isnull=True, line_total=Round(F("quantity") * F("unit_selling_price"), 2))
+                    | Q(
+                        sold_unit__isnull=False,
+                        sold_quantity__gt=0,
+                        sold_unit_price__gte=0,
+                        quantity=F("sold_quantity") * F("sold_unit_contains"),
+                        line_total=Round(F("sold_quantity") * F("sold_unit_price"), 2),
+                    )
+                ),
+                name="sales_line_total_math_valid_v2",
+            ),
+            models.CheckConstraint(
+                condition=Q(list_price__isnull=True) | Q(list_price__gte=0), name="sales_line_list_price_non_negative"
             ),
         ]
 
     def __str__(self) -> str:
-        return f"{self.product.sku} x {self.quantity} @ {self.unit_selling_price}"
+        return f"{self.sku_at_sale} x {self.quantity} @ {self.unit_selling_price}"
+
+    @property
+    def bill_quantity(self) -> Decimal:
+        return self.sold_quantity if self.sold_unit else self.quantity
+
+    @property
+    def bill_unit(self) -> str:
+        return self.sold_unit or self.product.unit
+
+    @property
+    def bill_price(self) -> Decimal:
+        return self.sold_unit_price if self.sold_unit else self.unit_selling_price
+
+    @property
+    def price_changed(self) -> bool:
+        """Sold at another price than the product's normal one (unknown for bills before D23)."""
+        if self.list_price is None:
+            return False
+        return abs(self.bill_price - self.list_price) >= Decimal("0.01")
+
+    @property
+    def sku_at_sale(self) -> str:
+        """The SKU the product had when this bill was made (SKUs can change, D17)."""
+        return self.product.sku_at(self.created_at)
 
 
 class SaleVoid(ChainedRecord):
@@ -291,3 +346,61 @@ class Payment(ChainedRecord):
 
     def __str__(self) -> str:
         return f"{self.get_kind_display()} {self.amount} via {self.get_method_display()} for {self.sale.bill_number}"
+
+
+class CounterCart(models.Model):
+    """
+    The shop's one counter cart, shared by every screen: the PC and phones scanning
+    into it see and change the same items (D21). Exactly one row (id 1). `version`
+    goes up on every change so screens know when to refresh; `checkout_token` is
+    the idempotency key of the next bill and changes after each checkout.
+    """
+
+    checkout_token = models.UUIDField(default=uuid.uuid4)
+    version = models.PositiveBigIntegerField(default=0)
+    last_sale = models.ForeignKey(Sale, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=Q(id=1), name="sales_countercart_single_row")]
+
+    def __str__(self) -> str:
+        return "Counter cart"
+
+
+class CounterCartLine(models.Model):
+    """
+    An item waiting in the counter cart. Not a ledger row: freely changed until
+    checkout (quantity, unit, price, description, D23). `quantity` is in the line's
+    unit: the product's own (unit_name empty, unit_contains 1) or a pack such as
+    "box" holding unit_contains of it. `unit_price` is per that unit.
+    """
+
+    cart = models.ForeignKey(CounterCart, on_delete=models.CASCADE, related_name="lines")
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="+")
+    quantity = models.DecimalField(**QTY, validators=[MinValueValidator(Decimal("0.001"))])
+    unit_name = models.CharField(max_length=20, blank=True)
+    unit_contains = models.DecimalField(**QTY, default=Decimal("1"))
+    unit_price = models.DecimalField(**MONEY, default=Decimal("0.00"))
+    description = models.CharField(max_length=200, blank=True)
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["added_at", "id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="sales_countercartline_quantity_positive"),
+            models.CheckConstraint(condition=Q(unit_contains__gt=0), name="sales_countercartline_contains_positive"),
+            models.CheckConstraint(condition=Q(unit_price__gte=0), name="sales_countercartline_price_non_negative"),
+        ]
+
+    @property
+    def base_quantity(self) -> Decimal:
+        return self.quantity * self.unit_contains
+
+    @property
+    def unit_label(self) -> str:
+        return self.unit_name or self.product.unit
+
+    @property
+    def line_total(self) -> Decimal:
+        return (self.quantity * self.unit_price).quantize(Decimal("0.01"))

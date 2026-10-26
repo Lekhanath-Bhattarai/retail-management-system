@@ -5,8 +5,13 @@ app_name = "sales"
 
 urlpatterns = [
     path("pos/", views.pos_counter, name="pos_counter"),
+    path("pos/scan/", views.pos_scan, name="pos_scan"),
+    path("pos/scan/live/", views.pos_scan_live, name="pos_scan_live"),
+    path("pos/cart/", views.pos_cart, name="pos_cart"),
+    path("pos/search/", views.pos_search, name="pos_search"),
     path("pos/add/<int:product_id>/", views.pos_add_item, name="pos_add_item"),
-    path("pos/update/<int:product_id>/", views.pos_update_item, name="pos_update_item"),
+    path("pos/line/<int:line_id>/", views.pos_line_update, name="pos_line_update"),
+    path("pos/line/<int:line_id>/remove/", views.pos_line_remove, name="pos_line_remove"),
     path("pos/clear/", views.pos_clear_cart, name="pos_clear_cart"),
     path("pos/checkout/", views.pos_checkout, name="pos_checkout"),
     path("sales/", views.sale_list, name="sale_list"),

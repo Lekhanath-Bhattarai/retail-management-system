@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Sales & Profit Reports — Retail Management System{% endblock %}
+{% block title %}Sales & Profit Reports — {{ shop_name }}{% endblock %}
 
 {% block content %}
 <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
@@ -120,6 +120,49 @@
                 {% empty %}
                 <tr>
                     <td colspan="5" class="px-4 py-8 text-center text-slate-500">No sales recorded yet. Complete a sale at the POS counter to see product rankings.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Sales at changed prices: the counter may change any rate (D23); every change is listed here. -->
+<div class="mt-6 rounded-lg border border-slate-200 bg-white shadow-sm">
+    <div class="border-b border-slate-200 px-5 py-4">
+        <h2 class="text-base font-semibold text-slate-900">Sold at a Changed Price (last 30 days)</h2>
+        <p class="mt-1 text-xs text-slate-500">Lines where the rate at the counter was not the normal price. Difference = (sold rate &minus; normal rate) &times; quantity.</p>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-600">
+                <tr>
+                    <th class="px-4 py-3">Bill</th>
+                    <th class="px-4 py-3">Product</th>
+                    <th class="px-4 py-3 text-right">Qty</th>
+                    <th class="px-4 py-3 text-right">Normal</th>
+                    <th class="px-4 py-3 text-right">Sold At</th>
+                    <th class="px-4 py-3 text-right">Difference</th>
+                    <th class="px-4 py-3">By</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200">
+                {% for item in changed_prices %}
+                <tr class="hover:bg-slate-50">
+                    <td class="whitespace-nowrap px-4 py-3">
+                        <a href="{% url 'sales:sale_detail' item.sale_id %}" class="font-mono text-xs font-semibold text-blue-600 hover:underline">{{ item.sale.bill_number }}</a>
+                        <div class="text-xs text-slate-500">{{ item.sale.created_at|date:"Y-m-d H:i" }}</div>
+                    </td>
+                    <td class="px-4 py-3 font-medium text-slate-900">{{ item.product.name }}</td>
+                    <td class="whitespace-nowrap px-4 py-3 text-right">{{ item.bill_quantity|floatformat:-3 }} {{ item.bill_unit }}</td>
+                    <td class="whitespace-nowrap px-4 py-3 text-right text-slate-600">{{ item.list_price|floatformat:2 }}</td>
+                    <td class="whitespace-nowrap px-4 py-3 text-right font-semibold">{{ item.bill_price|floatformat:2 }}</td>
+                    <td class="whitespace-nowrap px-4 py-3 text-right font-bold {% if item.difference < 0 %}text-red-600{% else %}text-emerald-600{% endif %}">{{ item.difference|floatformat:2 }}</td>
+                    <td class="whitespace-nowrap px-4 py-3 text-slate-600">{{ item.sale.cashier.username }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="px-4 py-8 text-center text-slate-500">Every line in the last 30 days was sold at its normal price.</td>
                 </tr>
                 {% endfor %}
             </tbody>

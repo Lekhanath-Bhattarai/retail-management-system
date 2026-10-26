@@ -93,7 +93,7 @@ pixel-identical (dashboard, POS).
 The shop runs from `C:\RMS`, installed and updated by `scripts/install_production.ps1`:
 its own code copy, `.venv`, PostgreSQL cluster (port 5433, data checksums, `builtin`
 C.UTF-8 collation so Windows updates cannot change sort order or break indexes),
-database `rms` with no demo data, random passwords, `DEBUG=False`, app on port 8765.
+database `rms` with no demo data, random passwords, `DEBUG=False`, app on port 80 (fallback 8765, D18).
 The dev folder and dev cluster (5432, `rms_dev`) stay for development and tests;
 different ports mean the two can never be mixed up. Updates copy code only; the
 database and backups are never touched, migrations run on the next start.
@@ -103,6 +103,162 @@ the integrity check (monthly drill), or with `-Replace` swaps it in and keeps th
 database renamed. Restores keep the hash chains, because pg_restore creates triggers
 after loading data. Both paths were tested on 2026-10-26, including a dev backup with
 sales, voids and payments.
+
+### D16 — Barcodes (2026-10-26)
+The `barcodes` app comes from the barcode kit (`C:\rentall\barcode_kit`, taken from the
+older IMS), wired to `inventory.Product` through `BARCODES` in settings. Owner asked for
+it, so the screens changed for this: camera button on the search boxes, a barcode field
+on the product form, barcode and Print Label on the product page, Print Labels on the
+product list. The kit's "Fill from a photo" feature was removed entirely at the owner's
+request (2026-10-26): panel, endpoint, script and the text-to-fields guessing.
+- `Product.barcode`: optional; when filled it is unique (partial unique index) and
+  printable ASCII (CHECK). The form also refuses a barcode equal to another product's
+  SKU and the reverse, so a scan always finds exactly one product. Changes are audited
+  like every product field.
+- POS search box posts to `pos_scan`: an exact barcode/SKU adds one to the cart (POST +
+  CSRF, like every cart change); anything else is a normal search. Product search: an
+  exact barcode/SKU opens the product.
+- Photo reading (zxing-cpp) and text reading (RapidOCR) run on this PC, offline. Live
+  camera scan works only in Chrome on Android over https/localhost; elsewhere the camera
+  button takes a photo.
+- Printing labels: users with `inventory.add_product` (Manager, owner). Scanning and
+  lookup: every logged-in user.
+- `core_apply_app_privileges()` now grants rms_app UPDATE on every product column except
+  id, current_stock and created_at, read from the table (migration core 0004), so new
+  product columns need no privilege change.
+- Label shop name: `SHOP_NAME` in `.env`.
+
+### D17 — Product codes: SKU, barcode, old codes (2026-10-26)
+Modelled on ERPNext/Odoo. Every product has a fixed internal id; bills, stock and
+history link to it, never to a code, so changing a code never breaks records.
+A product answers to its **SKU** (the shop's own code, exactly one), its **barcode**
+(manufacturer's, optional, D16) and its **old codes** (former SKUs on printed labels).
+- **One code, one product**: a SKU or barcode may not be another product's SKU, barcode
+  or active old code (any case). Form message first (`services.code_owner`), then the
+  trigger `inventory_product_codes_check()` (serialized by an advisory lock), and
+  `verify_integrity` checks it. A scan can never find two products.
+- **SKU editable any time, also after sales** (owner's choice; a lock was tried and
+  dropped). The trigger `inventory_product_sku_change()` logs every change in
+  `inventory_productskuhistory` (append-only, with the Django user; also for changes
+  made outside the app) and keeps the old SKU as an active old code.
+- **Old codes** (`inventory_productoldcode`) keep scanning (`BARCODES["EXTRA_LOOKUP"]`
+  = `find_by_old_code`). While active, no other product may use the code. To give it to
+  another product, a manager presses Remove on the product page (owner's choice over
+  moving it automatically): recorded and audited, never deleted; labels with it stop
+  scanning. A product taking back one of its own old codes removes it automatically.
+  rms_app may only read these tables and set removed_at/removed_by.
+- **Old bills** show the SKU of their day (`SaleLineItem.sku_at_sale`, from the log);
+  the bill tables are unchanged.
+- **Automatic SKU**: SKU left empty when adding a product → `auto_sku()`: the first word
+  of the name with English letters plus a running number from the sequence
+  `inventory_product_sku_seq` (starts at 1001, never repeats): `PHILIPS-1001`. Names
+  without English letters (Nepali) → `ITEM-1001`. Codes already in use are skipped.
+
+### D18 — Phones on the shop Wi-Fi (2026-10-26)
+Owner wants to use the system on phones. Still in-house only: the shop LAN, never the
+internet.
+- Made for people with no computer knowledge: one simple address, no port number, a QR
+  code, a printed card at the counter, and a home-screen icon.
+- **Address**: `http://<computer name>.local` (owner's choice; here
+  `http://protocool.local`), answered by Windows' own mDNS responder; it never changes,
+  so a printed card stays valid. Works on iPhones and many Android phones; the number
+  address `http://192.168.x.x` (works everywhere, may change after a router restart) is
+  shown as a backup QR code. The number address used for the default route comes first;
+  Docker/VirtualBox/WSL addresses are listed for the technician only.
+- **Port 80**, so addresses have no number. The launcher falls back to 8765
+  (`fallback_port`) if another program holds 80, and remembers the port it used.
+- `"mobile_access": true` in `rms_launcher.json`: Waitress listens on `0.0.0.0`; the
+  PC's own window still uses 127.0.0.1. The launcher passes `RMS_MOBILE_ACCESS=1`;
+  settings add this PC's private IPv4 addresses and `<name>.local` to ALLOWED_HOSTS,
+  read at server start (a new address needs a restart).
+- "Mobile" button right of Logout → `/mobile/`: QR codes (segno, made offline), 3 steps,
+  "Add to Home screen", and a section for whoever looks after the PC. `/mobile/card/`:
+  printable A5 card for the counter. `/manifest.webmanifest` and `/icons/<size>.png`
+  (shop's first letter, made with Pillow) give the home-screen icon its name and picture.
+- Windows Firewall: `C:\RMS\Allow Phones (run once).cmd` (made by the installer) asks
+  for administrator rights and allows TCP 80 and 8765 inbound on **Private** networks
+  only.
+- Plain http on the LAN: passwords cross the Wi-Fi unencrypted (protected only by the
+  Wi-Fi's WPA2 password). So: strong user passwords, customers on a guest Wi-Fi. Live
+  camera scanning needs https, so phones use the photo fallback. If https is wanted
+  later: a local certificate (e.g. mkcert) installed on each phone.
+
+### D19 — Searchable Category with instant add (2026-10-26)
+Owner wants to search categories and add a missing one while adding a product.
+`static/js/searchable-select.js` turns any `<select data-searchable>` into a
+type-to-search box (no library, offline); the real `<select>` stays in the form and is
+what gets submitted. With `data-add-url` on a surrounding element, a name that is not in
+the list shows "+ Add category …": POST to `inventory:category_quick_add` (needs
+`inventory.add_category`; audited like every category change). A name that exists in any
+capitalisation is selected instead of duplicated; a turned-off one must be turned on in
+Categories. Reusable for other dropdowns: add `data-searchable` to the widget.
+
+### D20 — Phone layout (2026-10-26)
+
+Phones use the same pages in Chrome (Android) or Safari; no separate app. Below 640px,
+`static/css/phone.css` (hand-written, `ph-` classes, loaded after `app.css`; the offline
+class test skips `ph-`) puts the header on two short rows (buttons; menu you swipe
+sideways), hides the Mobile button, keeps table columns readable with sideways scroll,
+and on the POS shows a bar fixed at the bottom with the cart total and "View Cart & Pay".
+Wider screens are unchanged. Not an APK: the browser already gives a home-screen icon
+(D18), and an app would need installing outside the Play Store on every phone.
+
+### D21 — One shared counter cart (2026-10-26)
+
+The shop has one counter, so the POS cart lives in the database (`sales.CounterCart`,
+always row 1, and `CounterCartLine`), not in each browser's session: the PC and any
+phone scanning into it see and change the same items; either can complete the sale
+(the cashier on the bill is whoever pressed Complete Sale). `sales/counter.py` locks the
+cart row for every change, so two screens adding at once both count, and checkout bills
+and empties the cart in one transaction. A second Complete Sale within 2 minutes of an
+empty cart shows the bill just made ("already billed"). Screens poll `sales:pos_cart`
+every 1.5 s (204 when unchanged) and replace only the cart panel, so the checkout form
+keeps what was typed. Customer, payment and discount belong to the screen that bills.
+Cart rows are not ledger rows and not audited; they are freely changed until checkout.
+
+### D22 — https for phones, live camera scanning (2026-10-26)
+
+Phones allow the live camera barcode reader only on https pages. The launcher now
+starts `core.serve`: Waitress for http (unchanged) plus, with `mobile_access`, a small
+standard-library TLS front on port 443 (fallback 8443; busy ports mean no https, never
+a failed start) passing requests to a second, local-only Waitress listener whose
+requests are marked https. `core/tls.py` makes a shop CA once (`C:\RMS\secrets\tls`,
+20 years, name-constrained to `*.local`, the PC's name and private addresses, so a
+stolen key cannot impersonate real websites) and re-issues the server certificate
+whenever the PC's name or addresses change. Each phone installs `ca.crt` once (steps on
+the Mobile page). QR codes stay http so every phone opens them; a phone that trusts the
+certificate switches to https by itself (`https-upgrade.js` probes the https address).
+On https, the POS shows "Scan Items with Camera" (Chrome on Android): continuous
+scanning into the shared cart; the same box held in view counts once. iPhones keep the
+photo button. The firewall script opens 443 and 8443 too (run it again once).
+
+### D23 — The cart as the place to adjust a sale; checkout popup (2026-10-26)
+
+Wholesale prices vary, so the cart is fully editable before billing: every line's
+quantity, unit, rate (price per that unit) and a note. The POS lists products only after
+a search (no quick-select); matches pop up while typing (`sales:pos_search`: every word
+must match name, SKU, barcode or brand; exact code first). ↑/↓ + Enter or a click adds;
+Enter without choosing is the normal scan/search, so USB scanners are unaffected. Units: the product's own, saved **selling units** on the
+product page (`inventory.ProductPack`: 1 box = 100 pcs at its own price; audited, turned
+off rather than deleted), or **Other unit** typed at the counter (1 coil = 90 m). Stock
+always moves in the product's own unit (2 box = 200 pcs); whole-number units stay whole.
+Changing a line's unit sets that unit's normal price; every other save keeps the rate.
+The same product may sit in the cart twice in different units. Price rule: anyone may
+change a rate; a rate lowered under the cost price needs `sales.sell_below_cost`
+(Manager, owner), checked when it is typed and again by whoever completes the sale.
+
+Bill lines keep what was sold: new nullable columns on `SaleLineItem` (older rows keep
+their hash, D8): `sold_unit`, `sold_unit_contains`, `sold_quantity`, `sold_unit_price`,
+`description`, and `list_price` = the normal price of the unit sold. The total check
+became `sales_line_total_math_valid_v2`: own unit, total = quantity x rate; other unit,
+quantity = sold quantity x size and total = sold quantity x sold rate. Reports list
+every line sold at a changed price (last 30 days) with the difference.
+
+Checkout opens a review popup: items, customer, payment (Cash / eSewa / Bank / Credit),
+discount as amount or %, note, grand total, cash received and change. It checks the
+obvious mistakes (credit without phone, discount above subtotal, too little cash)
+before sending; the server checks everything again. Without JavaScript the same form
+shows on the page.
 
 ## Requirements status
 
@@ -121,8 +277,7 @@ spreadsheet; unit conversions.
 **Done in backend:** Credit and partial payments (no screen yet for partial amounts).
 
 **Deferred:** Returns/exchanges (credit notes), suppliers and purchases, day-end close
-per counter, serial/warranty tracking, Nepali (BS) date display, barcode lookup,
-data import, PostgreSQL as a Windows service (only needed for several counter PCs),
+per counter, serial/warranty tracking, Nepali (BS) date display, data import, PostgreSQL as a Windows service (only needed for several counter PCs),
 encrypted off-site backup copy.
 
 **Needs a screen change (not done, screens frozen):** hide cost/profit from cashiers

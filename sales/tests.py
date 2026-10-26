@@ -5,18 +5,19 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
 from django.db.models import F
-from django.test import TestCase, TransactionTestCase
+from django.conf import settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 
 from core.db import ledger_transaction
 from core.integrity import verify_all
-from core.models import FiscalYear
+from core.models import AuditLog, FiscalYear
 from core.testing import make_product, make_user, sell
 from inventory.models import Product, StockMovement
-from inventory.services import insert_movement
+from inventory.services import insert_movement, save_pack
 
-from . import services
-from .models import Customer, Payment, Sale, SaleLineItem
+from . import counter, services
+from .models import CounterCart, CounterCartLine, Customer, Payment, Sale, SaleLineItem
 
 
 class CheckoutTests(TestCase):
@@ -184,7 +185,8 @@ class SalesViewTests(TestCase):
             reverse("sales:pos_checkout"),
             reverse("sales:pos_clear_cart"),
             reverse("sales:pos_add_item", args=[self.product.pk]),
-            reverse("sales:pos_update_item", args=[self.product.pk]),
+            reverse("sales:pos_line_update", args=[CounterCartLine.objects.get().pk]),
+            reverse("sales:pos_line_remove", args=[CounterCartLine.objects.get().pk]),
         ]:
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 405)
@@ -202,13 +204,8 @@ class SalesViewTests(TestCase):
     def test_double_submit_creates_one_bill(self):
         self.client.force_login(self.cashier)
         self._fill_cart()
-        session = self.client.session
-        cart, token = session["pos_cart"], session["pos_cart_token"]
         self.client.post(reverse("sales:pos_checkout"), {"payment_method": "CASH"})
-        # Second request carries the same cart and token, as a double click would.
-        session = self.client.session
-        session["pos_cart"], session["pos_cart_token"] = cart, token
-        session.save()
+        # The same Complete Sale pressed again (double click, or a second screen).
         response = self.client.post(reverse("sales:pos_checkout"), {"payment_method": "CASH"}, follow=True)
         self.assertEqual(Sale.objects.count(), 1)
         self.assertContains(response, "already billed")
@@ -256,6 +253,17 @@ class SalesViewTests(TestCase):
         self.assertEqual(summary["CREDIT"], Decimal("500.00"))
         self.assertEqual(summary["ESEWA"], Decimal("0.00"))
 
+    def test_store_name_and_sales_history_in_top_bar(self):
+        self.client.force_login(self.cashier)
+        with override_settings(BARCODES={**settings.BARCODES, "SHOP_NAME": "Bishal Electronic"}, SHOP_ADDRESS="New Road"):
+            page = self.client.get(reverse("inventory:dashboard"))
+            self.assertContains(page, "<title>Dashboard — Bishal Electronic</title>", html=False)
+            self.assertContains(page, f'href="{reverse("sales:sale_list")}"')
+            bill = self.client.get(reverse("sales:sale_detail", args=[sell(self.cashier, self.product).pk]))
+            self.assertContains(bill, "Bishal Electronic")
+            self.assertContains(bill, "New Road")
+        self.assertNotContains(page, "Retail Management System")
+
     def test_pages_render(self):
         sale = sell(self.cashier, self.product)
         self.client.force_login(make_user(superuser=True))
@@ -269,6 +277,248 @@ class SalesViewTests(TestCase):
         ]:
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 200)
+
+
+class CounterCartTests(TestCase):
+    """One cart for the whole counter: the PC and phones work on the same items (D21)."""
+
+    def setUp(self):
+        self.cashier = make_user("Cashier")
+        self.phone_user = make_user("Cashier")
+        self.product = make_product(stock="10", price="250.00", barcode="8901234567894")
+        self.pc = self.client
+        self.pc.force_login(self.cashier)
+        self.phone = self.client_class()
+        self.phone.force_login(self.phone_user)
+
+    def test_phone_scan_shows_on_pc_and_pc_can_bill_it(self):
+        response = self.phone.post(reverse("sales:pos_scan_live"), {"code": "8901234567894"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["count"], 1)
+        self.assertEqual(response.json()["total"], "250.00")
+        self.pc.post(reverse("sales:pos_add_item", args=[self.product.pk]), {"quantity": "1"})
+        items = self.pc.get(reverse("sales:pos_counter")).context["cart_items"]
+        self.assertEqual([(i["product"], i["line"].quantity) for i in items], [(self.product, Decimal("2"))])
+
+        self.pc.post(reverse("sales:pos_checkout"), {"payment_method": "CASH"})
+        sale = Sale.objects.get()
+        self.assertEqual((sale.total_amount, sale.cashier), (Decimal("500.00"), self.cashier))
+        self.assertEqual(self.phone.get(reverse("sales:pos_counter")).context["cart_items"], [])
+
+    def test_unknown_code_is_refused_and_nothing_added(self):
+        response = self.phone.post(reverse("sales:pos_scan_live"), {"code": "0000000000000"})
+        self.assertEqual(response.status_code, 404)
+        self.assertIn("not in the system", response.json()["error"])
+        self.assertFalse(CounterCartLine.objects.exists())
+
+    def test_cart_panel_refreshes_only_when_changed(self):
+        version = self.pc.get(reverse("sales:pos_counter")).context["cart_version"]
+        self.assertEqual(self.pc.get(reverse("sales:pos_cart"), {"since": version}).status_code, 204)
+        self.phone.post(reverse("sales:pos_scan_live"), {"code": "8901234567894"})
+        response = self.pc.get(reverse("sales:pos_cart"), {"since": version})
+        self.assertContains(response, self.product.name)
+        self.assertContains(response, 'id="cart-panel"')
+
+    def test_clear_and_remove_work_for_every_screen(self):
+        self.phone.post(reverse("sales:pos_scan_live"), {"code": "8901234567894"})
+        self.pc.post(reverse("sales:pos_line_remove", args=[CounterCartLine.objects.get().pk]))
+        self.assertFalse(CounterCartLine.objects.exists())
+        self.phone.post(reverse("sales:pos_scan_live"), {"code": "8901234567894"})
+        token = CounterCart.objects.get().checkout_token
+        self.pc.post(reverse("sales:pos_clear_cart"))
+        self.assertFalse(CounterCartLine.objects.exists())
+        self.assertNotEqual(CounterCart.objects.get().checkout_token, token)
+
+    def test_turned_off_product_leaves_the_cart(self):
+        counter.add(self.product, "1")
+        Product.objects.filter(pk=self.product.pk).update(is_active=False)
+        response = self.pc.get(reverse("sales:pos_counter"))
+        self.assertEqual(response.context["cart_items"], [])
+        self.assertFalse(CounterCartLine.objects.exists())
+
+    def test_scanning_needs_login(self):
+        self.client_class().post(reverse("sales:pos_scan_live"), {"code": "8901234567894"})
+        self.assertFalse(CounterCartLine.objects.exists())
+
+
+class CartAdjustmentTests(TestCase):
+    """The cart is where a sale is adjusted: unit, quantity, rate, note (D23)."""
+
+    def setUp(self):
+        self.cashier = make_user("Cashier")
+        self.manager = make_user("Manager")
+        self.screws = make_product(stock="1000", price="2.00", cost="1.20", name="Wood Screw")
+        self.wire = make_product(stock="500", unit=Product.Unit.METRE, price="42.00", cost="32.00", name="Copper Wire")
+        self.box = save_pack(self.screws, name="box", contains="100", selling_price="180")
+        self.client.force_login(self.cashier)
+
+    def line(self):
+        return CounterCartLine.objects.get()
+
+    def edit(self, **fields):
+        return self.client.post(reverse("sales:pos_line_update", args=[self.line().pk]), fields,
+                                HTTP_X_REQUESTED_WITH="pos-counter")
+
+    def pay(self, user=None, **extra):
+        self.client.force_login(user or self.cashier)
+        return self.client.post(reverse("sales:pos_checkout"), {"payment_method": "CASH", **extra})
+
+    def test_search_only_lists_products_when_searched(self):
+        self.assertEqual(list(self.client.get(reverse("sales:pos_counter")).context["products"]), [])
+        found = self.client.get(reverse("sales:pos_counter"), {"q": "screw"}).context["products"]
+        self.assertEqual(list(found), [self.screws])
+
+    def test_matches_while_typing(self):
+        make_product(stock="5", name="Red Copper Wire Roll", sku="WIRE-RED")
+        found = self.client.get(reverse("sales:pos_search"), {"q": "copper red"}).json()["results"]
+        self.assertEqual([p["name"] for p in found], ["Red Copper Wire Roll"])  # every word must match
+        screws = self.client.get(reverse("sales:pos_search"), {"q": "screw"}).json()["results"]
+        self.assertEqual(screws[0]["packs"], [{"id": self.box.pk, "name": "box", "contains": "100", "price": "180.00", "in_stock": True}])
+        exact = self.client.get(reverse("sales:pos_search"), {"q": self.wire.sku}).json()["results"]
+        self.assertEqual(exact[0]["id"], self.wire.pk)  # the exact code comes first
+        self.assertEqual(self.client.get(reverse("sales:pos_search"), {"q": " "}).json()["results"], [])
+
+    def test_pick_from_the_list_adds_and_returns_the_cart(self):
+        response = self.client.post(reverse("sales:pos_add_item", args=[self.screws.pk]), {"quantity": "1", "pack": self.box.pk},
+                                    HTTP_X_REQUESTED_WITH="pos-counter")
+        self.assertContains(response, 'id="cart-panel"')
+        self.assertEqual((self.line().unit_name, self.line().quantity), ("box", Decimal("1")))
+
+    def test_sell_by_the_box_takes_the_box_size_out_of_stock(self):
+        self.client.post(reverse("sales:pos_add_item", args=[self.screws.pk]), {"quantity": "2", "pack": self.box.pk})
+        self.assertEqual((self.line().unit_name, self.line().unit_price), ("box", Decimal("180.00")))
+        self.pay()
+        item = SaleLineItem.objects.get()
+        self.assertEqual((item.sold_unit, item.sold_quantity, item.sold_unit_price), ("box", Decimal("2"), Decimal("180.00")))
+        self.assertEqual((item.quantity, item.line_total, item.list_price), (Decimal("200"), Decimal("360.00"), Decimal("180.00")))
+        self.assertFalse(item.price_changed)  # the box's own price is its normal price
+        self.screws.refresh_from_db()
+        self.assertEqual(self.screws.current_stock, Decimal("800"))
+        self.assertTrue(verify_all().ok)
+
+    def test_other_unit_typed_at_the_counter(self):
+        counter.add(self.wire, "1")
+        self.edit(unit="other", unit_name="roll", unit_contains="90", quantity="1", price="")
+        line = self.line()
+        self.assertEqual((line.unit_name, line.unit_contains, line.unit_price), ("roll", Decimal("90"), Decimal("3780.00")))
+        self.edit(unit="custom", quantity="1", price="3600")  # wholesale rate for a whole roll
+        self.pay()
+        item = SaleLineItem.objects.get()
+        self.assertEqual((item.quantity, item.line_total, item.sold_unit_price), (Decimal("90"), Decimal("3600.00"), Decimal("3600.00")))
+        self.assertEqual(item.list_price, Decimal("3780.00"))  # 90 m at the normal 42.00
+        self.assertTrue(item.price_changed)
+
+    def test_rate_and_note_are_billed_and_the_normal_price_is_kept(self):
+        counter.add(self.wire, "10")
+        self.edit(unit="", quantity="10", price="40", description="Red, cut in 2 pieces")
+        self.edit(unit="", quantity="12", price="40", description="Red, cut in 2 pieces")  # qty edit keeps the rate
+        self.assertEqual(self.line().unit_price, Decimal("40.00"))
+        response = self.pay()
+        item = SaleLineItem.objects.get()
+        self.assertEqual((item.quantity, item.unit_selling_price, item.list_price), (Decimal("12"), Decimal("40.00"), Decimal("42.00")))
+        self.assertEqual((item.description, item.sold_unit, item.line_total), ("Red, cut in 2 pieces", None, Decimal("480.00")))
+        bill = self.client.get(response["Location"])
+        self.assertContains(bill, "Red, cut in 2 pieces")
+        self.assertContains(bill, "normal 42.00")
+        self.client.force_login(self.manager)
+        changed = self.client.get(reverse("sales:sales_report")).context["changed_prices"]
+        self.assertEqual([(i.pk, i.difference) for i in changed], [(item.pk, Decimal("-24.00"))])
+
+    def test_changing_the_unit_sets_its_normal_price(self):
+        counter.add(self.screws, "1")
+        self.edit(unit="", quantity="1", price="1.50")
+        self.edit(unit=f"pack:{self.box.pk}", quantity="1", price="1.50")
+        self.assertEqual((self.line().unit_name, self.line().unit_price), ("box", Decimal("180.00")))
+
+    def test_below_cost_needs_a_manager(self):
+        counter.add(self.wire, "1")
+        response = self.edit(unit="", quantity="1", price="30")
+        self.assertContains(response, "below the cost price")
+        self.assertEqual(self.line().unit_price, Decimal("42.00"))  # refused, unchanged
+
+        self.client.force_login(self.manager)
+        self.edit(unit="", quantity="1", price="30")
+        self.assertEqual(self.line().unit_price, Decimal("30.00"))
+        self.pay(self.cashier)
+        self.assertFalse(Sale.objects.exists())  # a cashier cannot bill the manager's low price
+        self.pay(self.manager)
+        self.assertEqual(SaleLineItem.objects.get().unit_selling_price, Decimal("30.00"))
+
+    def test_box_price_that_does_not_divide_evenly(self):
+        dozen = save_pack(self.screws, name="pack of 3", contains="3", selling_price="10")
+        counter.add(self.screws, "1", dozen)
+        self.pay()
+        item = SaleLineItem.objects.get()
+        self.assertEqual((item.quantity, item.line_total, item.unit_selling_price), (Decimal("3"), Decimal("10.00"), Decimal("3.33")))
+        self.assertTrue(verify_all().ok)
+
+    def test_the_same_product_in_two_units_is_two_lines(self):
+        counter.add(self.screws, "1", self.box)
+        counter.add(self.screws, "5")
+        counter.add(self.screws, "5")
+        self.assertEqual(
+            sorted((l.unit_name, l.quantity) for l in CounterCartLine.objects.all()), [("", Decimal("10")), ("box", Decimal("1"))]
+        )
+        self.pay()
+        self.screws.refresh_from_db()
+        self.assertEqual(self.screws.current_stock, Decimal("890"))
+
+    def test_whole_units_stay_whole(self):
+        counter.add(self.screws, "1")
+        response = self.edit(unit="", quantity="1.5", price="2")
+        self.assertContains(response, "whole number")
+
+
+class PackRulesTests(TestCase):
+    def setUp(self):
+        self.screws = make_product(stock="10", price="2.00", name="Wood Screw")
+
+    def test_rules(self):
+        for name, contains, message in [
+            ("", "100", "Type the unit name"),
+            ("pcs", "100", "already this product's own unit"),
+            ("box", "2.5", "whole number"),
+        ]:
+            with self.subTest(name=name), self.assertRaisesMessage(ValidationError, message):
+                save_pack(self.screws, name=name, contains=contains, selling_price="1")
+        save_pack(self.screws, name="Box", contains="100", selling_price="180")
+        with self.assertRaisesMessage(ValidationError, "already has a 'box'"):
+            save_pack(self.screws, name="box", contains="50", selling_price="90")
+
+    def test_manager_manages_units_on_the_product_page(self):
+        self.client.force_login(make_user("Cashier"))
+        self.client.post(reverse("inventory:pack_add", args=[self.screws.pk]), {"name": "box", "contains": "100", "selling_price": "180"})
+        self.assertFalse(self.screws.packs.exists())
+        self.client.force_login(make_user("Manager"))
+        self.client.post(reverse("inventory:pack_add", args=[self.screws.pk]), {"name": "box", "contains": "100", "selling_price": "180"})
+        pack = self.screws.packs.get()
+        self.client.post(reverse("inventory:pack_edit", args=[self.screws.pk, pack.pk]), {"name": "box", "contains": "100", "selling_price": "175"})
+        pack.refresh_from_db()
+        self.assertEqual(pack.selling_price, Decimal("175.00"))
+        self.client.post(reverse("inventory:pack_remove", args=[self.screws.pk, pack.pk]))
+        pack.refresh_from_db()
+        self.assertFalse(pack.is_active)
+        self.assertTrue(AuditLog.objects.filter(table_name="inventory_productpack").exists())
+
+
+class CounterCartConcurrencyTests(TransactionTestCase):
+    def test_two_screens_adding_at_once_both_count(self):
+        product = make_product(stock="50")
+        barrier = threading.Barrier(2)
+
+        def scan():
+            try:
+                barrier.wait()
+                counter.add(Product.objects.get(pk=product.pk), "1")
+            finally:
+                connection.close()
+
+        threads = [threading.Thread(target=scan) for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(CounterCartLine.objects.get().quantity, Decimal("2"))
 
 
 class LateAdditionTests(TransactionTestCase):

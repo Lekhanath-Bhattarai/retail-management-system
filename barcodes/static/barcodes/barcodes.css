@@ -1,0 +1,55 @@
+/* Barcode scanner: camera button, camera dialog, toast and photo matches.
+   Every class starts with bc- so nothing clashes with the app's own styles.
+   Values follow the app's Tailwind look: blue-600 / slate palette, rounded-md
+   buttons, text-sm, font-medium. */
+:root {
+  --bc-accent: #2563eb;        /* blue-600 */
+  --bc-accent-hover: #3b82f6;  /* blue-500 */
+  --bc-border: #cbd5e1;        /* slate-300 */
+  --bc-text: #334155;          /* slate-700 */
+  --bc-muted: #64748b;         /* slate-500 */
+  --bc-hover: #f8fafc;         /* slate-50 */
+  --bc-dark: #0f172a;          /* slate-900 */
+  --bc-ok: #059669;            /* emerald-600 */
+  --bc-danger: #b91c1c;        /* red-700 */
+  --bc-warn-bg: #fffbeb;       /* amber-50 */
+  --bc-warn: #92400e;          /* amber-800 */
+  --bc-surface: #fff;
+}
+
+/* Barcode drawn on the product page ({% barcode_svg %}). */
+.bc-barcode svg { display: block; width: 220px; height: 56px; margin-top: .5rem; }
+
+.bc-btn { display: inline-flex; align-items: center; gap: .35rem; font: inherit; font-size: .875rem; line-height: 1.25rem;
+  font-weight: 500; padding: .5rem .75rem; border: 1px solid var(--bc-border); border-radius: .375rem;
+  background: var(--bc-surface); color: var(--bc-text); cursor: pointer; box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
+.bc-btn:hover { background: var(--bc-hover); }
+.bc-btn-primary { background: var(--bc-accent); border-color: var(--bc-accent); color: #fff; }
+.bc-btn-primary:hover { background: var(--bc-accent-hover); }
+.bc-btn-quiet { border-color: transparent; background: transparent; box-shadow: none; }
+.bc-btn:disabled { opacity: .5; cursor: default; }
+.bc-camera { flex-shrink: 0; }
+.bc-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.bc-actions form { margin: 0; }
+.bc-muted { color: var(--bc-muted); font-size: .875rem; }
+.bc-error { color: var(--bc-danger); }
+.bc-warning { background: var(--bc-warn-bg); color: var(--bc-warn); padding: .5rem .75rem; border-radius: .375rem; }
+.bc-link { font: inherit; font-size: .875rem; background: none; border: 0; padding: 0; color: var(--bc-accent); cursor: pointer; text-align: left; }
+.bc-link:hover { color: var(--bc-accent-hover); text-decoration: underline; }
+.bc-results { margin: .25rem 0 .5rem; padding-left: 1.1rem; list-style: disc; }
+
+.bc-dialog { border: 1px solid #e2e8f0; border-radius: .5rem; padding: 1.25rem; max-width: calc(100vw - 32px); color: var(--bc-dark);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, .3); }
+.bc-dialog::backdrop { background: rgba(15, 23, 42, .55); }
+.bc-dialog h2 { margin: 0 0 .75rem; font-size: 1rem; font-weight: 600; }
+.bc-dialog video { display: block; width: min(28rem, 80vw); aspect-ratio: 4 / 3; object-fit: cover; border-radius: .375rem; background: #000; margin-bottom: .5rem; }
+
+.bc-toast { position: fixed; left: 50%; bottom: 1.25rem; transform: translateX(-50%); z-index: 1000; max-width: calc(100vw - 32px);
+  padding: .75rem 1rem; border-radius: .375rem; background: var(--bc-dark); color: #fff; font-size: .875rem; font-weight: 500;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .25); }
+.bc-toast[hidden] { display: none; }
+.bc-toast-ok { background: var(--bc-ok); }
+.bc-toast-error { background: var(--bc-danger); }
+.bc-toast-busy::before { content: ""; display: inline-block; width: .9rem; height: .9rem; margin-right: .5rem; vertical-align: -2px;
+  border: 2px solid rgba(255, 255, 255, .4); border-top-color: #fff; border-radius: 50%; animation: bc-spin .8s linear infinite; }
+@keyframes bc-spin { to { transform: rotate(360deg); } }

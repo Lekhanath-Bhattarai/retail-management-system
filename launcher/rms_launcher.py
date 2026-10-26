@@ -31,7 +31,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass, field
+from dataclasses import MISSING, dataclass, field, fields
 from pathlib import Path
 
 APP_TITLE = "Retail Management System"
@@ -57,18 +57,30 @@ class Config:
     postgres_data: Path
     manage_postgres: bool = True
     host: str = "127.0.0.1"
-    port: int = 8000
-    backup_dir: Path = Path(r"C:\rms-backups")
+    port: int = 80
+    fallback_port: int = 8765  # used when another program holds `port`; 0 = none
+    backup_dir: Path = Path(r"C:\RMS\backups")
     extra_backup_dirs: list[Path] = field(default_factory=list)
     browser: str = ""
     kiosk_printing: bool = False
     keep_daily_days: int = 30
     keep_monthly_days: int = 730
     backup_every_hours: float = 2
+    # Phones on the shop Wi-Fi may open the system (D18). This PC's own window
+    # always uses `host`; the server additionally listens on the network.
+    mobile_access: bool = False
+    # https for phones (D22): the live camera scanner needs it. Only with mobile_access.
+    https_port: int = 443
+    https_fallback_port: int = 8443  # 0 = none
+    tls_dir: Path = Path("secrets/tls")  # relative to the exe: the shop certificate
+
+    @property
+    def listen_host(self) -> str:
+        return "0.0.0.0" if self.mobile_access else self.host
 
     @property
     def url(self) -> str:
-        return f"http://{self.host}:{self.port}/"
+        return f"http://{self.host}/" if self.port == 80 else f"http://{self.host}:{self.port}/"
 
     @property
     def python(self) -> Path:
@@ -90,20 +102,31 @@ def load_config() -> Config:
         value = Path(os.path.expandvars(value))
         return value if value.is_absolute() else (base / value).resolve()
 
+    # Defaults live in one place: the Config fields above.
+    defaults = {f.name: f.default for f in fields(Config) if f.default is not MISSING}
+
+    def get(name, kind):
+        return kind(raw.get(name, defaults[name]))
+
     return Config(
         project_dir=p(raw.get("project_dir", "..")),
         postgres_bin=p(raw["postgres_bin"]),
         postgres_data=p(raw["postgres_data"]),
-        manage_postgres=bool(raw.get("manage_postgres", True)),
-        host=raw.get("host", "127.0.0.1"),
-        port=int(raw.get("port", 8000)),
-        backup_dir=p(raw.get("backup_dir", r"C:\rms-backups")),
+        manage_postgres=get("manage_postgres", bool),
+        host=get("host", str),
+        port=get("port", int),
+        fallback_port=get("fallback_port", int),
+        backup_dir=p(raw.get("backup_dir", defaults["backup_dir"])),
         extra_backup_dirs=[p(d) for d in raw.get("extra_backup_dirs", [])],
-        browser=raw.get("browser", ""),
-        kiosk_printing=bool(raw.get("kiosk_printing", False)),
-        keep_daily_days=int(raw.get("keep_daily_days", 30)),
-        keep_monthly_days=int(raw.get("keep_monthly_days", 730)),
-        backup_every_hours=float(raw.get("backup_every_hours", 2)),
+        browser=get("browser", str),
+        kiosk_printing=get("kiosk_printing", bool),
+        keep_daily_days=get("keep_daily_days", int),
+        keep_monthly_days=get("keep_monthly_days", int),
+        backup_every_hours=get("backup_every_hours", float),
+        mobile_access=get("mobile_access", bool),
+        https_port=get("https_port", int),
+        https_fallback_port=get("https_fallback_port", int),
+        tls_dir=p(raw.get("tls_dir", str(defaults["tls_dir"]))),
     )
 
 
@@ -129,16 +152,45 @@ def message(text: str, kind: str = "info") -> None:
     ctypes.windll.user32.MessageBoxW(None, text, APP_TITLE, icon | 0x40000)  # MB_TOPMOST
 
 
-def run(args, *, env=None, cwd=None, timeout=600) -> subprocess.CompletedProcess:
+LOG_MAX_BYTES = 5 * 1024 * 1024  # a log file past this starts fresh at the next start
+LOG_KEEP = 3  # older files kept: launcher.log.1 (newest) .. launcher.log.3
+OUTPUT_LOG_CHARS = 4000  # longer program output is cut in launcher.log
+
+
+def rotate_log(path: Path, max_bytes: int = LOG_MAX_BYTES, keep: int = LOG_KEEP) -> None:
+    """
+    Keep a log file from growing forever: past max_bytes it becomes name.1 and
+    the older ones move up; the oldest is deleted. A file still open by another
+    process cannot be renamed on Windows; it is then left for the next start.
+    """
+    try:
+        if not path.exists() or path.stat().st_size < max_bytes:
+            return
+        old = lambda n: path.with_name(f"{path.name}.{n}")  # noqa: E731
+        old(keep).unlink(missing_ok=True)
+        for n in range(keep - 1, 0, -1):
+            if old(n).exists():
+                old(n).replace(old(n + 1))
+        path.replace(old(1))
+    except OSError:
+        pass
+
+
+def _clip(text: str) -> str:
+    text = text.strip()
+    return text if len(text) <= OUTPUT_LOG_CHARS else f"{text[:OUTPUT_LOG_CHARS]} ... ({len(text) - OUTPUT_LOG_CHARS} more characters)"
+
+
+def run(args, *, env=None, cwd=None, timeout=600, log_output=True) -> subprocess.CompletedProcess:
     log.info("run: %s", " ".join(str(a) for a in args))
     result = subprocess.run(
         [str(a) for a in args], env=env, cwd=cwd, capture_output=True, text=True,
         encoding="utf-8", errors="replace", timeout=timeout, creationflags=NO_WINDOW,
     )
-    if result.stdout.strip():
-        log.info("stdout: %s", result.stdout.strip())
+    if log_output and result.stdout.strip():
+        log.info("stdout: %s", _clip(result.stdout))
     if result.stderr.strip():
-        log.info("stderr: %s", result.stderr.strip())
+        log.info("stderr: %s", _clip(result.stderr))
     return result
 
 
@@ -146,6 +198,20 @@ def port_in_use(host: str, port: int) -> bool:
     with socket.socket() as s:
         s.settimeout(0.5)
         return s.connect_ex((host, port)) == 0
+
+
+def pick_port(host: str, port: int, fallback: int) -> int:
+    """
+    `port` if free, else `fallback`. Port 80 gives phones an address without a
+    number; if another program holds it, the system keeps working on the
+    fallback (D18).
+    """
+    if not port_in_use(host, port):
+        return port
+    if fallback and not port_in_use(host, fallback):
+        log.warning("port %s is used by another program; using %s", port, fallback)
+        return fallback
+    raise LauncherError(f"Port {port} is used by another program. Close it or change 'port' in {CONFIG_NAME}.")
 
 
 def http_ready(url: str) -> bool:
@@ -188,6 +254,7 @@ class Launcher:
         self.last_backup = time.monotonic()
         self.server: subprocess.Popen | None = None
         self.server_log = None
+        self.https_port = 0  # 0 = no https this session
         self.state_file = cfg.run_dir / "launcher_state.json"
         self.profile_dir = cfg.run_dir / "browser-profile"
 
@@ -199,6 +266,10 @@ class Launcher:
         if as_app and self.env_file.get("DB_APP_USER"):
             env["DB_USER"] = self.env_file["DB_APP_USER"]
             env["DB_PASSWORD"] = self.env_file.get("DB_APP_PASSWORD", "")
+            env["RMS_MOBILE_ACCESS"] = "1" if self.cfg.mobile_access else "0"
+            env["RMS_HTTP_PORT"] = str(self.cfg.port)
+            env["RMS_HTTPS_PORT"] = str(self.https_port)
+            env["RMS_TLS_DIR"] = str(self.cfg.tls_dir)
         else:
             env["DB_USER"] = self.env_file["DB_USER"]
             env["DB_PASSWORD"] = self.env_file["DB_PASSWORD"]
@@ -226,6 +297,7 @@ class Launcher:
         if not self.cfg.manage_postgres:
             raise LauncherError("The database server is not running. Start the PostgreSQL service and try again.")
         port = self.env_file.get("DB_PORT", "5432")
+        rotate_log(self.cfg.run_dir / "postgres.log")  # the database is stopped: the file is free
         args = [
             self.pg("pg_ctl"), "start", "-w", "-t", "60", "-D", self.cfg.postgres_data,
             "-l", self.cfg.run_dir / "postgres.log", "-o", f"-p {port} -c listen_addresses=localhost",
@@ -267,17 +339,29 @@ class Launcher:
             if result.returncode != 0:
                 raise LauncherError(f"Setup step '{args[0]}' failed. See logs\\launcher.log.")
 
+    def pick_https_port(self) -> int:
+        """https for phones, or 0: without it the shop still works (no live camera scanner)."""
+        if not (self.cfg.mobile_access and self.cfg.https_port):
+            return 0
+        try:
+            return pick_port(self.cfg.host, self.cfg.https_port, self.cfg.https_fallback_port)
+        except LauncherError:
+            log.warning("ports %s and %s are in use; phones get no https", self.cfg.https_port, self.cfg.https_fallback_port)
+            return 0
+
     def start_server(self) -> None:
-        if port_in_use(self.cfg.host, self.cfg.port):
-            raise LauncherError(f"Port {self.cfg.port} is used by another program. Close it or change 'port' in {CONFIG_NAME}.")
+        self.cfg.port = pick_port(self.cfg.host, self.cfg.port, self.cfg.fallback_port)
+        self.https_port = self.pick_https_port()
+        rotate_log(self.cfg.run_dir / "server.log")
         self.server_log = open(self.cfg.run_dir / "server.log", "a", encoding="utf-8")
+        args = [str(self.cfg.python), "-m", "core.serve", f"--listen={self.cfg.listen_host}:{self.cfg.port}"]
+        if self.https_port:
+            args += [f"--https={self.cfg.listen_host}:{self.https_port}", f"--tls-dir={self.cfg.tls_dir}"]
         self.server = subprocess.Popen(
-            [str(self.cfg.python), "-m", "waitress", f"--listen={self.cfg.host}:{self.cfg.port}",
-             "--threads=8", "config.wsgi:application"],
-            cwd=self.cfg.project_dir, env=self.django_env(as_app=True),
+            args, cwd=self.cfg.project_dir, env=self.django_env(as_app=True),
             stdout=self.server_log, stderr=subprocess.STDOUT, creationflags=NO_WINDOW,
         )
-        self.state_file.write_text(json.dumps({"server_pid": self.server.pid}), encoding="utf-8")
+        self.state_file.write_text(json.dumps({"server_pid": self.server.pid, "port": self.cfg.port}), encoding="utf-8")
         if not wait_until(lambda: http_ready(self.cfg.url) or self.server.poll() is not None, 60):
             raise LauncherError("The app server did not start in time. See logs\\server.log.")
         if self.server.poll() is not None:
@@ -319,6 +403,7 @@ class Launcher:
             str(self.browser_exe()), f"--app={self.cfg.url}", f"--user-data-dir={self.profile_dir}",
             "--no-first-run", "--no-default-browser-check", "--start-maximized",
             "--disable-features=Translate", "--disable-background-mode",
+            "--disk-cache-size=52428800",  # the window's page cache stays under 50 MB
         ]
         if self.cfg.kiosk_printing:
             args.append("--kiosk-printing")
@@ -394,7 +479,8 @@ class Launcher:
         if result.returncode != 0:
             partial.unlink(missing_ok=True)
             raise LauncherError("BACKUP FAILED: pg_dump did not finish. See logs\\launcher.log.")
-        if run([self.pg("pg_restore"), "--list", partial], timeout=300).returncode != 0:
+        # Its output is the whole table of contents: thousands of lines, not worth logging.
+        if run([self.pg("pg_restore"), "--list", partial], timeout=300, log_output=False).returncode != 0:
             partial.unlink(missing_ok=True)
             raise LauncherError("BACKUP FAILED: the backup file could not be read back.")
         partial.rename(final)
@@ -504,6 +590,7 @@ def main() -> None:
         message(str(exc), "error")
         return
     cfg.run_dir.mkdir(parents=True, exist_ok=True)
+    rotate_log(cfg.run_dir / "launcher.log")  # skipped while another launcher has it open
     logging.basicConfig(
         filename=cfg.run_dir / "launcher.log", level=logging.INFO, encoding="utf-8",
         format="%(asctime)s %(levelname)s %(message)s",
@@ -517,6 +604,10 @@ def main() -> None:
     except OSError:
         log.info("launcher already running; opening another window")
         launcher = Launcher(cfg)
+        try:  # the running launcher may have moved to the fallback port
+            cfg.port = int(json.loads(launcher.state_file.read_text(encoding="utf-8"))["port"])
+        except (OSError, ValueError, KeyError):
+            pass
         if wait_until(lambda: http_ready(cfg.url), 90):
             launcher.open_window()
         else:

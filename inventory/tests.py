@@ -2,15 +2,18 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.test import TestCase
-from django.urls import reverse
+from django.test import TestCase, TransactionTestCase
+from django.urls import reverse, reverse_lazy
 
+from barcodes.products import find_product
 from core.db import ledger_transaction
-from core.testing import make_product, make_user
+from core.models import AuditLog
+from core.testing import make_product, make_user, sell
+from sales.models import CounterCartLine
 
 from .forms import ProductForm
-from .models import Category, Product, StockMovement
-from .services import record_movement, update_product
+from .models import Category, Product, ProductOldCode, ProductSkuHistory, StockMovement
+from .services import record_movement, remove_old_code, update_product
 
 
 class ProductTests(TestCase):
@@ -197,3 +200,214 @@ class InventoryViewTests(TestCase):
         ]:
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 200)
+
+
+class AutoSkuTests(TestCase):
+    """SKU left empty is made from the name; SKU locks with stock history (D17)."""
+
+    def test_empty_sku_is_made_from_first_word(self):
+        self.assertRegex(make_product(sku="", name="Philips 9W LED Bulb").sku, r"^PHILIPS-\d{4,}$")
+        self.assertRegex(make_product(sku="", name="CG 43-Inch TV").sku, r"^CG-\d{4,}$")
+
+    def test_name_without_english_letters_uses_item(self):
+        self.assertRegex(make_product(sku="", name="बत्ती ९ वाट").sku, r"^ITEM-\d{4,}$")
+
+    def test_numbers_never_repeat(self):
+        skus = {make_product(sku="", name="Havells MCB").sku for _ in range(5)}
+        self.assertEqual(len(skus), 5)
+
+    def test_number_typed_by_hand_is_skipped(self):
+        from django.db import connection
+
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT nextval('inventory_product_sku_seq')")
+            n = cursor.fetchone()[0]
+        make_product(sku=f"RATHI-{n + 1}")
+        self.assertEqual(make_product(sku="", name="Rathi Wire").sku, f"RATHI-{n + 2}")
+
+    def test_typed_sku_is_kept(self):
+        self.assertEqual(make_product(sku="my-code-1", name="Philips").sku, "MY-CODE-1")
+
+    def test_add_product_screen_with_empty_sku(self):
+        self.client.force_login(make_user("Manager"))
+        category = Category.objects.create(name="Lighting")
+        response = self.client.post(reverse("inventory:product_create"), {
+            "name": "Philips 9W LED Bulb", "sku": "", "barcode": "", "category": category.pk, "unit": "pcs",
+            "cost_price": "150", "selling_price": "195", "reorder_threshold": "5", "opening_stock": "10",
+            "is_active": "on",
+        })
+        product = Product.objects.get(name="Philips 9W LED Bulb")
+        self.assertRedirects(response, reverse("inventory:product_detail", args=[product.pk]))
+        self.assertRegex(product.sku, r"^PHILIPS-\d{4,}$")
+        self.assertEqual(product.current_stock, Decimal("10.000"))
+
+
+
+class ProductCodeTests(TestCase):
+    """One code, one product; SKU editable any time, every change kept (D17)."""
+
+    def setUp(self):
+        self.manager = make_user("Manager")
+        self.product = make_product(sku="PHI-1", stock="10")
+
+    def change_sku(self, product, sku, user=None):
+        product.sku = sku
+        return update_product(product, changed_by=user or self.manager)
+
+    def test_sku_editable_after_sales_and_logged(self):
+        sell(self.manager, self.product)
+        self.change_sku(self.product, "PHI-2")
+        change = ProductSkuHistory.objects.get(product=self.product)
+        self.assertEqual((change.old_sku, change.new_sku, change.changed_by), ("PHI-1", "PHI-2", self.manager))
+        self.assertTrue(self.product.old_codes.get(code="PHI-1").is_active)
+
+    def test_old_label_still_scans(self):
+        self.change_sku(self.product, "PHI-2")
+        self.assertEqual(find_product("phi-1"), self.product)
+        self.client.force_login(make_user("Cashier"))
+        self.client.post(reverse("sales:pos_scan"), {"q": "PHI-1"})
+        self.assertTrue(CounterCartLine.objects.filter(product=self.product).exists())
+
+    def test_old_code_blocks_other_products_until_removed(self):
+        self.change_sku(self.product, "PHI-2")
+        other = make_product(sku="BULB-1")
+        form = ProductForm(instance=other, data=self.form_data(other, sku="PHI-1"))
+        self.assertIn("old code of", form.errors["sku"][0])
+        remove_old_code(self.product.old_codes.get(code="PHI-1"), removed_by=self.manager)
+        self.assertIsNone(find_product("PHI-1"))  # old labels stop scanning
+        self.change_sku(other, "PHI-1")
+        self.assertEqual(find_product("PHI-1"), other)
+
+    def form_data(self, product, **changes):
+        data = {
+            "name": product.name, "sku": product.sku, "barcode": product.barcode, "category": product.category_id,
+            "unit": product.unit, "cost_price": product.cost_price, "selling_price": product.selling_price,
+            "reorder_threshold": product.reorder_threshold, "is_active": "on",
+        }
+        data.update(changes)
+        return data
+
+    def test_taking_back_own_old_code(self):
+        self.change_sku(self.product, "PHI-2")
+        self.change_sku(self.product, "PHI-1")
+        self.assertFalse(self.product.old_codes.get(code="PHI-1").is_active)
+        self.assertTrue(self.product.old_codes.get(code="PHI-2").is_active)
+        self.assertEqual(ProductSkuHistory.objects.filter(product=self.product).count(), 2)
+
+    def test_database_enforces_one_code_one_product(self):
+        self.change_sku(self.product, "PHI-2")
+        other = make_product(sku="BULB-1", barcode="8901234567890")
+        for change in ({"sku": "PHI-1"}, {"sku": "PHI-2"}, {"barcode": "phi-2"}):
+            with self.subTest(change), self.assertRaises(IntegrityError), transaction.atomic():
+                Product.objects.filter(pk=other.pk).update(**change)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Product.objects.filter(pk=self.product.pk).update(sku="8901234567890")
+
+    def test_change_outside_the_app_is_recorded_too(self):
+        Product.objects.filter(pk=self.product.pk).update(sku="PHI-9")
+        change = ProductSkuHistory.objects.get(product=self.product)
+        self.assertEqual((change.old_sku, change.changed_by), ("PHI-1", None))
+
+    def test_records_cannot_be_rewritten(self):
+        self.change_sku(self.product, "PHI-2")
+        old = self.product.old_codes.get(code="PHI-1")
+        for attempt in (
+            lambda: ProductSkuHistory.objects.update(old_sku="X"),
+            lambda: ProductSkuHistory.objects.all().delete(),
+            lambda: ProductOldCode.objects.filter(pk=old.pk).update(code="X"),
+            lambda: ProductOldCode.objects.filter(pk=old.pk).delete(),
+        ):
+            with self.assertRaises(IntegrityError), transaction.atomic():
+                attempt()
+        remove_old_code(old, removed_by=self.manager)
+        with self.assertRaisesMessage(ValidationError, "already removed"):
+            remove_old_code(old, removed_by=self.manager)
+
+    def test_only_managers_remove_old_codes_and_it_is_audited(self):
+        self.change_sku(self.product, "PHI-2")
+        old = self.product.old_codes.get(code="PHI-1")
+        url = reverse("inventory:old_code_remove", args=[self.product.pk, old.pk])
+        self.client.force_login(make_user("Cashier"))
+        self.client.post(url)
+        old.refresh_from_db()
+        self.assertTrue(old.is_active)
+        self.client.force_login(self.manager)
+        self.assertRedirects(self.client.post(url), reverse("inventory:product_detail", args=[self.product.pk]))
+        old.refresh_from_db()
+        self.assertEqual(old.removed_by, self.manager)
+        entry = AuditLog.objects.filter(table_name="inventory_productoldcode", action="U").latest("chain_seq")
+        self.assertEqual(entry.app_user_id, self.manager.pk)
+
+    def test_product_page_shows_old_codes_and_history(self):
+        self.change_sku(self.product, "PHI-2")
+        self.client.force_login(self.manager)
+        page = self.client.get(reverse("inventory:product_detail", args=[self.product.pk])).content.decode()
+        self.assertIn("Old Codes &amp; SKU History", page)
+        self.assertIn(reverse("inventory:old_code_remove", args=[self.product.pk, self.product.old_codes.get().pk]), page)
+
+    def test_integrity_check_covers_codes(self):
+        from core.integrity import verify_all
+
+        self.change_sku(self.product, "PHI-2")
+        self.assertEqual(verify_all().problems, [])
+
+
+class OldBillSkuTests(TransactionTestCase):
+    """Sale and SKU change in separate transactions, as in real use (now() differs)."""
+
+    def test_old_bill_shows_sku_of_its_day(self):
+        manager = make_user("Manager")
+        product = make_product(sku="PHI-1", stock="10")
+        old_line = sell(manager, product).items.get()
+        product.sku = "PHI-2"
+        update_product(product, changed_by=manager)
+        new_line = sell(manager, product).items.get()
+        self.assertEqual(old_line.sku_at_sale, "PHI-1")
+        self.assertEqual(new_line.sku_at_sale, "PHI-2")
+        self.client.force_login(manager)
+        self.assertContains(self.client.get(reverse("sales:sale_detail", args=[old_line.sale_id])), "PHI-1")
+
+
+class CategoryQuickAddTests(TestCase):
+    """Category added from the product form without leaving it (D19)."""
+
+    url = reverse_lazy("inventory:category_quick_add")
+
+    def setUp(self):
+        self.manager = make_user("Manager")
+        self.client.force_login(self.manager)
+
+    def test_manager_adds_category_and_it_is_audited(self):
+        response = self.client.post(self.url, {"name": "  Solar   Panels "})
+        self.assertEqual(response.status_code, 201)
+        category = Category.objects.get(pk=response.json()["id"])
+        self.assertEqual((category.name, category.is_active, response.json()["created"]), ("Solar Panels", True, True))
+        entry = AuditLog.objects.filter(table_name="inventory_category", action="I").latest("chain_seq")
+        self.assertEqual(entry.app_user_id, self.manager.pk)
+
+    def test_same_name_any_case_returns_the_existing_one(self):
+        existing = Category.objects.create(name="Electrical Cables")
+        body = self.client.post(self.url, {"name": "electrical cables"}).json()
+        self.assertEqual((body["id"], body["created"]), (existing.pk, False))
+        self.assertEqual(Category.objects.filter(name__iexact="electrical cables").count(), 1)
+
+    def test_turned_off_category_is_not_added_again(self):
+        Category.objects.create(name="Old Stock", is_active=False)
+        response = self.client.post(self.url, {"name": "old stock"})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("turned off", response.json()["error"])
+
+    def test_empty_name_refused(self):
+        self.assertEqual(self.client.post(self.url, {"name": "   "}).status_code, 400)
+
+    def test_cashier_cannot_add_and_get_is_refused(self):
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+        self.client.force_login(make_user("Cashier"))
+        self.assertEqual(self.client.post(self.url, {"name": "Tools"}).status_code, 403)
+        self.assertFalse(Category.objects.filter(name="Tools").exists())
+
+    def test_product_form_has_searchable_category_with_add(self):
+        page = self.client.get(reverse("inventory:product_create")).content.decode()
+        self.assertIn("data-searchable", page)
+        self.assertIn(f'data-add-url="{self.url}"', page)
+        self.assertIn("js/searchable-select.js", page)

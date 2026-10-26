@@ -1,9 +1,13 @@
 """Run with: .venv\\Scripts\\python.exe -m unittest launcher.test_launcher"""
 
 import datetime as dt
+import json
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
-from launcher.rms_launcher import backups_to_keep
+from launcher.rms_launcher import Config, Launcher, LauncherError, _clip, backups_to_keep, load_config, pick_port, rotate_log
 
 NOW = dt.datetime(2026, 10, 26, 18, 0)
 
@@ -45,3 +49,95 @@ class RetentionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MobileAccessTests(unittest.TestCase):
+    def config(self, **kwargs):
+        return Config(project_dir=Path("."), postgres_bin=Path("."), postgres_data=Path("."), **kwargs)
+
+    def test_off_listens_on_this_pc_only(self):
+        self.assertEqual(self.config().listen_host, "127.0.0.1")
+
+    def test_on_listens_on_the_network_but_window_stays_local(self):
+        cfg = self.config(mobile_access=True)
+        self.assertEqual(cfg.listen_host, "0.0.0.0")
+        self.assertEqual(cfg.url, "http://127.0.0.1/")  # port 80: no number
+        self.assertEqual(self.config(port=8765).url, "http://127.0.0.1:8765/")
+
+
+class PortTests(unittest.TestCase):
+    def test_port_80_when_free_else_fallback(self):
+        with mock.patch("launcher.rms_launcher.port_in_use", return_value=False):
+            self.assertEqual(pick_port("127.0.0.1", 80, 8765), 80)
+        with mock.patch("launcher.rms_launcher.port_in_use", side_effect=lambda host, port: port == 80):
+            self.assertEqual(pick_port("127.0.0.1", 80, 8765), 8765)
+
+    def test_both_taken_is_a_clear_error(self):
+        with mock.patch("launcher.rms_launcher.port_in_use", return_value=True):
+            with self.assertRaisesRegex(LauncherError, "Port 80 is used by another program"):
+                pick_port("127.0.0.1", 80, 8765)
+
+
+class ConfigDefaultsTests(unittest.TestCase):
+    def test_missing_settings_use_the_production_defaults(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "rms_launcher.json").write_text(
+                json.dumps({"postgres_bin": "pgsql/bin", "postgres_data": "pgdata"}), encoding="utf-8"
+            )
+            with mock.patch("launcher.rms_launcher.exe_dir", return_value=Path(folder)):
+                cfg = load_config()
+        self.assertEqual((cfg.port, cfg.fallback_port, cfg.mobile_access), (80, 8765, False))
+        self.assertEqual(cfg.backup_every_hours, 2.0)
+        self.assertEqual(cfg.backup_dir, Path(r"C:\RMS\backups"))
+        self.assertEqual(cfg.postgres_bin, Path(folder, "pgsql", "bin").resolve())
+        self.assertEqual((cfg.https_port, cfg.https_fallback_port), (443, 8443))
+        self.assertEqual(cfg.tls_dir, Path(folder, "secrets", "tls").resolve())
+
+
+class HttpsPortTests(unittest.TestCase):
+    """https for phones is optional: a busy port never stops the shop system (D22)."""
+
+    def launcher(self, **kwargs):
+        cfg = Config(project_dir=Path("."), postgres_bin=Path("."), postgres_data=Path("."), **kwargs)
+        with mock.patch("launcher.rms_launcher.read_dotenv", return_value={}):
+            return Launcher(cfg)
+
+    def test_only_with_phones_on(self):
+        with mock.patch("launcher.rms_launcher.port_in_use", return_value=False):
+            self.assertEqual(self.launcher().pick_https_port(), 0)
+            self.assertEqual(self.launcher(mobile_access=True).pick_https_port(), 443)
+
+    def test_busy_ports_mean_no_https_not_an_error(self):
+        with mock.patch("launcher.rms_launcher.port_in_use", side_effect=lambda host, port: port == 443):
+            self.assertEqual(self.launcher(mobile_access=True).pick_https_port(), 8443)
+        with mock.patch("launcher.rms_launcher.port_in_use", return_value=True):
+            self.assertEqual(self.launcher(mobile_access=True).pick_https_port(), 0)
+
+
+class LogTrimTests(unittest.TestCase):
+    """Logs never grow forever: past the limit a file starts fresh, 3 old ones are kept."""
+
+    def test_rotates_and_keeps_three(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log_file = Path(folder, "launcher.log")
+            for n in range(5):
+                log_file.write_text(f"run {n} " + "x" * 100, encoding="utf-8")
+                rotate_log(log_file, max_bytes=50, keep=3)
+            names = sorted(p.name for p in Path(folder).iterdir())
+            self.assertEqual(names, ["launcher.log.1", "launcher.log.2", "launcher.log.3"])
+            self.assertTrue(Path(folder, "launcher.log.1").read_text(encoding="utf-8").startswith("run 4"))
+            self.assertTrue(Path(folder, "launcher.log.3").read_text(encoding="utf-8").startswith("run 2"))
+
+    def test_small_or_missing_file_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log_file = Path(folder, "server.log")
+            rotate_log(log_file, max_bytes=50)
+            log_file.write_text("short", encoding="utf-8")
+            rotate_log(log_file, max_bytes=50)
+            self.assertEqual([p.name for p in Path(folder).iterdir()], ["server.log"])
+
+    def test_long_program_output_is_cut(self):
+        self.assertEqual(_clip("  ok  "), "ok")
+        clipped = _clip("y" * 10000)
+        self.assertLess(len(clipped), 4100)
+        self.assertTrue(clipped.endswith("(6000 more characters)"))

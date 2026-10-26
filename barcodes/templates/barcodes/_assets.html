@@ -1,0 +1,4 @@
+{% load static %}{# Put once in your base template, before </body>. Needs {% csrf_token %} somewhere on the page, or the csrftoken cookie. #}
+<link rel="stylesheet" href="{% static 'barcodes/barcodes.css' %}">
+<script src="{% static 'barcodes/scanner.js' %}" defer
+        data-photo-find="{% url 'barcodes:photo_find' %}"></script>
