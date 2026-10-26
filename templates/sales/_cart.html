@@ -1,0 +1,103 @@
+{# The shared counter cart (D21) as an editing place (D23): every line's unit, quantity, price and description. #}
+{# Also served alone by sales:pos_cart / pos_line_update, so screens refresh it in place (static/js/pos-counter.js). #}
+<div id="cart-panel" class="pos-panel" data-version="{{ cart_version }}" data-count="{{ cart_items|length }}" data-subtotal="{{ subtotal|floatformat:2 }}">
+    <div class="pos-card">
+        <div class="pos-card-head">
+            <h2>Cart{% if cart_items %} <span class="pos-muted">&middot; {{ cart_items|length }} item{{ cart_items|length|pluralize }}</span>{% endif %}</h2>
+            {% if cart_items %}
+            <form method="post" action="{% url 'sales:pos_clear_cart' %}" data-confirm="Clear the cart? It is emptied on every screen, phones included.">
+                {% csrf_token %}
+                <button type="submit" class="pos-link-danger">Clear Cart</button>
+            </form>
+            {% endif %}
+        </div>
+
+        {% if cart_error %}<p class="pos-error" role="alert">{{ cart_error }}</p>{% endif %}
+
+        {% if cart_items %}
+        <div class="pos-lines-head" aria-hidden="true">
+            <span>Item</span><span>Unit</span><span>Qty</span><span>Rate (NPR)</span><span>Amount</span><span></span>
+        </div>
+        {% for item in cart_items %}{% with line=item.line product=item.product %}
+        <form class="pos-line" method="post" action="{% url 'sales:pos_line_update' line.pk %}" data-line="{{ line.pk }}">
+            {% csrf_token %}
+            <div class="pos-item">
+                <p class="pos-name">{{ product.name }}</p>
+                <p class="pos-muted pos-mono">{{ product.sku }}{% if line.unit_name %} &middot; {{ line.base_quantity|floatformat:-3 }} {{ product.unit }} from stock{% endif %}</p>
+                <input type="text" name="description" value="{{ line.description }}" maxlength="200" placeholder="Add a note (colour, size, warranty…)" aria-label="Note for {{ product.name }}" class="pos-input pos-note">
+            </div>
+            <label class="pos-cell">
+                <span class="pos-cell-label">Unit</span>
+                <select name="unit" class="pos-input" aria-label="Unit for {{ product.name }}">
+                    <option value=""{% if not line.unit_name %} selected{% endif %}>{{ product.unit }}</option>
+                    {% for pack in item.packs %}
+                    <option value="pack:{{ pack.pk }}"{% if item.pack_id == pack.pk %} selected{% endif %}>{{ pack.name }} ({{ pack.contains|floatformat:-3 }} {{ product.unit }})</option>
+                    {% endfor %}
+                    {% if item.unit_value == "custom" %}
+                    <option value="custom" selected>{{ line.unit_name }} ({{ line.unit_contains|floatformat:-3 }} {{ product.unit }})</option>
+                    {% endif %}
+                    <option value="other">Other unit…</option>
+                </select>
+                <span class="pos-other" hidden>
+                    <input type="text" name="unit_name" maxlength="20" placeholder="roll, dozen…" aria-label="New unit name" class="pos-input">
+                    <span class="pos-muted">=</span>
+                    <input type="number" name="unit_contains" step="0.001" min="0.001" placeholder="how many" aria-label="How many {{ product.unit }} in one" class="pos-input">
+                    <span class="pos-muted">{{ product.unit }}</span>
+                </span>
+            </label>
+            <label class="pos-cell">
+                <span class="pos-cell-label">Qty</span>
+                <input type="number" name="quantity" value="{{ line.quantity|floatformat:-3 }}" step="0.001" min="0.001" inputmode="decimal" aria-label="Quantity of {{ product.name }}" class="pos-input pos-num">
+            </label>
+            <label class="pos-cell">
+                <span class="pos-cell-label">Rate (NPR)</span>
+                <input type="number" name="price" value="{{ line.unit_price|floatformat:2 }}" step="0.01" min="0" inputmode="decimal" aria-label="Price per {{ line.unit_label }} of {{ product.name }}" class="pos-input pos-num{% if item.below_cost %} pos-input-bad{% endif %}">
+                {% if item.below_cost %}<span class="pos-flag pos-flag-bad">Below cost: manager only</span>
+                {% elif item.price_changed %}<span class="pos-flag">Normal {{ item.normal_price|floatformat:2 }}</span>{% endif %}
+            </label>
+            <div class="pos-cell pos-amount">
+                <span class="pos-cell-label">Amount</span>
+                <strong>{{ item.line_total|floatformat:2 }}</strong>
+                {% if item.short_of_stock %}<span class="pos-flag pos-flag-warn">Only {{ product.current_stock|floatformat:-3 }} {{ product.unit }} in stock</span>{% endif %}
+            </div>
+            <div class="pos-cell pos-actions">
+                <button type="submit" class="pos-btn pos-save">Update</button>
+                <button type="submit" formaction="{% url 'sales:pos_line_remove' line.pk %}" class="pos-remove" title="Remove from cart" aria-label="Remove {{ product.name }}">&times;</button>
+            </div>
+        </form>
+        {% endwith %}{% endfor %}
+        {% else %}
+        <div class="pos-empty">
+            <p class="pos-empty-title">The cart is empty</p>
+            <p class="pos-muted">Scan a barcode, or search above and tap Add.</p>
+        </div>
+        {% endif %}
+    </div>
+
+    <aside class="pos-card pos-summary">
+        <h2>Summary</h2>
+        <dl>
+            <div><dt>Items</dt><dd>{{ cart_items|length }}</dd></div>
+            <div class="pos-total"><dt>Subtotal</dt><dd>NPR {{ subtotal|floatformat:2 }}</dd></div>
+        </dl>
+        <p class="pos-muted">Customer, payment and discount are asked next.</p>
+        <button type="button" data-open-checkout class="pos-btn pos-btn-go"{% if not cart_items %} disabled{% endif %}>Checkout &rarr;</button>
+    </aside>
+
+    {% if cart_items %}
+    <!-- Phones: cart total fixed at the bottom of the screen (static/css/phone.css) -->
+    <div class="ph-only ph-cartbar no-print">
+        <span>{{ cart_items|length }} item{{ cart_items|length|pluralize }} &middot; <strong>NPR {{ grand_total|floatformat:2 }}</strong></span>
+        <a href="#checkout" data-open-checkout>Checkout</a>
+    </div>
+    {% endif %}
+
+    {# What the checkout popup lists for a last look (pos-counter.js copies it in). #}
+    <template id="cart-review">
+        {% for item in cart_items %}
+        <li><span>{{ item.product.name }}{% if item.line.description %} <em>({{ item.line.description }})</em>{% endif %}<br>
+            <small>{{ item.line.quantity|floatformat:-3 }} {{ item.line.unit_label }} &times; {{ item.line.unit_price|floatformat:2 }}{% if item.below_cost %} &middot; below cost{% elif item.price_changed %} &middot; price changed{% endif %}{% if item.short_of_stock %} &middot; <b class="pos-bad">not enough stock ({{ item.product.current_stock|floatformat:-3 }} {{ item.product.unit }})</b>{% endif %}</small></span>
+            <strong>{{ item.line_total|floatformat:2 }}</strong></li>
+        {% endfor %}
+    </template>
+</div>

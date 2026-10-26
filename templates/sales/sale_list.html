@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Sales History — Retail Management System{% endblock %}
+{% block title %}Sales History — {{ shop_name }}{% endblock %}
 
 {% block content %}
 <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
@@ -45,6 +45,7 @@
 
 <!-- Sales Table -->
 <div class="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+    <div class="overflow-x-auto">
     <table class="min-w-full divide-y divide-slate-200 text-sm">
         <thead class="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-600">
             <tr>
@@ -93,5 +94,6 @@
             {% endfor %}
         </tbody>
     </table>
+    </div>
 </div>
 {% endblock %}

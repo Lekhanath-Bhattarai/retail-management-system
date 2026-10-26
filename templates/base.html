@@ -3,8 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Retail Management System{% endblock %}</title>
+    <title>{% block title %}{{ shop_name }}{% endblock %}</title>
     <link rel="stylesheet" href="{% static 'css/app.css' %}">
+    <link rel="stylesheet" href="{% static 'css/phone.css' %}">
+    {# "Add to Home screen" on phones: app name and icon (D18) #}
+    <link rel="manifest" href="{% url 'web_manifest' %}">
+    <link rel="apple-touch-icon" href="{% url 'app_icon' 180 %}">
+    <meta name="theme-color" content="#0f172a">
     <style>
         @media print {
             .no-print { display: none !important; }
@@ -16,23 +21,24 @@
     {% if user.is_authenticated %}
     <!-- Top Navigation -->
     <header class="no-print bg-slate-900 text-white shadow-sm">
-        <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
-            <div class="flex items-center gap-6">
+        <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8 ph-head">
+            <div class="flex items-center gap-4 ph-head-left">
                 <a href="{% url 'inventory:dashboard' %}" class="text-lg font-bold tracking-tight text-white">
-                    RMS <span class="text-xs font-normal text-slate-400">Electronics &amp; Hardware</span>
+                    {{ shop_name }}
                 </a>
-                <nav class="flex flex-wrap items-center gap-1 text-sm font-medium">
-                    <a href="{% url 'inventory:dashboard' %}" class="rounded-md px-3 py-1.5 hover:bg-slate-800">Dashboard</a>
-                    <a href="{% url 'inventory:product_list' %}" class="rounded-md px-3 py-1.5 hover:bg-slate-800">Products</a>
-                    <a href="{% url 'sales:pos_counter' %}" class="rounded-md bg-emerald-600/20 px-3 py-1.5 text-emerald-400 hover:bg-emerald-600/30">⚡ POS Counter</a>
-                    <a href="{% url 'inventory:category_list' %}" class="rounded-md px-3 py-1.5 hover:bg-slate-800">Categories</a>
-                    <a href="{% url 'inventory:movement_list' %}" class="rounded-md px-3 py-1.5 hover:bg-slate-800">Stock Ledger</a>
-                    <a href="{% url 'sales:sales_report' %}" class="rounded-md px-3 py-1.5 hover:bg-slate-800">Reports</a>
+                <nav class="flex flex-wrap items-center gap-1 text-sm font-medium ph-nav">
+                    <a href="{% url 'inventory:dashboard' %}" class="rounded-md px-2.5 py-1.5 hover:bg-slate-800">Dashboard</a>
+                    <a href="{% url 'inventory:product_list' %}" class="rounded-md px-2.5 py-1.5 hover:bg-slate-800">Products</a>
+                    <a href="{% url 'sales:pos_counter' %}" class="rounded-md bg-emerald-600/20 px-2.5 py-1.5 text-emerald-400 hover:bg-emerald-600/30">⚡ POS Counter</a>
+                    <a href="{% url 'sales:sale_list' %}" class="rounded-md px-2.5 py-1.5 hover:bg-slate-800">Sales History</a>
+                    <a href="{% url 'inventory:category_list' %}" class="rounded-md px-2.5 py-1.5 hover:bg-slate-800">Categories</a>
+                    <a href="{% url 'inventory:movement_list' %}" class="rounded-md px-2.5 py-1.5 hover:bg-slate-800">Stock Ledger</a>
+                    <a href="{% url 'sales:sales_report' %}" class="rounded-md px-2.5 py-1.5 hover:bg-slate-800">Reports</a>
                 </nav>
             </div>
             <div class="flex items-center gap-3 text-sm">
                 <a href="{% url 'inventory:product_create' %}" class="rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-500">
-                    + Add Product
+                    + <span class="ph-hide">Add </span>Product
                 </a>
                 <span class="hidden text-slate-300 sm:inline">{{ user.username }}</span>
                 <form method="post" action="{% url 'logout' %}" class="inline">
@@ -41,6 +47,10 @@
                         Logout
                     </button>
                 </form>
+                <a href="{% url 'mobile_access' %}" title="Open this system on a phone (QR code)"
+                    class="rounded-md border border-slate-700 px-3 py-1.5 text-slate-300 hover:bg-slate-800 hover:text-white ph-hide">
+                    &#9638; Mobile
+                </a>
             </div>
         </div>
     </header>
@@ -60,5 +70,13 @@
 
         {% block content %}{% endblock %}
     </main>
+    {% if user.is_authenticated %}
+    {% include "barcodes/_assets.html" %}
+    <link rel="stylesheet" href="{% static 'css/searchable-select.css' %}">
+    <script src="{% static 'js/searchable-select.js' %}" defer></script>
+    {% endif %}
+    {% if https_port and not request.is_secure %}
+    <script src="{% static 'js/https-upgrade.js' %}" defer data-https-port="{{ https_port }}"></script>
+    {% endif %}
 </body>
 </html>

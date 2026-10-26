@@ -21,7 +21,7 @@ param(
     [string] $Target = "C:\RMS",
     [string] $PgSource = "C:\rms-dev\pgsql",
     [int] $DbPort = 5433,
-    [int] $AppPort = 8765,
+    [int] $AppPort = 80,  # phones get an address without a number; the app falls back to 8765 if 80 is taken
     [string] $OwnerUsername = "owner",
     [switch] $NoShortcut
 )
@@ -97,7 +97,7 @@ $cssMissing = -not (Test-Path (Join-Path $root "static\css\app.css"))
 if ($cssMissing) {
     Write-Warning "static\css\app.css is missing: screens will be unstyled. Run .\scripts\build_css.ps1, then this script again."
 }
-if ((Test-PortOpen $AppPort) -or (Test-PortOpen $DbPort)) {
+if ((Get-Process RetailManagement -ErrorAction SilentlyContinue) -or (Test-PortOpen $DbPort)) {
     throw "The shop system is running. Close its window, wait for the backup to finish, then run this again."
 }
 $firstInstall = -not (Test-Path $pgData)
@@ -201,7 +201,7 @@ if ($firstInstall) {
         "Username: $OwnerUsername"
         "Password: $loginPassword"
         ""
-        "Change it after the first login: http://127.0.0.1:$AppPort/admin/password_change/"
+        "Change it after the first login: Admin > Change password (top right of the admin page)."
     ) -join "`r`n")
 
     Write-Utf8 (Join-Path $Target "rms_launcher.json") (@{
@@ -211,6 +211,7 @@ if ($firstInstall) {
         manage_postgres = $true
         host = "127.0.0.1"
         port = $AppPort
+        fallback_port = 8765
         backup_dir = "backups"
         extra_backup_dirs = @("E:\RMS-backups")
         browser = ""
@@ -218,8 +219,16 @@ if ($firstInstall) {
         keep_daily_days = 30
         keep_monthly_days = 730
         backup_every_hours = 2
+        mobile_access = $true
     } | ConvertTo-Json)
 }
+
+# Double-click helper for the firewall rule that lets phones connect (D18).
+Write-Utf8 (Join-Path $Target "Allow Phones (run once).cmd") (@(
+    "@echo off"
+    "rem Lets phones on the shop Wi-Fi open the system. Windows asks for administrator rights."
+    "powershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0app\scripts\allow_mobile_firewall.ps1`""
+) -join "`r`n")
 
 if (-not $NoShortcut) {
     $shell = New-Object -ComObject WScript.Shell

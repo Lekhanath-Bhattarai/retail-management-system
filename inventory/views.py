@@ -6,14 +6,18 @@ from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Count, ExpressionWrapper, F, Q, Sum
 from django.db.models.fields import DecimalField
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_POST
 
+from barcodes.products import find_product
 from core.db import ledger_transaction, set_audit_user
 from core.roles import permission_required
 
 from . import services
 from .forms import CategoryForm, ProductForm, StockAdjustmentForm
-from .models import Category, Product, StockMovement
+from .models import Category, Product, ProductOldCode, ProductPack, StockMovement
 
 
 @login_required
@@ -68,9 +72,14 @@ def product_list(request):
         qs = qs.filter(is_active=False)
 
     if q:
+        # A scanned (or exactly typed) barcode / SKU opens that product.
+        scanned = find_product(q)
+        if scanned:
+            return redirect("inventory:product_detail", pk=scanned.pk)
         qs = qs.filter(
             Q(name__icontains=q)
             | Q(sku__icontains=q)
+            | Q(barcode__icontains=q)
             | Q(brand__icontains=q)
             | Q(model_number__icontains=q)
         )
@@ -161,6 +170,55 @@ def product_create(request):
 
 @login_required
 @permission_required("inventory.change_product")
+@require_POST
+def old_code_remove(request, pk, code_pk):
+    """Free a former SKU so another product may use it (D17). Recorded, never deleted."""
+    old_code = get_object_or_404(ProductOldCode, pk=code_pk, product_id=pk)
+    try:
+        services.remove_old_code(old_code, removed_by=request.user)
+    except ValidationError as exc:
+        for message in exc.messages:
+            messages.error(request, message)
+    else:
+        messages.success(
+            request,
+            f"Old code {old_code.code} removed. Labels with it no longer scan; another product may use it now.",
+        )
+    return redirect("inventory:product_detail", pk=pk)
+
+
+@login_required
+@require_POST
+@permission_required("inventory.change_product")
+def pack_save(request, pk, pack_pk=None):
+    """Add a selling unit such as 'box of 100', or change one (D23)."""
+    product = get_object_or_404(Product, pk=pk)
+    pack = get_object_or_404(ProductPack, pk=pack_pk, product=product, is_active=True) if pack_pk else None
+    try:
+        pack = services.save_pack(
+            product, name=request.POST.get("name", ""), contains=request.POST.get("contains", ""),
+            selling_price=request.POST.get("selling_price", ""), changed_by=request.user, pack=pack,
+        )
+    except ValidationError as exc:
+        for message in exc.messages:
+            messages.error(request, message)
+    else:
+        messages.success(request, f"Saved: {pack} at NPR {pack.selling_price}.")
+    return redirect(f"{reverse('inventory:product_detail', args=[pk])}#packs")
+
+
+@login_required
+@require_POST
+@permission_required("inventory.change_product")
+def pack_remove(request, pk, pack_pk):
+    pack = get_object_or_404(ProductPack, pk=pack_pk, product_id=pk, is_active=True)
+    services.turn_off_pack(pack, changed_by=request.user)
+    messages.success(request, f"'{pack.name}' is no longer offered for {pack.product.name}. Old bills keep it.")
+    return redirect(f"{reverse('inventory:product_detail', args=[pk])}#packs")
+
+
+@login_required
+@permission_required("inventory.change_product")
 def product_edit(request, pk):
     product = get_object_or_404(Product, pk=pk)
     if request.method == "POST":
@@ -239,6 +297,34 @@ def category_list(request):
         "inventory/category_list.html",
         {"categories": categories, "form": form},
     )
+
+
+@login_required
+@require_POST
+def category_quick_add(request):
+    """
+    Add a category from the product form without leaving it (searchable
+    Category box). Returns the category as JSON; an existing one with the same
+    name (any case) is returned instead of a duplicate.
+    """
+    if not request.user.has_perm("inventory.add_category"):
+        return JsonResponse({"error": "You do not have permission to add categories. Ask a manager."}, status=403)
+    name = " ".join(request.POST.get("name", "").split())
+    existing = Category.objects.filter(name__iexact=name).first()
+    if existing:
+        if not existing.is_active:
+            return JsonResponse(
+                {"error": f"Category '{existing.name}' exists but is turned off. Turn it on in Categories."},
+                status=400,
+            )
+        return JsonResponse({"id": existing.pk, "name": existing.name, "created": False})
+    form = CategoryForm({"name": name, "description": "", "is_active": True})
+    if not form.is_valid():
+        return JsonResponse({"error": " ".join(form.errors.get("name", ["Enter a category name."]))}, status=400)
+    with ledger_transaction():
+        set_audit_user(request.user.pk)
+        category = form.save()
+    return JsonResponse({"id": category.pk, "name": category.name, "created": True}, status=201)
 
 
 @login_required

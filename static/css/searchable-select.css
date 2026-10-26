@@ -1,0 +1,14 @@
+/* Searchable dropdown (static/js/searchable-select.js, D19). Classes start with ss-.
+   Values follow the app's Tailwind look: slate / blue-600 palette, rounded-md, text-sm. */
+.ss-wrap { position: relative; }
+.ss-list { position: absolute; z-index: 50; left: 0; right: 0; margin: .25rem 0 0; padding: .25rem 0; list-style: none;
+  max-height: 15rem; overflow-y: auto; background: #fff; border: 1px solid #cbd5e1; border-radius: .375rem;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, .1), 0 4px 6px -4px rgba(0, 0, 0, .1); }
+.ss-list[hidden] { display: none; }
+.ss-item { padding: .5rem .75rem; font-size: .875rem; line-height: 1.25rem; color: #0f172a; cursor: pointer; }
+.ss-item.ss-active { background: #eff6ff; }              /* blue-50 */
+.ss-add { color: #2563eb; font-weight: 500; border-top: 1px solid #e2e8f0; }
+.ss-empty { padding: .5rem .75rem; font-size: .875rem; color: #64748b; }
+.ss-note { margin: .25rem 0 0; font-size: .75rem; color: #059669; }   /* emerald-600 */
+.ss-note.ss-error { color: #b91c1c; }                                 /* red-700 */
+.ss-note[hidden] { display: none; }

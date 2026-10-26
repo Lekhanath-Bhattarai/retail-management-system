@@ -66,11 +66,14 @@ check, takes a verified backup and stops PostgreSQL. While open it also backs up
 every 2 hours, and at start if the newest backup is older than 24 hours.
 
 - Build or rebuild: `.\scripts\build_launcher.ps1 -PgBin <pg bin> -PgData <pg data>`
-  (this dev copy; add `-DesktopShortcut` only on a development PC, since it points
-  the desktop icon at this folder instead of `C:\RMS`)
-- Settings: `launcher\dist\rms_launcher.json` (port, backup folders, browser, ...)
-- Backups: `C:\rms-backups`, copied to every folder in `extra_backup_dirs`
-  (e.g. a USB drive `E:\rms-backups`) when that drive is plugged in.
+  (add `-DesktopShortcut` only on a development PC, since it points the desktop icon
+  at this folder instead of `C:\RMS`). `install_production.ps1` copies the exe to `C:\RMS`.
+- Settings: `rms_launcher.json` next to the exe (port, backup folders, browser,
+  `mobile_access`, ...). A setting left out uses the production default (port 80 with
+  fallback 8765, backups in `C:\RMS\backups`, phones off). The dev copy in `launcher\dist` uses port
+  8000 and `C:\rms-backups`, so it can run next to production.
+- Backups are also copied to every folder in `extra_backup_dirs` (e.g. a USB drive
+  `E:\RMS-backups`) when that drive is plugged in.
 - Logs: `logs\launcher.log`, `logs\server.log`, `logs\postgres.log`
 - Launcher tests: `.venv\Scripts\python.exe -m unittest launcher.test_launcher`
 
@@ -86,14 +89,14 @@ Install, or update after code changes (close the shop system first):
 
 The first run creates a new database with random passwords and prints the owner
 login (also saved in `C:\RMS\secrets\owner-login.txt`; change the password at
-`http://127.0.0.1:8765/admin/password_change/`, then delete that file). Later runs
+`http://protocool.local/admin/password_change/`, then delete that file). Later runs
 update the code only; the database and backups are never touched. Details: D15
 in [PROJECT_NOTES.md](PROJECT_NOTES.md).
 
 | What | Where |
 |------|-------|
 | Open the system | Desktop: **Retail Management** (`C:\RMS\RetailManagement.exe`) |
-| Admin panel (staff, roles) | `http://127.0.0.1:8765/admin/` |
+| Admin panel (staff, roles) | `http://protocool.local/admin/` (on this PC also `http://127.0.0.1/admin/`) |
 | Backups | `C:\RMS\backups`, plus `E:\RMS-backups` when a USB drive is at E: |
 | Settings | `C:\RMS\rms_launcher.json` |
 | Logs | `C:\RMS\app\logs` |
@@ -111,6 +114,63 @@ Restore drill (monthly), or restore after a disaster:
 On a new PC: install Python 3.12, copy this folder, unzip PostgreSQL 18, run the three
 commands above (the last with `-PgSource <unzipped pgsql folder>`), then restore the
 newest backup with `-Replace`.
+
+## Phones and tablets
+
+Phones on the shop Wi-Fi open `http://<computer name>.local` (here
+`http://protocool.local`), or the number address shown under it. Click **Mobile** (top
+right, next to Logout) for the QR code, and **Print QR Card for the Counter** for a card
+anyone can scan. First time only, on this PC: double-click
+`C:\RMS\Allow Phones (run once).cmd` and answer Yes (Windows Firewall). Turn phones off
+with `"mobile_access": false` in `C:\RMS\rms_launcher.json`. Details: D18 in
+[PROJECT_NOTES.md](PROJECT_NOTES.md).
+
+On a phone the screens switch to a phone layout: swipe the menu sideways, and at the POS
+the cart total stays at the bottom (tap **View Cart & Pay**). Details: D20.
+
+**Phone as barcode scanner:** the counter has one cart, shared by the PC and every phone
+(D21). Set up each phone once (Mobile page → *Scan barcodes with the phone camera*:
+download and install the shop certificate), then at the POS tap **Scan Items with
+Camera**: every barcode the camera sees goes into the cart, also on the PC's screen.
+After updating to this version, run `C:\RMS\Allow Phones (run once).cmd` once more.
+Details: D22.
+
+## Adding products
+
+- **Category:** type to search; if it does not exist yet, choose **+ Add category "…"**
+  and it is created and selected on the spot (managers and owner). Details: D19 in
+  [PROJECT_NOTES.md](PROJECT_NOTES.md).
+
+## Selling at the counter
+
+- Scan, or start typing: matching products pop up (↑/↓ + Enter, or click / **+ 1 box**).
+  Nothing is listed until you search.
+- In the cart, change any line's **unit**, **qty**, **rate** or **note**; it saves when you
+  leave the box. Units: the product's own, its saved selling units (product page →
+  *Selling Units*, e.g. 1 box = 100 pcs), or **Other unit…** (type e.g. coil = 90 m).
+- A rate below cost needs a manager or the owner. Every changed rate is on the bill
+  screen and in **Reports → Sold at a Changed Price**.
+- **Checkout →** opens the review: customer, payment, discount (amount or %), cash
+  received and change. **Confirm Sale & Print Bill** makes the bill. Details: D23.
+
+## Barcodes
+
+- **USB scanner:** plug it in, no setup. Scanning at the POS adds the product to the
+  cart; scanning in a product search opens the product.
+- **Camera:** the camera button next to the search boxes. Live scanning works in Chrome
+  on Android; on a PC it takes a webcam photo, which the system reads (offline).
+- **New product:** scan the box into the Barcode field (USB scanner or camera button).
+  SKU is your own code: leave it empty and one is made from the name, e.g.
+  `PHILIPS-1001`.
+- **Changing a SKU:** allowed any time, also after sales. Every change is recorded,
+  old bills keep showing the old SKU, and the old SKU stays an "old code" so printed
+  labels keep scanning. To give an old code to another product, remove it on the
+  product page first (managers).
+- **Labels:** Print Label (product page) or Print Labels (product list, all products
+  shown). Products without a barcode get their SKU as the barcode.
+- Set the shop name printed on labels with `SHOP_NAME=...` in `.env`.
+
+Details: D16 in [PROJECT_NOTES.md](PROJECT_NOTES.md).
 
 ## Styles (offline)
 

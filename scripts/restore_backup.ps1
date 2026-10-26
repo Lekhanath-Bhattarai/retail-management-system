@@ -14,8 +14,7 @@
 param(
     [Parameter(Mandatory)] [string] $Dump,
     [switch] $Replace,
-    [string] $Target = "C:\RMS",
-    [int] $AppPort = 8765
+    [string] $Target = "C:\RMS"
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,11 +27,6 @@ function Native([string] $what, [scriptblock] $command) {
     $ErrorActionPreference = "Continue"
     & $command 2>&1 | ForEach-Object { "  $_" }
     if ($LASTEXITCODE -ne 0) { throw "$what failed (exit code $LASTEXITCODE)" }
-}
-
-function Test-PortOpen([int] $port) {
-    $client = New-Object System.Net.Sockets.TcpClient
-    try { $client.ConnectAsync("127.0.0.1", $port).Wait(500) -and $client.Connected } catch { $false } finally { $client.Dispose() }
 }
 
 function Invoke-Superuser([string] $sql, [string] $database = "postgres") {
@@ -49,7 +43,9 @@ $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
 $scratch = "${live}_restore_$stamp"
 
 $Dump = (Resolve-Path $Dump).Path
-if (Test-PortOpen $AppPort) { throw "The shop system is running. Close its window and wait for the backup to finish." }
+if (Get-Process RetailManagement -ErrorAction SilentlyContinue) {
+    throw "The shop system is running. Close its window and wait for the backup to finish."
+}
 
 $startedPostgres = $false
 & "$pgBin\pg_isready.exe" -h localhost -p $port | Out-Null

@@ -1,0 +1,15 @@
+from django.conf import settings
+
+
+def shop(request):
+    """The store's name and address for every page and the bill (SHOP_NAME / SHOP_ADDRESS / SHOP_PHONE in .env)."""
+    return {
+        "shop_name": settings.BARCODES.get("SHOP_NAME") or "Retail Management",
+        "shop_address": settings.SHOP_ADDRESS,
+        "shop_phone": settings.SHOP_PHONE,
+    }
+
+
+def https(request):
+    """The https port for phones (D22), 0 when off; base.html uses it to switch phones over."""
+    return {"https_port": settings.HTTPS_PORT}

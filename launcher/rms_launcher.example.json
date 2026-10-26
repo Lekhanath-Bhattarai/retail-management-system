@@ -6,10 +6,13 @@
     "host": "127.0.0.1",
     "port": 8000,
     "backup_dir": "C:\\rms-backups",
-    "extra_backup_dirs": ["E:\\rms-backups"],
+    "extra_backup_dirs": ["E:\\RMS-backups"],
     "browser": "",
     "kiosk_printing": false,
     "keep_daily_days": 30,
     "keep_monthly_days": 730,
-    "backup_every_hours": 2
+    "backup_every_hours": 2,
+    "mobile_access": true,
+    "https_port": 8444,
+    "https_fallback_port": 0
 }

@@ -1,5 +1,4 @@
 import logging
-import uuid
 from datetime import timedelta
 from decimal import Decimal
 
@@ -10,156 +9,227 @@ from django.core.paginator import Paginator
 from django.db import DatabaseError
 from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, Sum
 from django.db.models.functions import Coalesce
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import urlencode
 from django.views.decorators.http import require_POST
 
-from core.numbers import ZERO_MONEY, parse_quantity
+from barcodes.products import find_product
+from core.numbers import ZERO_MONEY
 from core.roles import permission_required
 from inventory.models import Product
-from inventory.services import validate_quantity_for_unit
 
-from . import services
+from . import counter, services
 from .models import Sale, SaleLineItem
 
 logger = logging.getLogger(__name__)
-
-CART_KEY = "pos_cart"
-CART_TOKEN_KEY = "pos_cart_token"
-
-
-def _cart(request) -> dict:
-    return request.session.get(CART_KEY, {})
-
-
-def _cart_token(request) -> uuid.UUID:
-    token = request.session.get(CART_TOKEN_KEY)
-    if not token:
-        token = str(uuid.uuid4())
-        request.session[CART_TOKEN_KEY] = token
-    return uuid.UUID(token)
-
-
-def _reset_cart(request) -> None:
-    request.session[CART_KEY] = {}
-    request.session["pos_discount"] = "0.00"
-    request.session[CART_TOKEN_KEY] = str(uuid.uuid4())
-
 
 def _error_messages(request, exc: ValidationError) -> None:
     for message in exc.messages:
         messages.error(request, message)
 
 
+def _cart_context(cart: counter.CartView, request=None) -> dict:
+    if cart.removed and request is not None:
+        messages.warning(request, "A product that is no longer available was removed from the cart.")
+    return {
+        "cart_items": cart.items,
+        "cart_version": cart.version,
+        "subtotal": cart.subtotal,
+        "discount": ZERO_MONEY,
+        "grand_total": cart.subtotal,
+    }
+
+
+def _from_script(request) -> bool:
+    """pos-counter.js sends this header and wants the cart panel back, not a page."""
+    return request.headers.get("X-Requested-With") == "pos-counter"
+
+
+def _panel(request, error: str = ""):
+    response = render(request, "sales/_cart.html", {**_cart_context(counter.view()), "cart_error": error})
+    response["Cache-Control"] = "no-store"
+    return response
+
+
 @login_required
 def pos_counter(request):
     """
-    POS counter screen where cashiers search products, manage cart in session,
-    and complete counter sales. Prices shown are always the current prices.
+    POS counter screen: search or scan products into the shared counter cart (D21),
+    adjust the cart (D23), check out in a review popup. Nothing is listed until
+    something is searched, so the screen stays clean.
     """
-    cart = _cart(request)
-    _cart_token(request)
-    products_qs = Product.objects.filter(is_active=True).order_by("name")
-
     q = request.GET.get("q", "").strip()
-    if q:
-        products_qs = products_qs.filter(
-            Q(name__icontains=q)
-            | Q(sku__icontains=q)
-            | Q(brand__icontains=q)
-        )[:15]
-    else:
-        products_qs = products_qs[:12]  # Default quick-select items
-
-    cart_products = Product.objects.in_bulk([int(pid) for pid in cart if pid.isdigit()])
-    cart_items = []
-    subtotal = ZERO_MONEY
-    removed = []
-    for pid, item in list(cart.items()):
-        product = cart_products.get(int(pid)) if pid.isdigit() else None
-        if product is None or not product.is_active:
-            removed.append(pid)
-            continue
-        qty = Decimal(str(item["quantity"]))
-        line_total = qty * product.selling_price
-        subtotal += line_total
-        cart_items.append({
-            "product": product,
-            "quantity": qty,
-            "selling_price": product.selling_price,
-            "line_total": line_total,
-        })
-    if removed:
-        for pid in removed:
-            cart.pop(pid, None)
-        request.session[CART_KEY] = cart
-        messages.warning(request, "A product that is no longer available was removed from the cart.")
-
-    discount = Decimal(str(request.session.get("pos_discount", "0.00")))
-    if discount > subtotal:
-        discount = subtotal
-    grand_total = subtotal - discount
-
-    context = {
-        "products": products_qs,
-        "cart_items": cart_items,
-        "subtotal": subtotal,
-        "discount": discount,
-        "grand_total": grand_total,
-        "q": q,
-    }
+    products = _search_products(q, 20) if q else []
+    context = {"products": products, "q": q, **_cart_context(counter.view(), request)}
     return render(request, "sales/pos_counter.html", context)
+
+
+@login_required
+def pos_cart(request):
+    """The cart panel, for screens that refresh it when another screen changed the cart."""
+    try:
+        since = int(request.GET.get("since", "-1"))
+    except ValueError:
+        since = -1
+    if since == counter.version():
+        return HttpResponse(status=204)
+    return _panel(request)
+
+
+def _search_products(q: str, limit: int):
+    """
+    Products matching every word typed (name, SKU, barcode or brand), the closest
+    first: exact code, then names starting with the text, then the rest by name.
+    """
+    words = q.split()
+    products = Product.objects.filter(is_active=True)
+    for word in words:
+        products = products.filter(
+            Q(name__icontains=word) | Q(sku__icontains=word) | Q(barcode__icontains=word) | Q(brand__icontains=word)
+        )
+    ranked = sorted(
+        products.prefetch_related("packs")[:200],
+        key=lambda p: (
+            q.upper() not in (p.sku.upper(), (p.barcode or "").upper()),
+            not p.name.lower().startswith(q.lower()),
+            p.name.lower(),
+        ),
+    )
+    return ranked[:limit]
+
+
+@login_required
+def pos_search(request):
+    """Matches while typing in the POS search box (pos-counter.js shows them as a list)."""
+    q = " ".join(request.GET.get("q", "").split())[:100]
+    results = []
+    for product in _search_products(q, 10) if q else []:
+        results.append({
+            "id": product.pk,
+            "name": product.name,
+            "sku": product.sku,
+            "brand": product.brand,
+            "unit": product.unit,
+            "price": f"{product.selling_price:.2f}",
+            "stock": f"{product.current_stock.normalize():f}",
+            "in_stock": product.current_stock > 0,
+            "add_url": reverse("sales:pos_add_item", args=[product.pk]),
+            "packs": [
+                {"id": pack.pk, "name": pack.name, "contains": f"{pack.contains.normalize():f}",
+                 "price": f"{pack.selling_price:.2f}", "in_stock": product.current_stock >= pack.contains}
+                for pack in product.packs.all() if pack.is_active
+            ],
+        })
+    return JsonResponse({"q": q, "results": results})
 
 
 @login_required
 @require_POST
 def pos_add_item(request, product_id):
     product = get_object_or_404(Product, pk=product_id, is_active=True)
+    pack = None
+    if request.POST.get("pack", "").isdigit():
+        pack = product.packs.filter(is_active=True, pk=request.POST["pack"]).first()
+    if _from_script(request):  # picked from the list while typing: answer with the cart panel
+        try:
+            counter.add(product, request.POST.get("quantity", "1") or "1", pack)
+        except ValidationError as exc:
+            return _panel(request, " ".join(exc.messages))
+        return _panel(request)
+    _add_to_cart(request, product, request.POST.get("quantity", "1") or "1", pack)
+    return redirect(f"{reverse('sales:pos_counter')}?{urlencode({'q': request.POST['q']})}"
+                    if request.POST.get("q") else "sales:pos_counter")
+
+
+@login_required
+@require_POST
+def pos_line_update(request, line_id):
+    """Save one cart line's quantity, unit, price or description."""
+    fields = {
+        name: request.POST[name]
+        for name in ("quantity", "unit", "unit_contains", "price", "description")
+        if name in request.POST
+    }
+    error = ""
     try:
-        qty_add = parse_quantity(request.POST.get("quantity", "1") or "1")
-        cart = _cart(request)
-        pid = str(product.pk)
-        new_qty = Decimal(cart.get(pid, {}).get("quantity", "0")) + qty_add
-        validate_quantity_for_unit(product, new_qty)
+        counter.update_line(line_id, user=request.user, unit_name=request.POST.get("unit_name", ""), **fields)
+    except ValidationError as exc:
+        error = " ".join(exc.messages)
+    if _from_script(request):
+        return _panel(request, error)
+    if error:
+        messages.error(request, error)
+    return redirect("sales:pos_counter")
+
+
+@login_required
+@require_POST
+def pos_line_remove(request, line_id):
+    counter.remove(line_id)
+    if _from_script(request):
+        return _panel(request)
+    return redirect("sales:pos_counter")
+
+
+@login_required
+@require_POST
+def pos_scan(request):
+    """
+    The POS search box. A scanned (or exactly typed) barcode / SKU adds one of
+    that product to the cart; anything else is a normal search.
+    """
+    q = request.POST.get("q", "").strip()
+    product = find_product(q)
+    if product is None:
+        return redirect(f"{reverse('sales:pos_counter')}?{urlencode({'q': q})}" if q else "sales:pos_counter")
+    _add_to_cart(request, product, "1")
+    return redirect("sales:pos_counter")
+
+
+@login_required
+@require_POST
+def pos_scan_live(request):
+    """One code from the phone's live camera scanner: add one to the cart, answer in JSON."""
+    code = request.POST.get("code", "").strip()
+    product = find_product(code) if code else None
+    if product is None or not product.is_active:
+        return JsonResponse({"error": f"{code} is not in the system."}, status=404)
+    try:
+        quantity = counter.add(product)
+    except ValidationError as exc:
+        return JsonResponse({"error": " ".join(exc.messages)}, status=400)
+    cart = counter.view()
+    return JsonResponse({
+        "name": product.name,
+        "quantity": f"{quantity.normalize():f}",
+        "unit": product.unit,
+        "low_stock": any(i["short_of_stock"] for i in cart.items if i["product"].pk == product.pk),
+        "count": cart.count,
+        "total": f"{cart.subtotal:.2f}",
+    })
+
+
+def _add_to_cart(request, product, quantity: str, pack=None) -> None:
+    try:
+        new_qty = counter.add(product, quantity, pack)
     except ValidationError as exc:
         _error_messages(request, exc)
-        return redirect("sales:pos_counter")
-
-    cart[pid] = {"quantity": str(new_qty)}
-    request.session[CART_KEY] = cart
-    _cart_token(request)
-    if new_qty > product.current_stock:
+        return
+    if new_qty * (pack.contains if pack else 1) > product.current_stock:
         messages.warning(
             request,
             f"Only {product.current_stock.normalize()} {product.unit} of {product.name} in stock.",
         )
     messages.success(request, f"Added {product.name} to cart.")
-    return redirect("sales:pos_counter")
-
-
-@login_required
-@require_POST
-def pos_update_item(request, product_id):
-    cart = _cart(request)
-    pid = str(product_id)
-    if pid in cart:
-        if request.POST.get("action") == "remove":
-            del cart[pid]
-        else:
-            try:
-                new_qty = parse_quantity(request.POST.get("quantity", "1"))
-                validate_quantity_for_unit(get_object_or_404(Product, pk=product_id), new_qty)
-                cart[pid] = {"quantity": str(new_qty)}
-            except ValidationError as exc:
-                _error_messages(request, exc)
-        request.session[CART_KEY] = cart
-    return redirect("sales:pos_counter")
 
 
 @login_required
 @require_POST
 def pos_clear_cart(request):
-    _reset_cart(request)
+    counter.clear()
     return redirect("sales:pos_counter")
 
 
@@ -167,25 +237,16 @@ def pos_clear_cart(request):
 @require_POST
 @permission_required("sales.add_sale")
 def pos_checkout(request):
-    cart = _cart(request)
-    lines = [
-        services.CartLine(product_id=int(pid), quantity=Decimal(str(item["quantity"])))
-        for pid, item in cart.items()
-        if pid.isdigit()
-    ]
     try:
-        sale = services.checkout(
+        sale = counter.checkout(
             cashier=request.user,
-            lines=lines,
-            checkout_token=_cart_token(request),
             payment_method=request.POST.get("payment_method", Sale.PaymentMethod.CASH),
             discount=request.POST.get("discount_amount", "0"),
             customer_name=request.POST.get("customer_name", ""),
             customer_phone=request.POST.get("customer_phone", ""),
             notes=request.POST.get("notes", ""),
         )
-    except services.DuplicateCheckout as dup:
-        _reset_cart(request)
+    except (counter.AlreadyBilled, services.DuplicateCheckout) as dup:
         messages.info(request, f"This cart was already billed as #{dup.sale.bill_number}.")
         return redirect("sales:sale_detail", pk=dup.sale.pk)
     except ValidationError as exc:
@@ -196,7 +257,6 @@ def pos_checkout(request):
         messages.error(request, f"The database refused this sale, nothing was saved: {str(exc).splitlines()[0]}")
         return redirect("sales:pos_counter")
 
-    _reset_cart(request)
     messages.success(request, f"Sale completed successfully! Bill #{sale.bill_number} generated.")
     return redirect("sales:sale_detail", pk=sale.pk)
 
@@ -360,7 +420,24 @@ def sales_report(request):
     for item in top_products:
         item["profit"] = item["total_revenue"] - item["total_cost"]
 
+    # Lines sold at another price than the normal one (D23), last 30 days. Bills from
+    # before D23 have no list_price and are not shown.
+    changed_prices = [
+        item for item in (
+            SaleLineItem.objects.filter(
+                sale__void__isnull=True, sale__created_at__gte=thirty_days_ago, list_price__isnull=False
+            )
+            .exclude(sold_unit__isnull=True, unit_selling_price=F("list_price"))
+            .exclude(sold_unit__isnull=False, sold_unit_price=F("list_price"))
+            .select_related("sale__cashier", "product")
+            .order_by("-created_at", "-id")[:100]
+        )
+    ]
+    for item in changed_prices:
+        item.difference = (item.bill_price - item.list_price) * item.bill_quantity
+
     context = {
+        "changed_prices": changed_prices,
         "today": _calculate_period_metrics(today_sales),
         "month": _calculate_period_metrics(month_sales),
         "all_time": _calculate_period_metrics(all_sales),

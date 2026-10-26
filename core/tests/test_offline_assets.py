@@ -41,6 +41,10 @@ def used_classes() -> set[str]:
             values = [v for v in PY_CLASS_STRING.findall(text) if 2 * sum("-" in t for t in v.split()) >= len(v.split())]
         for value in values:
             for token in value.split():
+                if token.startswith("bc-"):  # barcodes app, styled by static/barcodes/barcodes.css
+                    continue
+                if token.startswith(("ph-", "pos-")):  # static/css/phone.css, static/css/pos.css
+                    continue
                 if token not in TEMPLATE_WORDS and token not in NOT_TAILWIND and TOKEN.match(token):
                     classes.add(token)
     return classes

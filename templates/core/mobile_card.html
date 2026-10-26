@@ -1,0 +1,45 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR Card — {{ shop_name }}</title>
+    <link rel="stylesheet" href="{% static 'css/app.css' %}">
+    <style>
+        @page { size: A5; margin: 12mm; }
+        @media print {
+            .no-print { display: none !important; }
+            body { background: #ffffff !important; }
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+    <div class="no-print mx-auto flex max-w-2xl items-center justify-between gap-4 px-4 py-3">
+        <a href="{% url 'mobile_access' %}" class="text-sm font-medium text-blue-600 hover:underline">&larr; Back</a>
+        <button type="button" onclick="window.print()" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500">
+            Print Card
+        </button>
+    </div>
+
+    <main class="mx-auto max-w-2xl rounded-lg border border-slate-200 bg-white p-8 text-center shadow-sm">
+        <h1 class="text-2xl font-bold text-slate-900">{{ shop_name }}</h1>
+        <p class="mt-1 text-lg font-semibold text-slate-700">Scan to open the shop system</p>
+
+        <div class="mt-6 flex justify-center">{{ qr }}</div>
+        <p class="mt-2 text-lg font-bold font-mono text-slate-900">{{ main_url }}</p>
+
+        <div class="mt-6 space-y-2 text-base text-slate-700">
+            <p><span class="font-bold text-slate-900">1.</span> Connect your phone to the shop Wi-Fi</p>
+            <p><span class="font-bold text-slate-900">2.</span> Open the phone camera and point it here</p>
+            <p><span class="font-bold text-slate-900">3.</span> Tap the link and log in</p>
+        </div>
+
+        {% if backup_qr %}
+        <div class="mt-6 flex items-center justify-center gap-4 border-t border-slate-200 pt-6 text-sm text-slate-600">
+            <div>{{ backup_qr }}</div>
+            <p class="text-left">Does not open?<br>Scan this one, or type<br><span class="font-semibold font-mono text-slate-900">{{ number_url }}</span></p>
+        </div>
+        {% endif %}
+    </main>
+</body>
+</html>

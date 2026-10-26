@@ -1,0 +1,47 @@
+{% load static barcode_tags %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Barcode Labels — {{ shop_name }}</title>
+  <link rel="stylesheet" href="{% static 'barcodes/labels.css' %}">
+  <style>
+    @page { size: {{ layout.page }}; margin: 0; }
+    :root { --cols: {{ layout.cols }}; --w: {{ layout.w }}mm; --h: {{ layout.h }}mm; }
+  </style>
+</head>
+<body class="{% if layout.cols == 1 %}roll{% else %}sheet{% endif %}">
+  <form class="controls noprint" method="get">
+    {% if back_url %}<a href="{{ back_url }}">&larr; Catalogue</a>{% else %}<a href="javascript:history.back()">&larr; Back</a>{% endif %}
+    <input type="hidden" name="ids" value="{{ ids }}">
+    <label>Paper
+      <select name="layout" onchange="this.form.submit()">
+        {% for key, l in layouts.items %}<option value="{{ key }}" {% if key == layout_key %}selected{% endif %}>{{ l.label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Copies each <input name="copies" type="number" min="1" max="100" value="{{ copies }}" {% if per_stock %}disabled{% endif %}></label>
+    {% if can_per_stock %}<label class="check"><input type="checkbox" name="per_stock" value="1" {% if per_stock %}checked{% endif %} onchange="this.form.submit()"> One per item in stock</label>{% endif %}
+    {% if can_show_price %}<label class="check"><input type="hidden" name="price" value="0"><input type="checkbox" name="price" value="1" {% if show_price %}checked{% endif %} onchange="this.form.submit()"> Show price</label>{% endif %}
+    <button type="submit">Update Preview</button>
+    <button type="button" class="primary" onclick="window.print()" {% if not labels %}disabled{% endif %}>Print {{ labels|length }} Label{{ labels|length|pluralize }}</button>
+    <p class="hint">
+      {% if not products %}No products selected. Use <strong>Print Label</strong> on a product page, or <strong>Print Labels</strong> on the product list.
+      {% else %}In the print window choose <strong>Scale 100%</strong> (or “Actual size”) and <strong>Margins: None</strong> so labels line up with the sticker sheet. Print one test sheet on plain paper first.{% endif %}
+      {% if skipped %}<br><span class="warn">No barcode possible for: {{ skipped|join:", " }} (the code has characters a barcode cannot carry).</span>{% endif %}
+      {% if truncated %}<br><span class="warn">Only the first 600 labels are shown. Print in smaller batches.</span>{% endif %}
+    </p>
+  </form>
+
+  <main class="labels">
+    {% for item in labels %}
+    <div class="label">
+      <div class="shop">{{ shop_name }}</div>
+      <div class="name">{{ item.name }}</div>
+      {% if item.price is not None %}<div class="price">{{ item.price|money }}</div>{% endif %}
+      {{ item.svg }}
+      <div class="code">{{ item.value }}</div>
+    </div>
+    {% endfor %}
+  </main>
+</body>
+</html>

@@ -11,6 +11,15 @@ urlpatterns = [
     path("products/<int:pk>/", views.product_detail, name="product_detail"),
     path("products/<int:pk>/edit/", views.product_edit, name="product_edit"),
     path("products/<int:pk>/adjust/", views.stock_adjust, name="stock_adjust"),
+    path(
+        "products/<int:pk>/old-codes/<int:code_pk>/remove/",
+        views.old_code_remove,
+        name="old_code_remove",
+    ),
+    path("products/<int:pk>/packs/add/", views.pack_save, name="pack_add"),
+    path("products/<int:pk>/packs/<int:pack_pk>/", views.pack_save, name="pack_edit"),
+    path("products/<int:pk>/packs/<int:pack_pk>/remove/", views.pack_remove, name="pack_remove"),
     path("categories/", views.category_list, name="category_list"),
+    path("categories/quick-add/", views.category_quick_add, name="category_quick_add"),
     path("movements/", views.movement_list, name="movement_list"),
 ]

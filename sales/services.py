@@ -40,8 +40,53 @@ class DuplicateCheckout(Exception):
 
 @dataclass(frozen=True)
 class CartLine:
+    """
+    One line to bill. `quantity` is in the line's unit: the product's own, or with
+    unit_name a pack holding unit_contains of the product's unit (D23).
+    unit_price is per that unit; None means the product's normal price.
+    """
+
     product_id: int
     quantity: Decimal
+    unit_price: Decimal | None = None
+    unit_name: str = ""
+    unit_contains: Decimal = Decimal("1")
+    description: str = ""
+
+
+QTY_STEP = Decimal("0.001")
+
+
+def _parse_lines(lines: list[CartLine]) -> dict[tuple, Decimal]:
+    """{(product id, unit name, contains, price, description): quantity}; identical lines merge."""
+    merged: dict[tuple, Decimal] = defaultdict(Decimal)
+    for line in lines:
+        unit_name = (line.unit_name or "").strip()
+        contains = Decimal(str(line.unit_contains or 1)) if unit_name else Decimal("1")
+        if contains <= 0:
+            raise ValidationError(f"The size of '{unit_name}' must be more than 0.")
+        price = None if line.unit_price is None else parse_money(line.unit_price, label="Price")
+        description = (line.description or "").strip()[:200]
+        merged[(int(line.product_id), unit_name, contains, price, description)] += parse_quantity(line.quantity)
+    return merged
+
+
+def normal_price(product, unit_name: str, contains: Decimal) -> Decimal:
+    """The price per unit before anyone changes it: the saved pack's, else the product's times the size."""
+    if unit_name:
+        pack = product.packs.filter(is_active=True, name__iexact=unit_name, contains=contains).first()
+        if pack:
+            return pack.selling_price
+    return money(product.selling_price * contains)
+
+
+def _below_cost(cashier, product, price_per_unit: Decimal) -> bool:
+    """A price lowered under the cost price needs a manager (D23). The normal price never does."""
+    return (
+        price_per_unit < product.cost_price
+        and price_per_unit < product.selling_price
+        and not cashier.has_perm("sales.sell_below_cost")
+    )
 
 
 def normalize_phone(raw: str) -> str:
@@ -83,9 +128,13 @@ def checkout(
     if payment_method == Sale.PaymentMethod.CREDIT and not phone:
         raise ValidationError("A credit (udharo) bill needs the customer's phone number.")
 
-    quantities: dict[int, Decimal] = defaultdict(Decimal)
-    for line in lines:
-        quantities[int(line.product_id)] += parse_quantity(line.quantity)
+    merged = _parse_lines(lines)
+    quantities: dict[int, Decimal] = defaultdict(Decimal)  # per product, in its own unit
+    for (product_id, _, contains, _, _), qty in merged.items():
+        base = qty * contains
+        if base != base.quantize(QTY_STEP):
+            raise ValidationError("A quantity times its size has more than 3 decimals. Round the quantity.")
+        quantities[product_id] += base
 
     fiscal_year = FiscalYear.objects.ensure_for(timezone.localdate())
 
@@ -94,8 +143,6 @@ def checkout(
             set_audit_user(cashier.pk)
             products = lock_products(quantities)
 
-            priced = []
-            subtotal = ZERO_MONEY
             for product_id, qty in sorted(quantities.items()):
                 product = products.get(product_id)
                 if product is None or not product.is_active:
@@ -106,9 +153,32 @@ def checkout(
                         f"Insufficient stock for '{product.name}'. Available: "
                         f"{product.current_stock.normalize()} {product.unit}, requested: {qty.normalize()}."
                     )
-                line_total = money(qty * product.selling_price)
+
+            priced = []
+            subtotal = ZERO_MONEY
+            for (product_id, unit_name, contains, price, description), qty in merged.items():
+                product = products[product_id]
+                normal = normal_price(product, unit_name, contains)
+                unit_price = price if price is not None else normal
+                line_total = money(qty * unit_price)
+                if _below_cost(cashier, product, unit_price / contains):
+                    raise ValidationError(
+                        f"'{product.name}' at NPR {unit_price} per {unit_name or product.unit} is below its cost "
+                        "price. A manager or the owner must complete this sale."
+                    )
                 subtotal += line_total
-                priced.append((product, qty, line_total))
+                priced.append({
+                    "product": product,
+                    "quantity": qty * contains,
+                    "unit_selling_price": money(unit_price / contains) if unit_name else unit_price,
+                    "line_total": line_total,
+                    "list_price": normal,
+                    "sold_unit": unit_name or None,
+                    "sold_unit_contains": contains if unit_name else None,
+                    "sold_quantity": qty if unit_name else None,
+                    "sold_unit_price": unit_price if unit_name else None,
+                    "description": description or None,
+                })
 
             if discount > subtotal:
                 raise ValidationError(
@@ -132,24 +202,19 @@ def checkout(
                 notes=(notes or "").strip(),
             )
 
-            for product, qty, line_total in priced:
+            for line in priced:
+                product = line["product"]
                 movement = insert_movement(
                     product=product,
                     movement_type=StockMovement.MovementType.SALE,
-                    quantity_change=-qty,
+                    quantity_change=-line["quantity"],
                     reason=f"Counter Sale #{sale.bill_number}",
                     reference=sale.bill_number,
                     performed_by=cashier,
                     sale=sale,
                 )
                 SaleLineItem.objects.create(
-                    sale=sale,
-                    product=product,
-                    stock_movement=movement,
-                    quantity=qty,
-                    unit_selling_price=product.selling_price,
-                    unit_cost_price=product.cost_price,
-                    line_total=line_total,
+                    sale=sale, stock_movement=movement, unit_cost_price=product.cost_price, **line
                 )
 
             if payment_method != Sale.PaymentMethod.CREDIT and total > ZERO_MONEY:

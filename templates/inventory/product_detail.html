@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+{% load barcode_tags %}
 
-{% block title %}{{ product.name }} — Retail Management System{% endblock %}
+{% block title %}{{ product.name }} — {{ shop_name }}{% endblock %}
 
 {% block content %}
 <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
@@ -30,6 +31,11 @@
         <a href="{% url 'inventory:product_edit' product.pk %}" class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
             Edit
         </a>
+        {% if perms.inventory.add_product %}
+        <a href="{% url 'barcodes:labels' %}?ids={{ product.pk }}" class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            Print Label
+        </a>
+        {% endif %}
         <a href="{% url 'inventory:product_list' %}" class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
             &larr; Catalogue
         </a>
@@ -59,6 +65,13 @@
             <div>
                 <dt class="text-xs font-semibold uppercase text-slate-500">Default Selling Price</dt>
                 <dd class="mt-1 font-medium text-slate-900">NPR {{ product.selling_price|floatformat:2 }}</dd>
+            </div>
+            <div>
+                <dt class="text-xs font-semibold uppercase text-slate-500">Barcode</dt>
+                <dd class="mt-1 font-medium text-slate-900">
+                    {% if product.barcode %}{{ product.barcode }}{% else %}— <span class="text-xs text-slate-500">(labels use the SKU)</span>{% endif %}
+                    <div class="bc-barcode">{% barcode_svg product.barcode|default:product.sku %}</div>
+                </dd>
             </div>
             <div>
                 <dt class="text-xs font-semibold uppercase text-slate-500">Reorder Threshold</dt>
@@ -115,6 +128,96 @@
         </div>
     </div>
 </div>
+
+<!-- Selling units: the product sold by the box, roll, dozen... (D23). Stock stays in the product's own unit. -->
+<div id="packs" class="mb-8 rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+    <h2 class="text-base font-semibold text-slate-900">Selling Units</h2>
+    <p class="mt-1 text-xs text-slate-500">Besides {{ product.get_unit_display }}, this product can be sold in these units at the POS. Selling 2 of one takes 2 &times; its size out of stock.</p>
+    <div class="mt-4 space-y-2">
+        <div class="flex flex-wrap items-center gap-2 text-sm text-slate-700">
+            <span class="rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 font-medium">1 {{ product.unit }} &middot; NPR {{ product.selling_price|floatformat:2 }}</span>
+            <span class="text-xs text-slate-500">(the product's own unit)</span>
+        </div>
+        {% for pack in product.packs.all %}{% if pack.is_active %}
+        {% if perms.inventory.change_product %}
+        <div class="flex flex-wrap items-center gap-2">
+            <form method="post" action="{% url 'inventory:pack_edit' product.pk pack.pk %}" class="flex flex-wrap items-center gap-2 text-sm">
+                {% csrf_token %}
+                <span class="text-slate-500">1</span>
+                <input type="text" name="name" value="{{ pack.name }}" maxlength="20" aria-label="Unit name" class="w-20 rounded-md border border-slate-300 px-2 py-1">
+                <span class="text-slate-500">=</span>
+                <input type="number" name="contains" value="{{ pack.contains|floatformat:-3 }}" step="0.001" min="0.001" aria-label="How many {{ product.unit }}" class="w-20 rounded-md border border-slate-300 px-2 py-1 text-right">
+                <span class="text-slate-500">{{ product.unit }} &middot; NPR</span>
+                <input type="number" name="selling_price" value="{{ pack.selling_price|floatformat:2 }}" step="0.01" min="0" aria-label="Price" class="w-20 rounded-md border border-slate-300 px-2 py-1 text-right">
+                <button type="submit" class="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">Save</button>
+            </form>
+            <form method="post" action="{% url 'inventory:pack_remove' product.pk pack.pk %}" onsubmit="return confirm('Stop selling {{ product.name|escapejs }} by the {{ pack.name|escapejs }}?');">
+                {% csrf_token %}
+                <button type="submit" class="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-red-600 hover:bg-slate-50">Remove</button>
+            </form>
+        </div>
+        {% else %}
+        <p class="text-sm text-slate-700">1 {{ pack.name }} = {{ pack.contains|floatformat:-3 }} {{ product.unit }} &middot; NPR {{ pack.selling_price|floatformat:2 }}</p>
+        {% endif %}
+        {% endif %}{% endfor %}
+    </div>
+    {% if perms.inventory.change_product %}
+    <form method="post" action="{% url 'inventory:pack_add' product.pk %}" class="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-4 text-sm">
+        {% csrf_token %}
+        <span class="font-medium text-slate-700">Add:</span>
+        <span class="text-slate-500">1</span>
+        <input type="text" name="name" list="pack-names" maxlength="20" required placeholder="box" aria-label="Unit name" class="w-20 rounded-md border border-slate-300 px-2 py-1">
+        <datalist id="pack-names"><option value="box"><option value="carton"><option value="packet"><option value="roll"><option value="coil"><option value="dozen"><option value="bundle"><option value="set"></datalist>
+        <span class="text-slate-500">=</span>
+        <input type="number" name="contains" step="0.001" min="0.001" required placeholder="100" aria-label="How many {{ product.unit }}" class="w-20 rounded-md border border-slate-300 px-2 py-1 text-right">
+        <span class="text-slate-500">{{ product.unit }} &middot; NPR</span>
+        <input type="number" name="selling_price" step="0.01" min="0" required placeholder="price" aria-label="Price" class="w-20 rounded-md border border-slate-300 px-2 py-1 text-right">
+        <button type="submit" class="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500">Add Unit</button>
+    </form>
+    {% endif %}
+</div>
+
+{% with sku_changes=product.sku_history.all %}
+{% if sku_changes %}
+<!-- Product codes: old codes still scanning + permanent SKU log (recorded by the database, D17) -->
+<div class="mb-8 rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+    <h2 class="text-base font-semibold text-slate-900">Old Codes &amp; SKU History</h2>
+    <p class="mt-1 text-xs text-slate-500">Old codes on printed labels still find this product. Remove one only to give the code to another product; labels with it then stop scanning.</p>
+    <div class="mt-4 flex flex-wrap items-center gap-2">
+        {% for old in product.old_codes.all %}{% if old.is_active %}
+        <form method="post" action="{% url 'inventory:old_code_remove' product.pk old.pk %}" class="flex items-center gap-2 rounded-md border border-slate-300 bg-white p-1 shadow-sm"
+            onsubmit="return confirm('Remove old code {{ old.code }}? Labels with it will stop scanning.');">
+            {% csrf_token %}
+            <span class="px-2 font-mono text-xs font-semibold text-slate-800">{{ old.code }}</span>
+            {% if perms.inventory.change_product %}
+            <button type="submit" class="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">Remove</button>
+            {% endif %}
+        </form>
+        {% endif %}{% empty %}{% endfor %}
+    </div>
+    <table class="mt-4 min-w-full text-sm">
+        <thead>
+            <tr class="text-left text-xs font-semibold uppercase text-slate-500">
+                <th class="py-2">Date / Time</th>
+                <th class="py-2">Old SKU</th>
+                <th class="py-2">New SKU</th>
+                <th class="py-2">Changed By</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200">
+            {% for change in sku_changes %}
+            <tr>
+                <td class="py-2 text-slate-600">{{ change.changed_at|date:"Y-m-d H:i" }}</td>
+                <td class="py-2 font-mono">{{ change.old_sku }}</td>
+                <td class="py-2 font-mono">{{ change.new_sku }}</td>
+                <td class="py-2 text-slate-600">{{ change.changed_by.username|default:"—" }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+{% endwith %}
 
 <!-- Stock Movement History for this Product -->
 <div class="rounded-lg border border-slate-200 bg-white shadow-sm">

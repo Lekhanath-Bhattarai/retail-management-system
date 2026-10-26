@@ -7,5 +7,31 @@ python-dotenv==1.2.4
 sqlparse==0.6.0
 typing_extensions==4.16.0
 tzdata==2026.5
+# QR code on the "Use on mobile" page (pure Python, no dependencies)
+segno==1.6.1
 waitress==3.0.2
+# https for phones (D22): the shop's own certificate, so the live camera scanner works
+cryptography==50.0.2
+cffi==2.1.1
+pycparser==3.12
 whitenoise==6.12.0
+
+# Barcodes (barcodes app): labels, reading barcodes from photos (offline)
+pillow==11.3.0
+python-barcode==0.16.1
+zxing-cpp==3.1.1
+
+# Reading printed text from photos (offline OCR, about 150 MB)
+rapidocr-onnxruntime==1.4.4
+onnxruntime==1.31.0
+opencv-python==5.0.0.93
+numpy==2.5.4
+colorama==0.4.6
+flatbuffers==25.12.19
+packaging==26.3
+protobuf==7.36.2
+pyclipper==1.4.0
+PyYAML==6.0.3
+shapely==2.2.0
+six==1.17.0
+tqdm==4.70.1

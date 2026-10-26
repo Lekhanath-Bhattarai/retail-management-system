@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}{% if is_edit %}Edit Product{% else %}Add New Product{% endif %} — Retail Management System{% endblock %}
+{% block title %}{% if is_edit %}Edit Product{% else %}Add New Product{% endif %} — {{ shop_name }}{% endblock %}
 
 {% block content %}
 <div class="mx-auto max-w-2xl rounded-lg border border-slate-200 bg-white p-8 shadow-sm">
@@ -11,7 +11,7 @@
 
     <form method="post" class="space-y-4">
         {% csrf_token %}
-        
+
         {% if form.non_field_errors %}
         <div class="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800">
             {{ form.non_field_errors }}
@@ -25,14 +25,22 @@
                 {{ form.name.errors }}
             </div>
             <div>
-                <label class="block text-sm font-medium text-slate-700">SKU / Product Code *</label>
+                <label class="block text-sm font-medium text-slate-700">SKU / Product Code{% if is_edit %} *{% endif %}</label>
                 {{ form.sku }}
+                <p class="mt-1 text-xs text-slate-500">{{ form.sku.help_text }}</p>
                 {{ form.sku.errors }}
             </div>
         </div>
 
+        <div>
+            <label class="block text-sm font-medium text-slate-700">Barcode</label>
+            <div class="mt-1 flex gap-2">{{ form.barcode }}</div>
+            <p class="mt-1 text-xs text-slate-500">{{ form.barcode.help_text }}</p>
+            {{ form.barcode.errors }}
+        </div>
+
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div>
+            <div{% if perms.inventory.add_category %} data-add-url="{% url 'inventory:category_quick_add' %}" data-add-label="category"{% endif %}>
                 <label class="block text-sm font-medium text-slate-700">Category *</label>
                 {{ form.category }}
                 {{ form.category.errors }}

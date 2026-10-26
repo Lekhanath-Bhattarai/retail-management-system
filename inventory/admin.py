@@ -1,6 +1,8 @@
 from django.contrib import admin
 
-from .models import Category, Product, StockMovement
+from core.admin import ReadOnlyAdmin
+
+from .models import Category, Product, ProductOldCode, ProductSkuHistory, StockMovement
 
 
 @admin.register(Category)
@@ -46,7 +48,7 @@ class ProductAdmin(admin.ModelAdmin):
         "is_active",
     )
     list_filter = ("category", "unit", "is_active")
-    search_fields = ("sku", "name", "brand", "model_number")
+    search_fields = ("sku", "barcode", "name", "brand", "model_number")
     readonly_fields = ("current_stock", "created_at", "updated_at")
     inlines = [StockMovementInline]
 
@@ -129,3 +131,20 @@ class StockMovementAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(ProductSkuHistory)
+class ProductSkuHistoryAdmin(ReadOnlyAdmin):
+    """Every SKU change, written by the database (D17)."""
+
+    list_display = ("changed_at", "product", "old_sku", "new_sku", "changed_by")
+    search_fields = ("old_sku", "new_sku", "product__name")
+
+
+@admin.register(ProductOldCode)
+class ProductOldCodeAdmin(ReadOnlyAdmin):
+    """Former SKUs that still scan; removed from the product page (D17)."""
+
+    list_display = ("code", "product", "created_at", "removed_at", "removed_by")
+    list_filter = (("removed_at", admin.EmptyFieldListFilter),)
+    search_fields = ("code", "product__name", "product__sku")

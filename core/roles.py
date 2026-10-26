@@ -23,6 +23,7 @@ CASHIER_PERMISSIONS = [
 MANAGER_PERMISSIONS = CASHIER_PERMISSIONS + [
     "sales.void_sale",
     "sales.view_reports",
+    "sales.sell_below_cost",  # a cart price under the cost price (D23)
     "sales.add_customer",
     "sales.change_customer",
     "inventory.add_product",
@@ -61,6 +62,11 @@ def sync_roles_after_migrate(sender, using="default", **kwargs):
         cursor.execute("SELECT to_regprocedure('core_apply_app_privileges(text)') IS NOT NULL")
         if cursor.fetchone()[0]:
             cursor.execute("SELECT core_apply_app_privileges()")
+
+
+def can_manage_barcodes(user) -> bool:
+    """Fill the product form from a photo and print labels (BARCODES["CAN_MANAGE"])."""
+    return user.is_active and user.has_perm("inventory.add_product")
 
 
 def permission_required(perm: str):

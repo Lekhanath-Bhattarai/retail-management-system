@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+
+{% block title %}Use on Mobile — {{ shop_name }}{% endblock %}
+
+{% block content %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Use on Mobile</h1>
+        <p class="text-sm text-slate-600">Open this system on any phone connected to the shop Wi-Fi.</p>
+    </div>
+    {% if main_url %}
+    <a href="{% url 'mobile_card' %}" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500">
+        Print QR Card for the Counter
+    </a>
+    {% endif %}
+</div>
+
+{% if not enabled %}
+<div class="mb-6 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">
+    Phones are switched off. Set <span class="font-mono">"mobile_access": true</span> in
+    <span class="font-mono">C:\RMS\rms_launcher.json</span>, then close and reopen the app.
+</div>
+{% endif %}
+
+{% if not main_url %}
+<div class="mb-6 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">
+    This computer is not connected to a network. Connect it to the shop Wi-Fi or router, then reload this page.
+</div>
+{% else %}
+<div class="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
+    <div class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 class="text-base font-semibold text-slate-900">Scan with the phone camera</h2>
+        <div class="mt-4">{{ qr }}</div>
+        <p class="mt-4 text-xs font-semibold uppercase text-slate-500">Address</p>
+        <p class="mt-1 text-lg font-bold font-mono text-slate-900">{{ main_url }}</p>
+    </div>
+
+    <div class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
+        <h2 class="text-base font-semibold text-slate-900">3 steps</h2>
+        <div class="mt-4 space-y-4 text-sm text-slate-700">
+            <p><span class="font-semibold text-slate-900">1.</span> Connect the phone to the <span class="font-semibold">shop Wi-Fi</span>.</p>
+            <p><span class="font-semibold text-slate-900">2.</span> Open the <span class="font-semibold">phone camera</span>, point it at the QR code and tap the link.</p>
+            <p><span class="font-semibold text-slate-900">3.</span> Log in with your username and password.</p>
+        </div>
+
+        <h2 class="mt-6 text-base font-semibold text-slate-900">Next time: one tap</h2>
+        <div class="mt-4 space-y-4 text-sm text-slate-700">
+            <p>In Chrome, tap the menu <span class="font-semibold">⋮</span> and choose <span class="font-semibold">Add to Home screen</span>.
+               An app icon appears on the phone; tap it to open the system.</p>
+        </div>
+
+        {% if backup_qr %}
+        <h2 class="mt-6 text-base font-semibold text-slate-900">Phone says “site can’t be reached”?</h2>
+        <div class="mt-4 flex flex-wrap items-center gap-4 text-sm text-slate-700">
+            <div>{{ backup_qr }}</div>
+            <p>Some Android phones cannot use the name address. Scan this code instead, or type
+               <span class="font-semibold font-mono text-slate-900">{{ number_url }}</span></p>
+        </div>
+        {% endif %}
+
+        <p class="mt-6 text-sm text-slate-700">Phones work while the system is open on this computer. Closing it here stops it for everyone.</p>
+    </div>
+</div>
+
+<!-- Live camera scanning: https with the shop certificate (D22) -->
+<div id="live" class="mb-8 rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+    <h2 class="text-base font-semibold text-slate-900">Scan barcodes with the phone camera (set up once per phone)</h2>
+    {% if secure_url %}
+    <p class="mt-1 text-sm text-slate-600">Then, at the POS Counter, tap <span class="font-semibold">Scan Items with Camera</span>: point the camera at
+        each product and it goes straight into the counter cart, on this computer too.</p>
+    <div class="mt-4 space-y-4 text-sm text-slate-700">
+        <div>
+            <p><span class="font-semibold text-slate-900">1.</span> On the phone, open this page and tap:</p>
+            <a href="{% url 'mobile_certificate' %}" class="mt-2 inline-block rounded-md bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-500">Download Shop Certificate</a>
+        </div>
+        <p><span class="font-semibold text-slate-900">2.</span> Open the phone's <span class="font-semibold">Settings</span>, search for
+            <span class="font-semibold">CA certificate</span> and tap it. Tap <span class="font-semibold">Install anyway</span> and choose
+            <span class="font-mono">shop-certificate.crt</span> (in Downloads). If the search finds nothing: Settings → Security →
+            Encryption &amp; credentials → Install a certificate → CA certificate.</p>
+        <p><span class="font-semibold text-slate-900">3.</span> Open the system on the phone again. It switches to the secure address
+            <span class="font-semibold font-mono text-slate-900">{{ secure_url }}</span> by itself. The first time you scan, tap
+            <span class="font-semibold">Allow</span> for the camera.</p>
+    </div>
+    <p class="mt-4 text-xs text-slate-500">The certificate only works for this shop's computer on the Wi-Fi; it cannot be used to read the phone's other
+        internet traffic. iPhones: the camera button takes a photo of the barcode instead.</p>
+    {% else %}
+    <p class="mt-1 text-sm text-slate-600">Not available right now: phones are switched off, or another program uses ports 443 and 8443.
+        The camera button still works by taking a photo of the barcode.</p>
+    {% endif %}
+</div>
+
+<!-- Setup and problem solving, for whoever looks after this computer -->
+<div class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+    <h2 class="text-base font-semibold text-slate-900">For the person who looks after this computer</h2>
+    <div class="mt-4 space-y-4 text-sm text-slate-700">
+        <p><span class="font-semibold text-slate-900">First time only:</span> double-click
+            <span class="font-mono">C:\RMS\Allow Phones (run once).cmd</span> and answer Yes (Windows Firewall, shop Wi-Fi only).
+            Run it again after the update that added camera scanning (it also opens the secure port).
+            If Windows asks whether Python may use the network, click <span class="font-semibold">Allow</span>.</p>
+        <p><span class="font-semibold text-slate-900">Network type:</span> Settings → Network &amp; internet → Wi-Fi (or Ethernet) →
+            <span class="font-semibold">Network profile type: Private</span>.</p>
+        <p><span class="font-semibold text-slate-900">Number address changed</span> (after a router restart): print a new card. To keep it fixed,
+            reserve this computer’s address in the router settings.</p>
+        <p><span class="font-semibold text-slate-900">Security:</span> anyone on this Wi-Fi can reach the login page. Give every user a strong
+            password and keep customers on a separate guest Wi-Fi.</p>
+        {% if other_urls %}
+        <p><span class="font-semibold text-slate-900">Other addresses of this computer:</span>
+            {% for other in other_urls %}<span class="font-mono">{{ other }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}
