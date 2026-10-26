@@ -30,3 +30,14 @@ htmlcov/
 .idea/
 .DS_Store
 Thumbs.db
+
+# --- Application logs ---
+logs/
+
+# --- Launcher build output ---
+build/
+launcher/dist/
+*.spec
+
+# --- Downloaded build tools (scripts/build_css.ps1 fetches and verifies them) ---
+tools/

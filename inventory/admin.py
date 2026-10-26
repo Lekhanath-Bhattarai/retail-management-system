@@ -49,6 +49,12 @@ class ProductAdmin(admin.ModelAdmin):
     search_fields = ("sku", "name", "brand", "model_number")
     readonly_fields = ("current_stock", "created_at", "updated_at")
     inlines = [StockMovementInline]
+
+    def get_readonly_fields(self, request, obj=None):
+        fields = list(super().get_readonly_fields(request, obj))
+        if obj is not None and obj.stock_movements.exists():
+            fields.append("unit")  # locked once stock history exists (DB trigger enforces too)
+        return fields
     fieldsets = (
         (
             "Product Identification",

@@ -1,9 +1,15 @@
+import re
 from decimal import Decimal
 
 from django import forms
 from django.core.exceptions import ValidationError
 
+from core.numbers import is_whole
+
 from .models import Category, Product, StockMovement
+
+# Same rule as the inv_prod_sku_normalized database constraint.
+SKU_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9._/-]*$")
 
 INPUT_CLASSES = (
     "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm "
@@ -101,12 +107,33 @@ class ProductForm(forms.ModelForm):
         sku = self.cleaned_data.get("sku", "").strip().upper()
         if not sku:
             raise ValidationError("SKU / Product Code is required.")
+        if not SKU_PATTERN.match(sku):
+            raise ValidationError(
+                "SKU may contain only letters, digits and . _ / - (no spaces), "
+                "and must start with a letter or digit."
+            )
         qs = Product.objects.filter(sku=sku)
         if self.instance and self.instance.pk:
             qs = qs.exclude(pk=self.instance.pk)
         if qs.exists():
             raise ValidationError(f"A product with SKU '{sku}' already exists.")
         return sku
+
+    def clean(self):
+        cleaned = super().clean()
+        unit = cleaned.get("unit")
+        if unit and unit not in Product.FRACTIONAL_UNITS:
+            opening = cleaned.get("opening_stock")
+            if opening and not is_whole(opening):
+                self.add_error("opening_stock", "This unit is counted in whole numbers.")
+        if self.instance.pk and unit and unit != self.initial.get("unit"):
+            if self.instance.stock_movements.exists():
+                self.add_error(
+                    "unit",
+                    "The unit cannot be changed after the product has stock history. "
+                    "Create a new product for the new unit instead.",
+                )
+        return cleaned
 
 
 class StockAdjustmentForm(forms.Form):

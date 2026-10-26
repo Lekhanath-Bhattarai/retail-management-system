@@ -1,90 +1,293 @@
 from decimal import Decimal
+
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
-from inventory.models import Product
+from django.db.models import Case, F, OuterRef, Q, Subquery, Sum, Value, When
+from django.db.models.functions import Coalesce, Now, Round
+
+from core.models import ChainedRecord, FiscalYear
+from inventory.models import Product, StockMovement
+
+MONEY = {"max_digits": 12, "decimal_places": 2}
+QTY = {"max_digits": 12, "decimal_places": 3}
 
 
-class Sale(models.Model):
+class Customer(models.Model):
+    """A named customer, required for credit (udharo) sales."""
+
+    name = models.CharField(max_length=150)
+    phone = models.CharField(max_length=30, unique=True)
+    notes = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(db_default=Now(), editable=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(phone__regex=r"^\+?[0-9]{7,15}$"),
+                name="sales_customer_phone_normalized",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.phone})"
+
+
+class PaymentMethod(models.TextChoices):
+    """Ways money can actually be received."""
+
+    CASH = "CASH", "Cash"
+    ESEWA = "ESEWA", "eSewa"
+    BANK = "BANK", "Bank Transfer / Card"
+
+
+class SaleQuerySet(models.QuerySet):
+    def active(self):
+        return self.filter(void__isnull=True)
+
+    def voided(self):
+        return self.filter(void__isnull=False)
+
+    def with_payment_status(self):
+        """
+        Annotate amount_paid and current_payment_method (the same rule as
+        Sale.payment_method, computed in SQL so lists can filter on it).
+        """
+        paid = (
+            Payment.objects.filter(sale=OuterRef("pk"))
+            .values("sale")
+            .annotate(total=Sum("amount"))
+            .values("total")
+        )
+        last_settlement = (
+            Payment.objects.filter(sale=OuterRef("pk"), kind=Payment.Kind.SETTLEMENT)
+            .order_by("-chain_seq")
+            .values("method")[:1]
+        )
+        qs = self.annotate(
+            amount_paid=Coalesce(Subquery(paid), Value(Decimal("0.00")), output_field=models.DecimalField(**MONEY)),
+            settled_via=Subquery(last_settlement),
+        )
+        return qs.annotate(
+            current_payment_method=Case(
+                When(~Q(payment_method_at_sale=Sale.PaymentMethod.CREDIT), then=F("payment_method_at_sale")),
+                When(void__isnull=False, then=Value(Sale.PaymentMethod.CREDIT)),
+                When(amount_paid__gte=F("total_amount"), settled_via__isnull=False, then=F("settled_via")),
+                default=Value(Sale.PaymentMethod.CREDIT),
+                output_field=models.CharField(),
+            )
+        )
+
+
+class Sale(ChainedRecord):
+    """
+    A completed bill. Append-only and hash-chained: once saved, no column can
+    change. A void is a separate SaleVoid row; a credit settlement is a
+    separate Payment row.
+
+    bill_number / bill_seq are assigned by the sales_sale_assign_number()
+    trigger from a gapless per-fiscal-year counter.
+    """
+
     class PaymentMethod(models.TextChoices):
         CASH = "CASH", "Cash"
         ESEWA = "ESEWA", "eSewa"
         BANK = "BANK", "Bank Transfer / Card"
         CREDIT = "CREDIT", "Credit / Due"
 
-    bill_number = models.CharField(max_length=64, unique=True, editable=False)
+    fiscal_year = models.ForeignKey(FiscalYear, on_delete=models.PROTECT, related_name="sales")
+    bill_seq = models.PositiveIntegerField(db_default=0, editable=False)
+    bill_number = models.CharField(max_length=64, unique=True, db_default="", editable=False)
+    checkout_token = models.UUIDField(
+        unique=True,
+        editable=False,
+        help_text="One per POS cart; makes a double-submitted checkout create only one bill.",
+    )
     cashier = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="sales",
     )
-    customer_name = models.CharField(max_length=150, blank=True, default="Walk-in Customer")
+    customer = models.ForeignKey(
+        Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="sales"
+    )
+    # Snapshot of what was typed on the bill (the customer record may change later).
+    customer_name = models.CharField(max_length=150, default="Walk-in Customer")
     customer_phone = models.CharField(max_length=30, blank=True)
-    
-    subtotal = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        validators=[MinValueValidator(Decimal("0.00"))],
-    )
+
+    subtotal = models.DecimalField(**MONEY, validators=[MinValueValidator(Decimal("0.00"))])
     discount_amount = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        default=Decimal("0.00"),
-        validators=[MinValueValidator(Decimal("0.00"))],
+        **MONEY, default=Decimal("0.00"), validators=[MinValueValidator(Decimal("0.00"))]
     )
-    total_amount = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        validators=[MinValueValidator(Decimal("0.00"))],
-    )
-    payment_method = models.CharField(
+    total_amount = models.DecimalField(**MONEY, validators=[MinValueValidator(Decimal("0.00"))])
+    payment_method_at_sale = models.CharField(
         max_length=20,
         choices=PaymentMethod.choices,
         default=PaymentMethod.CASH,
+        help_text="How the bill was paid at the counter. Never changes; see payment_method.",
     )
     notes = models.TextField(blank=True)
-    is_voided = models.BooleanField(default=False)
-    created_at = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField(db_default=Now(), editable=False)
+
+    objects = SaleQuerySet.as_manager()
 
     class Meta:
         ordering = ["-created_at", "-id"]
+        permissions = [
+            ("void_sale", "Can void a bill"),
+            ("view_reports", "Can view sales reports and profit"),
+        ]
         indexes = [
             models.Index(fields=["-created_at"], name="sales_sale_date_idx"),
-            models.Index(fields=["payment_method"], name="sales_sale_pay_idx"),
+            models.Index(fields=["payment_method_at_sale"], name="sales_sale_pay_idx"),
+        ]
+        constraints = [
+            models.UniqueConstraint(fields=["fiscal_year", "bill_seq"], name="sales_sale_fy_seq_uniq"),
+            models.CheckConstraint(condition=Q(subtotal__gte=0), name="sales_sale_subtotal_non_negative"),
+            models.CheckConstraint(condition=Q(discount_amount__gte=0), name="sales_sale_discount_non_negative"),
+            models.CheckConstraint(
+                condition=Q(discount_amount__lte=F("subtotal")), name="sales_sale_discount_within_subtotal"
+            ),
+            models.CheckConstraint(
+                condition=Q(total_amount=F("subtotal") - F("discount_amount")),
+                name="sales_sale_total_math_valid",
+            ),
+            models.CheckConstraint(
+                condition=~Q(payment_method_at_sale="CREDIT") | Q(customer__isnull=False),
+                name="sales_sale_credit_needs_customer",
+            ),
         ]
 
     def __str__(self) -> str:
         return f"Bill #{self.bill_number} (NPR {self.total_amount})"
 
+    @property
+    def is_voided(self) -> bool:
+        return hasattr(self, "void")
 
-class SaleLineItem(models.Model):
-    sale = models.ForeignKey(Sale, on_delete=models.CASCADE, related_name="items")
+    @property
+    def amount_paid(self) -> Decimal:
+        if "amount_paid" in self.__dict__:
+            return self.__dict__["amount_paid"]
+        return self.payments.aggregate(total=Coalesce(Sum("amount"), Decimal("0.00")))["total"]
+
+    @amount_paid.setter
+    def amount_paid(self, value):
+        # Lets SaleQuerySet.with_payment_status() annotate this attribute.
+        self.__dict__["amount_paid"] = value
+
+    @property
+    def amount_due(self) -> Decimal:
+        if self.is_voided:
+            return Decimal("0.00")
+        return self.total_amount - self.amount_paid
+
+    @property
+    def payment_method(self) -> str:
+        """
+        Current payment status shown on screens: the counter method, or for a
+        credit bill CREDIT while anything is due and afterwards the method of
+        its last settlement.
+        """
+        if "current_payment_method" in self.__dict__:
+            return self.__dict__["current_payment_method"]
+        if self.payment_method_at_sale != self.PaymentMethod.CREDIT:
+            return self.payment_method_at_sale
+        if self.is_voided or self.amount_due > 0:
+            return self.PaymentMethod.CREDIT
+        last = self.payments.filter(kind=Payment.Kind.SETTLEMENT).order_by("-chain_seq").first()
+        return last.method if last else self.PaymentMethod.CREDIT
+
+    def get_payment_method_display(self) -> str:
+        return self.PaymentMethod(self.payment_method).label
+
+
+class SaleLineItem(ChainedRecord):
+    sale = models.ForeignKey(Sale, on_delete=models.PROTECT, related_name="items")
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="sale_items")
-    
-    quantity = models.DecimalField(
-        max_digits=12,
-        decimal_places=3,
-        validators=[MinValueValidator(Decimal("0.001"))],
+    stock_movement = models.OneToOneField(
+        StockMovement, on_delete=models.PROTECT, related_name="sale_line"
     )
-    unit_selling_price = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        validators=[MinValueValidator(Decimal("0.00"))],
-    )
+    quantity = models.DecimalField(**QTY, validators=[MinValueValidator(Decimal("0.001"))])
+    unit_selling_price = models.DecimalField(**MONEY, validators=[MinValueValidator(Decimal("0.00"))])
     unit_cost_price = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
+        **MONEY,
         validators=[MinValueValidator(Decimal("0.00"))],
         help_text="Snapshot of cost price at the exact moment of sale for gross-profit reporting.",
     )
-    line_total = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        validators=[MinValueValidator(Decimal("0.00"))],
-    )
+    line_total = models.DecimalField(**MONEY, validators=[MinValueValidator(Decimal("0.00"))])
+    created_at = models.DateTimeField(db_default=Now(), editable=False)
 
     class Meta:
         ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="sales_line_qty_positive"),
+            models.CheckConstraint(condition=Q(unit_selling_price__gte=0), name="sales_line_price_non_negative"),
+            models.CheckConstraint(condition=Q(unit_cost_price__gte=0), name="sales_line_cost_non_negative"),
+            models.CheckConstraint(
+                condition=Q(line_total=Round(F("quantity") * F("unit_selling_price"), 2)),
+                name="sales_line_total_math_valid",
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"{self.product.sku} x {self.quantity} @ {self.unit_selling_price}"
+
+
+class SaleVoid(ChainedRecord):
+    """Cancellation of a whole bill. Its stock comes back as REVERSAL movements."""
+
+    sale = models.OneToOneField(Sale, on_delete=models.PROTECT, related_name="void")
+    voided_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="sale_voids")
+    reason = models.CharField(max_length=255)
+    voided_at = models.DateTimeField(db_default=Now(), editable=False)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(reason__regex=r"\S"), name="sales_void_reason_required"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Void of {self.sale.bill_number}"
+
+
+class Payment(ChainedRecord):
+    """
+    Money received (positive) or refunded (negative) for a bill. The sum of a
+    bill's payments is checked by the database: never above the bill total,
+    equal to it for non-credit bills, and zero after a void.
+    """
+
+    class Kind(models.TextChoices):
+        SALE = "SALE", "Paid at counter"
+        SETTLEMENT = "SETTLEMENT", "Credit settlement"
+        REFUND = "REFUND", "Refund on void"
+
+    Method = PaymentMethod
+
+    sale = models.ForeignKey(Sale, on_delete=models.PROTECT, related_name="payments")
+    kind = models.CharField(max_length=12, choices=Kind.choices)
+    method = models.CharField(max_length=10, choices=PaymentMethod.choices)
+    amount = models.DecimalField(**MONEY)
+    received_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="payments")
+    notes = models.CharField(max_length=255, blank=True)
+    received_at = models.DateTimeField(db_default=Now(), editable=False)
+
+    class Meta:
+        ordering = ["chain_seq"]
+        indexes = [models.Index(fields=["-received_at"], name="sales_payment_time_idx")]
+        constraints = [
+            models.CheckConstraint(
+                condition=(Q(kind="REFUND", amount__lt=0) | (~Q(kind="REFUND") & Q(amount__gt=0))),
+                name="sales_payment_sign_matches_kind",
+            ),
+            models.CheckConstraint(
+                condition=Q(method__in=PaymentMethod.values), name="sales_payment_method_valid"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.get_kind_display()} {self.amount} via {self.get_method_display()} for {self.sale.bill_number}"

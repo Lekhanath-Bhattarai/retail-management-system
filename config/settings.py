@@ -48,16 +48,22 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.postgres",
     "inventory",
     "sales",
+    # Keep last: its post_migrate hook syncs roles after all permissions exist.
+    "core",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Serves /static/ (admin styles) under Waitress, where Django itself does not.
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "core.middleware.AuditContextMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -92,6 +98,12 @@ DATABASES = {
         "PASSWORD": env("DB_PASSWORD", required=True),
         "HOST": env("DB_HOST", "localhost"),
         "PORT": env("DB_PORT", "5432"),
+        "OPTIONS": {
+            "application_name": "rms",
+            # A counter waiting more than 10 s for a lock gets a clear error
+            # instead of hanging.
+            "options": "-c lock_timeout=10000",
+        },
     }
 }
 
@@ -118,6 +130,46 @@ USE_TZ = True  # Stored in UTC in the database, displayed in Nepal time.
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# static/css/app.css is the offline stylesheet built by scripts/build_css.ps1.
+STATICFILES_DIRS = [BASE_DIR / "static"]
+
+
+# --- Sessions ---------------------------------------------------------------
+
+# Counter PCs are shared: log out when the browser closes, and after 12 hours.
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+SESSION_COOKIE_AGE = 12 * 60 * 60
+SESSION_COOKIE_HTTPONLY = True
+CSRF_COOKIE_HTTPONLY = True
+
+
+# --- Logging ----------------------------------------------------------------
+
+LOG_DIR = Path(env("RMS_LOG_DIR", str(BASE_DIR / "logs")))
+LOG_DIR.mkdir(parents=True, exist_ok=True)
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "standard": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"},
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "standard"},
+        "file": {
+            "class": "logging.handlers.RotatingFileHandler",
+            "filename": str(LOG_DIR / "rms.log"),
+            "maxBytes": 5 * 1024 * 1024,
+            "backupCount": 20,
+            "encoding": "utf-8",
+            "formatter": "standard",
+        },
+    },
+    "root": {"handlers": ["console", "file"], "level": "INFO"},
+    "loggers": {
+        "django.db.backends": {"level": "WARNING"},
+    },
+}
 
 
 # --- Authentication Redirects -----------------------------------------------
