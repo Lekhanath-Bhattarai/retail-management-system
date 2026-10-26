@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from launcher.rms_launcher import Config, Launcher, LauncherError, backups_to_keep, load_config, pick_port
+from launcher.rms_launcher import Config, Launcher, LauncherError, _clip, backups_to_keep, load_config, pick_port, rotate_log
 
 NOW = dt.datetime(2026, 10, 26, 18, 0)
 
@@ -112,3 +112,32 @@ class HttpsPortTests(unittest.TestCase):
             self.assertEqual(self.launcher(mobile_access=True).pick_https_port(), 8443)
         with mock.patch("launcher.rms_launcher.port_in_use", return_value=True):
             self.assertEqual(self.launcher(mobile_access=True).pick_https_port(), 0)
+
+
+class LogTrimTests(unittest.TestCase):
+    """Logs never grow forever: past the limit a file starts fresh, 3 old ones are kept."""
+
+    def test_rotates_and_keeps_three(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log_file = Path(folder, "launcher.log")
+            for n in range(5):
+                log_file.write_text(f"run {n} " + "x" * 100, encoding="utf-8")
+                rotate_log(log_file, max_bytes=50, keep=3)
+            names = sorted(p.name for p in Path(folder).iterdir())
+            self.assertEqual(names, ["launcher.log.1", "launcher.log.2", "launcher.log.3"])
+            self.assertTrue(Path(folder, "launcher.log.1").read_text(encoding="utf-8").startswith("run 4"))
+            self.assertTrue(Path(folder, "launcher.log.3").read_text(encoding="utf-8").startswith("run 2"))
+
+    def test_small_or_missing_file_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log_file = Path(folder, "server.log")
+            rotate_log(log_file, max_bytes=50)
+            log_file.write_text("short", encoding="utf-8")
+            rotate_log(log_file, max_bytes=50)
+            self.assertEqual([p.name for p in Path(folder).iterdir()], ["server.log"])
+
+    def test_long_program_output_is_cut(self):
+        self.assertEqual(_clip("  ok  "), "ok")
+        clipped = _clip("y" * 10000)
+        self.assertLess(len(clipped), 4100)
+        self.assertTrue(clipped.endswith("(6000 more characters)"))

@@ -74,7 +74,10 @@ every 2 hours, and at start if the newest backup is older than 24 hours.
   8000 and `C:\rms-backups`, so it can run next to production.
 - Backups are also copied to every folder in `extra_backup_dirs` (e.g. a USB drive
   `E:\RMS-backups`) when that drive is plugged in.
-- Logs: `logs\launcher.log`, `logs\server.log`, `logs\postgres.log`
+- Logs: `logs\launcher.log`, `logs\server.log`, `logs\postgres.log`, `logs\rms.log`. Only for
+  finding problems; sales, stock and the audit trail are in the database. Each log starts
+  fresh past 5 MB and keeps 3 old files (`rms.log`: 5), so they never fill the disk; the
+  app window's browser cache is capped at 50 MB. Deleting them (app closed) is safe.
 - Launcher tests: `.venv\Scripts\python.exe -m unittest launcher.test_launcher`
 
 ## Production (C:\RMS)

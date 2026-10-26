@@ -204,7 +204,7 @@ LOGGING = {
             "class": "logging.handlers.RotatingFileHandler",
             "filename": str(LOG_DIR / "rms.log"),
             "maxBytes": 5 * 1024 * 1024,
-            "backupCount": 20,
+            "backupCount": 5,  # at most about 30 MB, like the launcher logs
             "encoding": "utf-8",
             "formatter": "standard",
         },

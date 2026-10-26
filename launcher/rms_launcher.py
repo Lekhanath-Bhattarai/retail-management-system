@@ -152,16 +152,45 @@ def message(text: str, kind: str = "info") -> None:
     ctypes.windll.user32.MessageBoxW(None, text, APP_TITLE, icon | 0x40000)  # MB_TOPMOST
 
 
-def run(args, *, env=None, cwd=None, timeout=600) -> subprocess.CompletedProcess:
+LOG_MAX_BYTES = 5 * 1024 * 1024  # a log file past this starts fresh at the next start
+LOG_KEEP = 3  # older files kept: launcher.log.1 (newest) .. launcher.log.3
+OUTPUT_LOG_CHARS = 4000  # longer program output is cut in launcher.log
+
+
+def rotate_log(path: Path, max_bytes: int = LOG_MAX_BYTES, keep: int = LOG_KEEP) -> None:
+    """
+    Keep a log file from growing forever: past max_bytes it becomes name.1 and
+    the older ones move up; the oldest is deleted. A file still open by another
+    process cannot be renamed on Windows; it is then left for the next start.
+    """
+    try:
+        if not path.exists() or path.stat().st_size < max_bytes:
+            return
+        old = lambda n: path.with_name(f"{path.name}.{n}")  # noqa: E731
+        old(keep).unlink(missing_ok=True)
+        for n in range(keep - 1, 0, -1):
+            if old(n).exists():
+                old(n).replace(old(n + 1))
+        path.replace(old(1))
+    except OSError:
+        pass
+
+
+def _clip(text: str) -> str:
+    text = text.strip()
+    return text if len(text) <= OUTPUT_LOG_CHARS else f"{text[:OUTPUT_LOG_CHARS]} ... ({len(text) - OUTPUT_LOG_CHARS} more characters)"
+
+
+def run(args, *, env=None, cwd=None, timeout=600, log_output=True) -> subprocess.CompletedProcess:
     log.info("run: %s", " ".join(str(a) for a in args))
     result = subprocess.run(
         [str(a) for a in args], env=env, cwd=cwd, capture_output=True, text=True,
         encoding="utf-8", errors="replace", timeout=timeout, creationflags=NO_WINDOW,
     )
-    if result.stdout.strip():
-        log.info("stdout: %s", result.stdout.strip())
+    if log_output and result.stdout.strip():
+        log.info("stdout: %s", _clip(result.stdout))
     if result.stderr.strip():
-        log.info("stderr: %s", result.stderr.strip())
+        log.info("stderr: %s", _clip(result.stderr))
     return result
 
 
@@ -268,6 +297,7 @@ class Launcher:
         if not self.cfg.manage_postgres:
             raise LauncherError("The database server is not running. Start the PostgreSQL service and try again.")
         port = self.env_file.get("DB_PORT", "5432")
+        rotate_log(self.cfg.run_dir / "postgres.log")  # the database is stopped: the file is free
         args = [
             self.pg("pg_ctl"), "start", "-w", "-t", "60", "-D", self.cfg.postgres_data,
             "-l", self.cfg.run_dir / "postgres.log", "-o", f"-p {port} -c listen_addresses=localhost",
@@ -322,6 +352,7 @@ class Launcher:
     def start_server(self) -> None:
         self.cfg.port = pick_port(self.cfg.host, self.cfg.port, self.cfg.fallback_port)
         self.https_port = self.pick_https_port()
+        rotate_log(self.cfg.run_dir / "server.log")
         self.server_log = open(self.cfg.run_dir / "server.log", "a", encoding="utf-8")
         args = [str(self.cfg.python), "-m", "core.serve", f"--listen={self.cfg.listen_host}:{self.cfg.port}"]
         if self.https_port:
@@ -372,6 +403,7 @@ class Launcher:
             str(self.browser_exe()), f"--app={self.cfg.url}", f"--user-data-dir={self.profile_dir}",
             "--no-first-run", "--no-default-browser-check", "--start-maximized",
             "--disable-features=Translate", "--disable-background-mode",
+            "--disk-cache-size=52428800",  # the window's page cache stays under 50 MB
         ]
         if self.cfg.kiosk_printing:
             args.append("--kiosk-printing")
@@ -447,7 +479,8 @@ class Launcher:
         if result.returncode != 0:
             partial.unlink(missing_ok=True)
             raise LauncherError("BACKUP FAILED: pg_dump did not finish. See logs\\launcher.log.")
-        if run([self.pg("pg_restore"), "--list", partial], timeout=300).returncode != 0:
+        # Its output is the whole table of contents: thousands of lines, not worth logging.
+        if run([self.pg("pg_restore"), "--list", partial], timeout=300, log_output=False).returncode != 0:
             partial.unlink(missing_ok=True)
             raise LauncherError("BACKUP FAILED: the backup file could not be read back.")
         partial.rename(final)
@@ -557,6 +590,7 @@ def main() -> None:
         message(str(exc), "error")
         return
     cfg.run_dir.mkdir(parents=True, exist_ok=True)
+    rotate_log(cfg.run_dir / "launcher.log")  # skipped while another launcher has it open
     logging.basicConfig(
         filename=cfg.run_dir / "launcher.log", level=logging.INFO, encoding="utf-8",
         format="%(asctime)s %(levelname)s %(message)s",
