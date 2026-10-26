@@ -1,0 +1,18 @@
+/* Product search matches while typing (static/js/product-search.js). Classes start with ps-.
+   Same look as the POS list (pos.css .pos-suggest): slate / blue palette, rounded, text-sm. */
+.ps-host { position: relative; }
+.ps-list { position: absolute; z-index: 40; top: calc(100% + 4px); left: 0; right: 0; min-width: 18rem; margin: 0; padding: .25rem 0;
+  list-style: none; max-height: min(24rem, 60vh); overflow-y: auto; background: #fff; border: 1px solid #cbd5e1;
+  border-radius: .5rem; box-shadow: 0 10px 25px rgb(15 23 42 / .15); text-align: left; }
+.ps-list[hidden] { display: none; }
+.ps-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .5rem .75rem; cursor: pointer; }
+.ps-row + .ps-row { border-top: 1px solid #f1f5f9; }
+.ps-row:hover, .ps-active { background: #eff6ff; }                 /* blue-50 */
+.ps-text { display: flex; flex-direction: column; min-width: 0; }
+.ps-name { font-size: .875rem; line-height: 1.25rem; color: #0f172a; }
+.ps-name b { color: #1d4ed8; }                                       /* blue-700 */
+.ps-meta { font-size: .75rem; color: #64748b; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ps-ok { color: #047857; }                                           /* emerald-700 */
+.ps-bad { color: #b91c1c; }                                          /* red-700 */
+.ps-price { flex: none; font-size: .875rem; font-weight: 600; color: #0f172a; }
+.ps-none { padding: .75rem; font-size: .8125rem; color: #64748b; }

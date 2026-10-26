@@ -18,6 +18,7 @@ from core.roles import permission_required
 from . import services
 from .forms import CategoryForm, ProductForm, StockAdjustmentForm
 from .models import Category, Product, ProductOldCode, ProductPack, StockMovement
+from .search import clean_query, search_products, word_match
 
 
 @login_required
@@ -61,7 +62,7 @@ def dashboard(request):
 def product_list(request):
     qs = Product.objects.select_related("category")
 
-    q = request.GET.get("q", "").strip()
+    q = clean_query(request.GET.get("q", ""))
     category_id = request.GET.get("category", "").strip()
     stock_status = request.GET.get("stock", "").strip()
     active_filter = request.GET.get("status", "active").strip()
@@ -76,13 +77,7 @@ def product_list(request):
         scanned = find_product(q)
         if scanned:
             return redirect("inventory:product_detail", pk=scanned.pk)
-        qs = qs.filter(
-            Q(name__icontains=q)
-            | Q(sku__icontains=q)
-            | Q(barcode__icontains=q)
-            | Q(brand__icontains=q)
-            | Q(model_number__icontains=q)
-        )
+    qs = search_products(qs, q)
 
     if category_id.isdigit():
         qs = qs.filter(category_id=int(category_id))
@@ -93,8 +88,6 @@ def product_list(request):
         qs = qs.filter(current_stock=Decimal("0.000"))
     elif stock_status == "in_stock":
         qs = qs.filter(current_stock__gt=Decimal("0.000"))
-
-    qs = qs.order_by("name")
 
     paginator = Paginator(qs, 50)
     page_number = request.GET.get("page")
@@ -112,6 +105,28 @@ def product_list(request):
         "total_matching": paginator.count,
     }
     return render(request, "inventory/product_list.html", context)
+
+
+@login_required
+@permission_required("inventory.view_product")
+def product_search(request):
+    """Matches while typing in a product search box (static/js/product-search.js)."""
+    q = clean_query(request.GET.get("q", ""))
+    products = search_products(Product.objects.filter(is_active=True), q)[:10] if q else []
+    results = [
+        {
+            "name": product.name,
+            "sku": product.sku,
+            "brand": product.brand,
+            "unit": product.unit,
+            "price": f"{product.selling_price:.2f}",
+            "stock": f"{product.current_stock.normalize():f}",
+            "in_stock": product.current_stock > 0,
+            "url": reverse("inventory:product_detail", args=[product.pk]),
+        }
+        for product in products
+    ]
+    return JsonResponse({"q": q, "results": results})
 
 
 @login_required
@@ -332,14 +347,13 @@ def category_quick_add(request):
 def movement_list(request):
     qs = StockMovement.objects.select_related("product", "performed_by", "sale").order_by("-created_at", "-id")
 
-    q = request.GET.get("q", "").strip()
-    if q:
-        qs = qs.filter(
-            Q(product__name__icontains=q)
-            | Q(product__sku__icontains=q)
-            | Q(reason__icontains=q)
-            | Q(reference__icontains=q)
-        )
+    q = clean_query(request.GET.get("q", ""))
+    scanned = find_product(q) if q else None
+    if scanned:  # a scanned or picked product code: exactly that product's movements
+        qs = qs.filter(product=scanned)
+    else:
+        for word in q.split():  # every word must match the product, the reason or the reference
+            qs = qs.filter(word_match(word, "product__") | Q(reason__icontains=word) | Q(reference__icontains=word))
 
     movement_type = request.GET.get("type", "").strip()
     if movement_type:

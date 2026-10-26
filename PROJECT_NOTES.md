@@ -260,6 +260,20 @@ obvious mistakes (credit without phone, discount above subtotal, too little cash
 before sending; the server checks everything again. Without JavaScript the same form
 shows on the page.
 
+### D24 — One product search everywhere (2026-10-27)
+Owner asked for the POS search on every screen. `inventory/search.py` is the one search:
+every word typed must match name, SKU, barcode, brand or model number, in any order
+("tee 110 single"). Closest first: exact code, then names with more of the words as whole
+words (so `nipple 1/2` puts 1/2" before 1-1/2"; sizes in names made plain substring
+ranking wrong), then names starting with the text, then by name. Used by the POS
+(`sales:pos_search`, `pos_counter`), Products, Stock Movements (an exact code shows only
+that product's movements) and Sales history (bill, customer, phone or a product on the
+bill, via `Exists`, so one row per bill).
+Matches pop up while typing on the Dashboard, Products and Stock Movements boxes
+(`static/js/product-search.js`, endpoint `inventory:product_search`, needs
+`inventory.view_product`): a pick opens the product, or on Stock Movements filters to it.
+Enter without a pick still submits, so USB scanners are unaffected.
+
 ## Requirements status
 
 **Confirmed:** Inventory management is needed (owner's original request).
@@ -277,7 +291,8 @@ spreadsheet; unit conversions.
 **Done in backend:** Credit and partial payments (no screen yet for partial amounts).
 
 **Deferred:** Returns/exchanges (credit notes), suppliers and purchases, day-end close
-per counter, serial/warranty tracking, Nepali (BS) date display, data import, PostgreSQL as a Windows service (only needed for several counter PCs),
+per counter, serial/warranty tracking, Nepali (BS) date display, data import as an app
+feature (the owner's price lists were loaded once with a one-off script, 2026-10-27), PostgreSQL as a Windows service (only needed for several counter PCs),
 encrypted off-site backup copy.
 
 **Needs a screen change (not done, screens frozen):** hide cost/profit from cashiers

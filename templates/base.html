@@ -74,6 +74,10 @@
     {% include "barcodes/_assets.html" %}
     <link rel="stylesheet" href="{% static 'css/searchable-select.css' %}">
     <script src="{% static 'js/searchable-select.js' %}" defer></script>
+    {% if perms.inventory.view_product %}
+    <link rel="stylesheet" href="{% static 'css/product-search.css' %}">
+    <script src="{% static 'js/product-search.js' %}" defer data-search-url="{% url 'inventory:product_search' %}"></script>
+    {% endif %}
     {% endif %}
     {% if https_port and not request.is_secure %}
     <script src="{% static 'js/https-upgrade.js' %}" defer data-https-port="{{ https_port }}"></script>
