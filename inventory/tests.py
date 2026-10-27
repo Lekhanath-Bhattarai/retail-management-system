@@ -1,6 +1,8 @@
 from decimal import Decimal
+from io import StringIO
 
 from django.core.exceptions import ValidationError
+from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.test import TestCase, TransactionTestCase
 from django.urls import reverse, reverse_lazy
@@ -244,6 +246,20 @@ class ProductSearchTests(TestCase):
                 page = self.client.get(url)
                 self.assertContains(page, "data-product-search=")
                 self.assertContains(page, reverse("inventory:product_search"))
+
+
+class LoadPriceListsTests(TestCase):
+    def test_loads_every_size_once_with_its_pack(self):
+        call_command("load_price_lists", stdout=StringIO())
+        self.assertEqual(Product.objects.count(), 519)  # 520 sizes, one has no readable price
+        tee = Product.objects.get(name="Rijalco Single Y 75 mm")
+        self.assertEqual((tee.selling_price, tee.current_stock, tee.brand), (Decimal("483.00"), Decimal("0.000"), "Rijalco"))
+        self.assertEqual([(p.name, p.contains, p.selling_price) for p in tee.packs.all()], [("ctn", Decimal("25.000"), Decimal("12075.00"))])
+        self.assertFalse(StockMovement.objects.exists())
+        out = StringIO()
+        call_command("load_price_lists", stdout=out)
+        self.assertEqual(Product.objects.count(), 519)
+        self.assertIn("0 products created", out.getvalue())
 
 
 class AutoSkuTests(TestCase):

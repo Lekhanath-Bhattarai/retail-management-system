@@ -292,7 +292,8 @@ spreadsheet; unit conversions.
 
 **Deferred:** Returns/exchanges (credit notes), suppliers and purchases, day-end close
 per counter, serial/warranty tracking, Nepali (BS) date display, data import as an app
-feature (the owner's price lists were loaded once with a one-off script, 2026-10-27), PostgreSQL as a Windows service (only needed for several counter PCs),
+feature (the owner's price lists are code instead: `manage.py load_price_lists`, loaded into
+production 2026-10-27; the owner's Excel copy is only their backup, never read by the app), PostgreSQL as a Windows service (only needed for several counter PCs),
 encrypted off-site backup copy.
 
 **Needs a screen change (not done, screens frozen):** hide cost/profit from cashiers
