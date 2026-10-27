@@ -52,6 +52,16 @@ D7–D12 in [PROJECT_NOTES.md](PROJECT_NOTES.md).
    .\.venv\Scripts\python.exe manage.py verify_integrity
    ```
 
+   The shop's real product list (519 items from the supplier price lists, the same as
+   production; stock 0) loads with:
+
+   ```powershell
+   .\.venv\Scripts\python.exe manage.py load_price_lists
+   ```
+
+   Running it again adds nothing twice. The data is in
+   `inventory/management/commands/_price_list_data.py`.
+
 5. Staff accounts: create users in the admin panel and put each in the
    **Cashier** or **Manager** group. The owner is the superuser.
 
