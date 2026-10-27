@@ -403,6 +403,7 @@ class ProductCodeTests(TestCase):
         self.client.force_login(self.manager)
         page = self.client.get(reverse("inventory:product_detail", args=[self.product.pk])).content.decode()
         self.assertIn("Old Codes &amp; SKU History", page)
+        self.assertInHTML('<dd class="mt-1 font-mono font-semibold text-slate-900">PHI-2</dd>', page)  # Product Information
         self.assertIn(reverse("inventory:old_code_remove", args=[self.product.pk, self.product.old_codes.get().pk]), page)
 
     def test_integrity_check_covers_codes(self):
