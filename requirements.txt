@@ -16,6 +16,10 @@ cffi==2.1.1
 pycparser==3.12
 whitenoise==6.12.0
 
+# Price_List_Sources.xlsx (manage.py price_list_workbook)
+openpyxl==3.1.5
+et_xmlfile==2.0.0
+
 # Barcodes (barcodes app): labels, reading barcodes from photos (offline)
 pillow==11.3.0
 python-barcode==0.16.1

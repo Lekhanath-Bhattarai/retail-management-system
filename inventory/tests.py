@@ -1,5 +1,7 @@
 from decimal import Decimal
 from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
@@ -260,6 +262,28 @@ class LoadPriceListsTests(TestCase):
         call_command("load_price_lists", stdout=out)
         self.assertEqual(Product.objects.count(), 519)
         self.assertIn("0 products created", out.getvalue())
+
+    def test_sources_workbook_lists_every_size_on_its_page(self):
+        from openpyxl import load_workbook
+
+        from .management.commands import _price_list_data as data
+
+        call_command("load_price_lists", stdout=StringIO())
+        self.assertEqual({data.SOURCE_PAGE[b[1]] for b in data.BLOCKS}, set(range(1, 14)))
+        with TemporaryDirectory() as folder:
+            out = Path(folder) / "sources.xlsx"
+            call_command("price_list_workbook", str(out), stdout=StringIO())
+            wb = load_workbook(out)
+        self.assertEqual(wb.sheetnames[0], "Index")
+        self.assertEqual(wb["All Products"].max_row, 521)  # header + 520 sizes
+        row = [c.value for c in wb["Page 01"][7]]
+        self.assertEqual(row[:4], [1, "Rijalco Single Y", "75 mm", 483])
+        self.assertEqual(row[8], Product.objects.get(name="Rijalco Single Y 75 mm").sku)
+        self.assertEqual(wb["Page 01"]["A3"].hyperlink.target, "Page_01.jpg")
+        johnson = [c.value for c in wb["Page 10"][7]]  # item 17 is on page 10
+        self.assertEqual(johnson[1], "Johnson Tulip Basin 23013 (18x24)")
+        unreadable = [r for r in wb["Page 12"].iter_rows(min_row=7, values_only=True) if r[10] != "Yes"]
+        self.assertEqual([(r[7], r[10]) for r in unreadable], [('Black Reducer Tee 6"x4"', "No: price unreadable")])
 
 
 class AutoSkuTests(TestCase):

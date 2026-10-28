@@ -113,6 +113,7 @@ in [PROJECT_NOTES.md](PROJECT_NOTES.md).
 | Backups | `C:\RMS\backups`, plus `E:\RMS-backups` when a USB drive is at E: |
 | Settings | `C:\RMS\rms_launcher.json` |
 | Logs | `C:\RMS\app\logs` |
+| Price lists behind the products | `C:\RMS\documents\price-lists`: the PDF, one image per page, `Price_List_Sources.xlsx` |
 
 **Backups on the same disk do not survive a dead disk or a stolen PC.** Keep a
 USB drive at E: (or change `extra_backup_dirs`) and keep a second one at home.
@@ -126,7 +127,16 @@ Restore drill (monthly), or restore after a disaster:
 
 On a new PC: install Python 3.12, copy this folder, unzip PostgreSQL 18, run the three
 commands above (the last with `-PgSource <unzipped pgsql folder>`), then restore the
-newest backup with `-Replace`.
+newest backup with `-Replace`. Backups hold the database only: copy
+`C:\RMS\documents` to the backup drive as well, and back again on the new PC.
+
+`Price_List_Sources.xlsx` lists every product typed from the price lists, one sheet per
+PDF page with a link to that page's image, and the product's name and SKU in the system.
+Rebuild it after adding price lists (`_price_list_data.py`, `page(n)` before each section):
+
+```powershell
+.\.venv\Scripts\python.exe manage.py price_list_workbook C:\RMS\documents\price-lists\Price_List_Sources.xlsx
+```
 
 ## Phones and tablets
 

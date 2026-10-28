@@ -32,11 +32,37 @@ CATEGORIES = [
     ("GI Fittings", "Galvanised iron nipples and fittings"),
 ]
 
+# Where each product is printed, to find the original again: SOURCE_FILE page SOURCE_PAGE[name].
+SOURCE_FILE = "CRijalco Rijalco.pdf"
+PAGES = {
+    1: ("Rijalco", "SWR fittings, clamps, solvent cement, PVC pipe", "Dealer price list, effective 2083-02-15", "Yes"),
+    2: ("Rijalco", "SWR fittings", "Dealer price list, effective 2083-02-15", "Yes"),
+    3: ("Rijalco", "CPVC pipe and fittings, valves", "CPVC price list, effective 2083-02-15", "Yes"),
+    4: ("Rijalco", "CPVC reducing and brass fittings, clamps, solvent cement", "CPVC price list, effective 2083-02-15", "Yes"),
+    5: ("Sunware", "Sanitary ware", "Sharma Traders, Kandaghari, effective 2083/05/15", "Yes"),
+    6: ("Dr. Fixit", "Waterproofing", "New Pashupati Trading, Pidilite MRP list", "MRP"),
+    7: ("Johnson", "Items 51-56: sink mixer, urinals", "WEF 01 May 2026", "No, add 13%"),
+    8: ("Johnson", "Items 35-42: commode sets", "WEF 01 May 2026", "No, add 13%"),
+    9: ("Johnson", "Items 43-50: commode sets, mixers", "WEF 01 May 2026", "No, add 13%"),
+    10: ("Johnson", "Items 17-26: basins, pedestals, commode", "WEF 01 May 2026", "No, add 13%"),
+    11: ("Johnson", "Items 27-34: commode sets", "WEF 01 May 2026", "No, add 13%"),
+    12: ("Black fitting", "Socket, bend, tee, P-trap, reducers", "Rate list from Bidur Silwal", "Not stated"),
+    13: ("G.I. Nipple", "Nipples 1/2\" to 4\", 2\" to 60\" long", "Net price list dated 2078/03/01", "Not stated"),
+}
+SOURCE_PAGE = {}
+
 BLOCKS = []
+_page = None
+
+
+def page(number):
+    global _page
+    _page = number
 
 
 def add(cat, name, brand, unit, extra, desc, sizes):
     BLOCKS.append((cat, name, brand, unit, extra, desc, sizes))
+    SOURCE_PAGE[name] = _page
 
 
 # ---------------- Rijalco SWR (pages 1-2), MRP incl. 13% VAT ----------------
@@ -48,6 +74,7 @@ def swr(name, sizes, cat="PVC Pipe Fittings", extra="ctn"):
     add(cat, f"Rijalco {name}", "Rijalco", "pcs", extra if any(r[2] for r in rows) else "", RIJALCO, rows)
 
 
+page(1)
 swr("Single Y", [(75, 25, 483), (110, 16, 920)])
 swr("Single Y with Door", [(110, 16, 1100)])
 swr("Vent Cowl", [(75, 360, 85), (110, 140, 146)])
@@ -55,6 +82,7 @@ swr("End Cap", [(50, 200, 70), (160, 120, 620)])
 swr("Round Jali", [(110, 200, 60)])
 swr("Reducer Tee", [("100x75", 23, 675), ("160x110", 20, 1345)])
 swr("Reducer Tee with Door", [("100x75", 18, 890)])
+page(2)
 swr("Coupler", [(50, 300, 79), (75, 80, 207), (110, 50, 358), (160, 20, 696)])
 swr("Single Tee", [(50, 100, 146), (75, 30, 350), (110, 20, 648), (160, 6, 1415)])
 swr("Single Tee with Door", [(75, 25, 480), (110, 15, 920), (160, 5, 1740)])
@@ -70,6 +98,7 @@ swr("Socket Plug", [(75, 240, 177), (110, 90, 258)])
 swr("Nahani Trap", [("100x75", 40, 554)])
 add("PVC Pipe Fittings", "Rijalco Square Tile with Jali", "Rijalco", "pcs", "ctn", RIJALCO, [("6x6", 227, 100)])
 swr("Cleaning Pipe", [(75, 35, 380), (110, 26, 755)])
+page(1)
 swr("Metal Clamp", [(50, 52), (75, 72), (110, 98), (160, 195)], cat="Pipe Clamps")
 swr("Split/Hanging Clamp with Washer", [(50, 164), (75, 210), (110, 250), (160, 380)], cat="Pipe Clamps")
 add("Pipe Clamps", "Rijalco Metal Grip", "Rijalco", "pcs", "", RIJALCO, [("10 mm", 24, None)])
@@ -110,6 +139,7 @@ def cpvc(name, sizes, pkgs, prices, cat="CPVC Fittings", extra="box"):
     add(cat, f"Rijalco CPVC {name}", "Rijalco", "pcs", extra, RIJALCO, rows)
 
 
+page(3)
 cpvc("Pipe SDR-11", STD, [50, 50, 25, 20, 15, 10], [600, 910, 1405, 2060, 2920, 4728], cat="CPVC Pipes", extra="bundle")
 cpvc("90° Elbow", STD, [600, 300, 160, 80, 45, 24], [30, 46, 88, 176, 250, 585])
 cpvc("45° Elbow", STD, [600, 360, 200, 100, 60, 24], [27, 48, 76, 130, 300, 680])
@@ -128,6 +158,7 @@ cpvc("Union (Heavy Type)", STD, [300, 120, 80, 70, 40, 24], [200, 249, 310, 545,
 cpvc("End Cap", STD, [1000, 900, 400, 240, 160, 70], [22, 31, 45, 88, 127, 245])
 cpvc("Long Plug", STD[:2], [300, 300], [22, 33])
 cpvc("Tank Connector (Push Type)", [STD[1], STD[2], STD[4]], [120, 80, 40], [170, 220, 570])
+page(4)
 cpvc("Reducing Bush", RED_15, [800, 600, 600, 330, 330, 330, 200, 200, 200, 200, 96, 80, 96, 96, 96],
      [22, 43, 45, 109, 93, 85, 140, 108, 109, 98, 370, 320, 329, 370, 344])
 cpvc("Reducing Tee", RED_14, [300, 170, 140, 110, 88, 72, 70, 60, 50, 40, 32, 27, 28, 24],
@@ -155,6 +186,7 @@ add("Solvent Cement", "Rijalco CPVC Solvent Cement", "Rijalco", "pcs", "", RIJAL
     [(f"{ml} ml", p, None) for ml, p in [(59, 360), (118, 592), (237, 890), (473, 1580), (946, 3366)]])
 
 # ---------------- Sunware sanitary, Sharma Traders (page 5), incl. 13% VAT ----------------
+page(5)
 for name, price in [
     ('Orissa Pan White 20"', 1050),
     ("Basin 14x18 Brand AAR", 1050),
@@ -180,6 +212,7 @@ for name, price in [
     add("Sanitary Ware", f"Sunware {name}", "Sunware", "pcs", "", SUNWARE, [("", price, None)])
 
 # ---------------- Dr. Fixit, New Pashupati Trading (page 6), MRP ----------------
+page(6)
 for name, sizes in [
     ("Pidiproof LW+", [("200 ml", 30, 110), ("1 L", 15, 400), ("5 L", 2, 1730), ("10 L", 1, 3050), ("20 L", 1, 5445)]),
     ("Super Latex", [("1 kg", 15, 1020), ("5 kg", 2, 4720), ("20 kg", 1, 18475)]),
@@ -202,7 +235,10 @@ for name, sizes in [
         "case" if any(q and q > 1 for _, _, q in rows) else "", PIDILITE, rows)
 
 # ---------------- Johnson (pages 7-11, items 17-56), MRP excl. 13% VAT ----------------
-for name, unit, price in [
+# The scanned pages are out of order: items 17-26 are on page 10, 27-34 on 11, 35-42 on 8,
+# 43-50 on 9 and 51-56 on 7.
+JOHNSON_PAGES = [(26, 10), (34, 11), (42, 8), (50, 9), (56, 7)]
+for number, (name, unit, price) in enumerate([
     ("Tulip Basin 23013 (18x24)", "pcs", 2389),
     ("Wall Hung Basin 500G White", "pcs", 18222),
     ("Wall Hung Basin 2323 White", "pcs", 17778),
@@ -243,11 +279,13 @@ for name, unit, price in [
     ("Urinal 512", "pcs", 12000),
     ("Urinal 525", "pcs", 8000),
     ("Urinal Sensor", "pcs", 10000),
-]:
+], start=17):
+    page(next(p for last, p in JOHNSON_PAGES if number <= last))
     cat = "Taps & Mixers" if "Mixer" in name else "Sanitary Ware"
     add(cat, f"Johnson {name}", "Johnson", unit, "", JOHNSON, [("", price, None)])
 
 # ---------------- Black fitting, rate list from Bidur Silwal (page 12) ----------------
+page(12)
 SIZES = ['1.5"', '2"', '3"', '4"', '6"', '8"']
 for name, prices in [("Socket", [20, 25, 35, 50, 190, 575]), ("Bend", [35, 50, 65, 100, 350, 910]),
                      ("Tee", [40, 65, 95, 145, 465, 1040]), ("P-Trap", [40, 70, 110, 170, 550, 1300])]:
@@ -271,6 +309,7 @@ GI = [
     ("3", [140, 208, 279, 416, 624, 832]),
     ("4", [None, 325, 435, 656, 981, 1306]),  # no 2" length in 4"
 ]
+page(13)
 add("GI Fittings", "G.I. Nipple", "", "pcs", "", "", [
     (f'{dia}" x {length}"', price, None)
     for dia, prices in GI for length, price in zip(LENGTHS, prices) if price is not None
