@@ -1,6 +1,7 @@
 """Pages for the system as a whole: opening it on phones (D18, D22)."""
 
 import json
+import sys
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
@@ -58,6 +59,7 @@ def mobile_access(request):
     main_url = context["name_url"] or context["number_url"]
     context.update(
         enabled=settings.MOBILE_ACCESS,
+        on_mac=sys.platform == "darwin",
         main_url=main_url,
         qr=_qr(main_url, 7) if main_url else None,
         backup_qr=_qr(context["number_url"], 4) if context["name_url"] else None,

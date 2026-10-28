@@ -22,7 +22,7 @@
         <form class="pos-line" method="post" action="{% url 'sales:pos_line_update' line.pk %}" data-line="{{ line.pk }}">
             {% csrf_token %}
             <div class="pos-item">
-                <p class="pos-name">{{ product.name }}</p>
+                <p class="pos-name">{% if perms.inventory.view_product %}<a href="{% url 'inventory:product_detail' product.pk %}" target="_blank" rel="noopener" title="Open product information (new window)">{{ product.name }}</a>{% else %}{{ product.name }}{% endif %}</p>
                 <p class="pos-muted pos-mono">{{ product.sku }}{% if line.unit_name %} &middot; {{ line.base_quantity|floatformat:-3 }} {{ product.unit }} from stock{% endif %}</p>
                 <input type="text" name="description" value="{{ line.description }}" maxlength="200" placeholder="Add a note (colour, size, warranty…)" aria-label="Note for {{ product.name }}" class="pos-input pos-note">
             </div>

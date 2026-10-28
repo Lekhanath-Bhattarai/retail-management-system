@@ -1,0 +1,75 @@
+/* The chalani bill (D25): A4, one copy per page when printed, one copy on screen.
+   Devanagari uses fonts that ship with Windows (Nirmala UI, Mangal) and macOS (Kohinoor Devanagari). */
+
+.ch-copy {
+    position: relative;
+    max-width: 48rem;
+    margin: 0 auto;
+    padding: 2rem;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.5rem;
+    color: #0f172a;
+    font-family: ui-sans-serif, system-ui, "Segoe UI", "Nirmala UI", "Mangal", "Kohinoor Devanagari", sans-serif;
+    font-size: 0.875rem;
+    line-height: 1.4;
+}
+.ch-copy + .ch-copy { display: none; }  /* the screen shows the customer copy only */
+
+.ch-head { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 2px solid #0f172a; padding-bottom: 0.75rem; }
+.ch-shop-name { font-size: 1.5rem; font-weight: 700; }
+.ch-shop p { color: #334155; font-size: 0.8rem; }
+.ch-pan { margin-top: 0.25rem; color: #0f172a !important; }
+.ch-title { text-align: right; }
+.ch-title h2 { font-size: 1.4rem; font-weight: 700; }
+.ch-title-en { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.15em; }
+.ch-copy-label { display: inline-block; border: 1px solid #0f172a; border-radius: 0.25rem; padding: 0 0.4rem; font-size: 0.7rem; font-weight: 600; text-transform: uppercase; }
+.ch-not-tax { margin-top: 0.35rem; display: inline-block; border: 1px solid #b45309; color: #92400e; padding: 0.1rem 0.4rem; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; }
+
+.ch-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem 1.5rem; margin: 0.9rem 0; }
+.ch-meta p { margin: 0.15rem 0; }
+.ch-label { color: #475569; font-size: 0.75rem; }
+.ch-muted { color: #64748b; font-size: 0.75rem; }
+.ch-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ch-fill { display: inline-block; min-width: 9rem; border-bottom: 1px dotted #64748b; height: 1em; vertical-align: bottom; }
+
+.ch-items { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
+.ch-items th, .ch-items td { border: 1px solid #94a3b8; padding: 0.35rem 0.5rem; vertical-align: top; text-align: left; }
+.ch-items thead th { background: #f1f5f9; font-size: 0.75rem; text-transform: uppercase; }
+.ch-items tfoot td { border-left: none; border-right: none; }
+.ch-items tfoot td:last-child { border-right: 1px solid #94a3b8; }
+.ch-sn { width: 2.5rem; text-align: center !important; }
+.ch-num { text-align: right !important; white-space: nowrap; }
+.ch-grand td { font-weight: 700; font-size: 1rem; border-top: 2px solid #0f172a; }
+
+.ch-words { margin-top: 0.6rem; }
+.ch-vat-ref { margin-top: 0.6rem; }
+.ch-vat-ref .ch-fill { min-width: 12rem; }
+
+.ch-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; margin-top: 2.75rem; text-align: center; font-size: 0.75rem; }
+.ch-sign-line { display: block; border-top: 1px solid #0f172a; margin-bottom: 0.25rem; }
+
+.ch-foot { margin-top: 1.25rem; border-top: 1px solid #cbd5e1; padding-top: 0.5rem; color: #475569; font-size: 0.7rem; }
+.ch-foot p + p { margin-top: 0.2rem; font-weight: 600; }
+
+.ch-void-mark {
+    position: absolute; top: 40%; left: 0; right: 0; text-align: center;
+    font-size: 4.5rem; font-weight: 800; color: rgba(185, 28, 28, 0.18);
+    transform: rotate(-18deg); pointer-events: none;
+}
+.ch-void-text { color: #b91c1c; font-weight: 600; }
+
+@media (max-width: 640px) {
+    .ch-copy { padding: 1rem; }
+    .ch-head, .ch-meta, .ch-sign { display: block; }
+    .ch-title { text-align: left; margin-top: 0.5rem; }
+    .ch-sign div + div { margin-top: 2rem; }
+}
+
+@media print {
+    @page { size: A4 portrait; margin: 12mm; }
+    main { padding: 0 !important; max-width: none !important; }
+    .ch-copy { border: none; border-radius: 0; padding: 0; max-width: none; break-inside: avoid-page; }
+    .ch-copy + .ch-copy { display: block; break-before: page; }
+    .ch-items thead th { background: #f1f5f9 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

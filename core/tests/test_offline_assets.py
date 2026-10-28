@@ -43,7 +43,7 @@ def used_classes() -> set[str]:
             for token in value.split():
                 if token.startswith("bc-"):  # barcodes app, styled by static/barcodes/barcodes.css
                     continue
-                if token.startswith(("ph-", "pos-")):  # static/css/phone.css, static/css/pos.css
+                if token.startswith(("ph-", "pos-", "ch-")):  # static/css/phone.css, pos.css, chalan.css
                     continue
                 if token not in TEMPLATE_WORDS and token not in NOT_TAILWIND and TOKEN.match(token):
                     classes.add(token)

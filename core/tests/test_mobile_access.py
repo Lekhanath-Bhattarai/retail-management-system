@@ -5,7 +5,7 @@ from unittest import mock
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from core.network import _is_lan, site_url
+from core.network import _is_lan, local_name, site_url
 from core.testing import make_user
 
 ADDRESSES = mock.patch("core.views.lan_addresses", return_value=["192.168.1.50", "172.17.0.1"])
@@ -80,6 +80,13 @@ class HomeScreenIconTests(TestCase):
 
 
 class AddressTests(TestCase):
+    def test_name_address_on_windows_and_mac(self):
+        for hostname in ("PROTOCOOL", "Shop-MacBook-Air.local"):
+            with mock.patch("socket.gethostname", return_value=hostname):
+                self.assertEqual(local_name(), hostname.lower().removesuffix(".local") + ".local")
+        with mock.patch("socket.gethostname", return_value="shop pc"):
+            self.assertIsNone(local_name())
+
     def test_port_80_is_left_out(self):
         self.assertEqual(site_url("protocool.local", 80), "http://protocool.local/")
         self.assertEqual(site_url("192.168.1.50", "8765"), "http://192.168.1.50:8765/")

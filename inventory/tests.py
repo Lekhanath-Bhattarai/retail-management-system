@@ -17,6 +17,7 @@ from sales.models import CounterCartLine
 
 from .forms import ProductForm
 from .models import Category, Product, ProductOldCode, ProductSkuHistory, StockMovement
+from .search import normalize, search_products
 from .services import record_movement, remove_old_code, update_product
 
 
@@ -235,6 +236,20 @@ class ProductSearchTests(TestCase):
         found = self.client.get(reverse("inventory:product_search"), {"q": "nipple 1/2 12"}).json()["results"]
         self.assertEqual([p["name"] for p in found], [small.name, big.name])  # not by name: "1-" sorts before "1/"
 
+    def test_sizes_match_however_they_are_written(self):
+        elbow = make_product(name='Rijalco CPVC 90° Elbow 1-1/2" (40 mm)')
+        make_product(name='Rijalco CPVC 45° Elbow 1-1/2" (40 mm)')
+        wire = make_product(name="Copper Wire 2.5 sq mm 90 Meter")
+        names = lambda q: [p.name for p in search_products(Product.objects.all(), q)]  # noqa: E731
+        for q in ["90 degree elbow 40mm", "90° elbow 40 mm", "90deg elbow 40mm", "90 Degrees Elbow 1-1/2 inch", "elbow 90 40"]:
+            with self.subTest(q=q):
+                self.assertEqual(names(q), [elbow.name])
+        self.assertEqual(len(names("elbow 40mm")), 2)
+        for q in ["wire 2.5sqmm", "wire 2.5 sq.mm", "wire 90m", "wire 90 mtr"]:
+            with self.subTest(q=q):
+                self.assertEqual(names(q), [wire.name])
+        self.assertEqual(normalize("Wall Mount 2 Way 12 W"), "wall mount 2 way 12w")  # only a unit standing alone joins
+
     def test_movement_list_matches_words_and_picked_codes(self):
         url = reverse("inventory:movement_list")
         found = self.client.get(url, {"q": "110 tee opening"}).context["page_obj"]
@@ -427,6 +442,7 @@ class ProductCodeTests(TestCase):
         self.client.force_login(self.manager)
         page = self.client.get(reverse("inventory:product_detail", args=[self.product.pk])).content.decode()
         self.assertIn("Old Codes &amp; SKU History", page)
+        self.assertInHTML('<dd class="mt-1 font-mono font-semibold text-slate-900">PHI-2</dd>', page)  # Product Information
         self.assertIn(reverse("inventory:old_code_remove", args=[self.product.pk, self.product.old_codes.get().pk]), page)
 
     def test_integrity_check_covers_codes(self):

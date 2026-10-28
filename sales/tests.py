@@ -8,6 +8,7 @@ from django.db.models import F
 from django.conf import settings
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from core.db import ledger_transaction
 from core.integrity import verify_all
@@ -17,6 +18,7 @@ from inventory.models import Product, StockMovement
 from inventory.services import insert_movement, save_pack
 
 from . import counter, services
+from .chalan import amount_in_words, bs_date
 from .models import CounterCart, CounterCartLine, Customer, Payment, Sale, SaleLineItem
 
 
@@ -178,6 +180,12 @@ class SalesViewTests(TestCase):
     def _fill_cart(self, qty="2"):
         return self.client.post(reverse("sales:pos_add_item", args=[self.product.pk]), {"quantity": qty})
 
+    def test_cart_product_name_opens_product_page(self):
+        self.client.force_login(self.cashier)
+        self._fill_cart()
+        page = self.client.get(reverse("sales:pos_counter")).content.decode()
+        self.assertIn(f'href="{reverse("inventory:product_detail", args=[self.product.pk])}" target="_blank"', page)
+
     def test_state_changing_urls_refuse_get(self):
         self.client.force_login(self.cashier)
         self._fill_cart()
@@ -197,7 +205,7 @@ class SalesViewTests(TestCase):
         self._fill_cart("2")
         response = self.client.post(reverse("sales:pos_checkout"), {"payment_method": "CASH", "discount_amount": "0"})
         sale = Sale.objects.get()
-        self.assertRedirects(response, reverse("sales:sale_detail", args=[sale.pk]))
+        self.assertRedirects(response, reverse("sales:sale_detail", args=[sale.pk]) + "?print=1")  # chalan prints at once
         self.assertEqual(sale.total_amount, Decimal("500.00"))
         self.assertEqual(self.client.get(reverse("sales:pos_counter")).context["cart_items"], [])
 
@@ -618,3 +626,60 @@ class ConcurrencyTests(TransactionTestCase):
         product.refresh_from_db()
         self.assertEqual(product.current_stock, Decimal("30.000"))
         self.assertTrue(verify_all().ok, verify_all().problems)
+
+
+class ChalanTests(TestCase):
+    """The printed chalani bill (D25): a delivery note and receipt, never a tax invoice."""
+
+    def setUp(self):
+        self.cashier = make_user("Cashier")
+        self.manager = make_user("Manager")
+        self.product = make_product(stock="10", price="250.00")
+
+    def chalan(self, sale, **params):
+        self.client.force_login(self.manager)
+        return self.client.get(reverse("sales:sale_detail", args=[sale.pk]), params)
+
+    def test_contents(self):
+        sale = sell(self.cashier, self.product, "5", customer_name="Ram Shrestha")
+        with override_settings(SHOP_PAN="601234567"):
+            page = self.chalan(sale).content.decode()
+        self.assertIn("चलानी बिल", page)
+        self.assertIn("Not a tax invoice", page)
+        self.assertNotIn("Tax Invoice", page)  # Rule 17: only a tax invoice may say so
+        self.assertNotIn("VAT 13", page)
+        self.assertIn("601234567", page)
+        self.assertIn(sale.bill_number, page)
+        self.assertIn(bs_date(timezone.localtime(sale.created_at).date()), page)
+        self.assertIn("Rupees One Thousand Two Hundred Fifty Only", page)
+        self.assertIn("VAT Bill No.", page)  # the handwritten tax invoice number goes here
+        self.assertIn("Consumer Protection Act 2075, section 14", page)
+        self.assertEqual(page.count('<section class="ch-copy'), 2)
+        self.assertIn("Customer Copy", page)
+        self.assertIn("Shop Copy", page)
+
+    def test_prints_only_when_asked(self):
+        sale = sell(self.cashier, self.product)
+        self.assertNotContains(self.chalan(sale), "chalan-print.js")
+        self.assertContains(self.chalan(sale, print="1"), "chalan-print.js")
+
+    def test_credit_shows_amount_due_and_void_is_marked(self):
+        credit = sell(self.cashier, self.product, "2", payment_method="CREDIT", customer_phone="9800000000")
+        self.assertContains(self.chalan(credit), "Due (udharo)")
+        services.void_sale(sale=credit, voided_by=self.manager)
+        page = self.chalan(credit)
+        self.assertContains(page, "VOID · रद्द")
+        self.assertNotContains(page, "Due (udharo)")
+
+    def test_amount_in_words_uses_lakh_and_crore(self):
+        self.assertEqual(amount_in_words(Decimal("0")), "Rupees Zero Only")
+        self.assertEqual(amount_in_words(Decimal("1250.50")), "Rupees One Thousand Two Hundred Fifty and Fifty Paisa Only")
+        self.assertEqual(
+            amount_in_words(Decimal("1234567.05")),
+            "Rupees Twelve Lakh Thirty Four Thousand Five Hundred Sixty Seven and Five Paisa Only",
+        )
+        self.assertEqual(amount_in_words(Decimal("10000000")), "Rupees One Crore Only")
+
+    def test_bs_date(self):
+        import datetime
+        self.assertEqual(bs_date(datetime.date(2026, 7, 17)), "2083-04-01")  # 1 Shrawan: fiscal year start

@@ -148,7 +148,7 @@ USE_TZ = True  # Stored in UTC in the database, displayed in Nepal time.
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
-# static/css/app.css is the offline stylesheet built by scripts/build_css.ps1.
+# static/css/app.css is the offline stylesheet built by scripts/build_css.ps1 (Mac: build_css.sh).
 STATICFILES_DIRS = [BASE_DIR / "static"]
 
 
@@ -157,6 +157,8 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 # Printed under the store name on bills (optional).
 SHOP_ADDRESS = env("SHOP_ADDRESS", "")
 SHOP_PHONE = env("SHOP_PHONE", "")
+# The shop's PAN / VAT registration number, printed on the chalani bill (D25).
+SHOP_PAN = env("SHOP_PAN", "")
 
 BARCODES = {
     "PRODUCT_MODEL": "inventory.Product",
