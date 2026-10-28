@@ -42,7 +42,6 @@ class BarcodeRulesTests(TestCase):
         other = make_product(sku="CAB-1", barcode=EAN)
         self.assertIn("already the barcode of", self.form(barcode=EAN).errors["barcode"][0])
         self.assertIn("SKU of", self.form(barcode="cab-1").errors["barcode"][0])
-        self.assertIn("barcode", self.form(sku=EAN).errors["sku"][0])
         # Saving a product with its own barcode is not a clash.
         self.assertTrue(self.form(other, sku="CAB-1", barcode=EAN).is_valid())
 

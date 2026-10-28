@@ -7,10 +7,8 @@ from django.core.exceptions import ValidationError
 from core.numbers import is_whole
 
 from .models import Category, Product, StockMovement
-from .services import code_owner
+from .services import code_owner, sku_name_part
 
-# Same rule as the inv_prod_sku_normalized database constraint.
-SKU_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9._/-]*$")
 # Same rule as inv_prod_barcode_printable: printable ASCII, no spaces.
 BARCODE_PATTERN = re.compile(r"^[!-~]*$")
 
@@ -54,13 +52,22 @@ class ProductForm(forms.ModelForm):
             attrs={"class": INPUT_CLASSES, "step": "0.001", "min": "0"}
         ),
     )
+    # New products only: the SKU is this name part plus a running number, fixed once saved (D28).
+    sku_name = forms.CharField(
+        max_length=40,
+        required=False,
+        label="SKU name (optional)",
+        help_text="e.g. RIJALCO. Empty = first word of the product name. A running number is added "
+                  "(RIJALCO-1021) and never used twice. The SKU cannot be changed later.",
+        widget=forms.TextInput(attrs={"class": INPUT_CLASSES, "placeholder": "e.g. RIJALCO", "autocomplete": "off"}),
+    )
 
     class Meta:
         model = Product
         fields = [
             "name",
-            "sku",
             "barcode",
+            "vendor_code",
             "category",
             "brand",
             "model_number",
@@ -75,8 +82,9 @@ class ProductForm(forms.ModelForm):
             "name": forms.TextInput(
                 attrs={"class": INPUT_CLASSES, "placeholder": "e.g., Rathi 2.5 sq mm Copper Wire"}
             ),
-            "sku": forms.TextInput(
-                attrs={"class": INPUT_CLASSES, "placeholder": "e.g., CAB-RATHI-25R"}
+            "vendor_code": forms.TextInput(
+                attrs={"class": INPUT_CLASSES, "placeholder": "Optional: the supplier's code for this item",
+                       "autocomplete": "off"}
             ),
             "barcode": forms.TextInput(
                 attrs={
@@ -114,34 +122,32 @@ class ProductForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["category"].queryset = Category.objects.filter(is_active=True)
-        sku = self.fields["sku"]
+        barcode = self.fields["barcode"]
         if self.instance and self.instance.pk:
             del self.fields["opening_stock"]
-            sku.help_text = (
-                "Can be changed any time. Every change is recorded, and the old SKU is kept "
-                "as an old code so printed labels keep scanning."
-            )
+            del self.fields["sku_name"]
+            if self.instance.barcode:  # fixed once filled in (D28); an empty one may be filled once
+                barcode.disabled = True
+                barcode.help_text = "Fixed: a barcode cannot be changed once saved."
+            else:
+                barcode.help_text = "Scan it in if the item has one. Once saved it cannot be changed."
         else:
-            sku.required = False
-            sku.widget.attrs["placeholder"] = "Leave empty to create one, e.g. PHILIPS-1001"
-            sku.help_text = "Leave empty to create one from the product name and a running number."
+            barcode.help_text = "Optional. Once saved it cannot be changed."
 
-    def clean_sku(self):
-        sku = (self.cleaned_data.get("sku") or "").strip().upper()
-        if not sku:
-            if self.instance and self.instance.pk:
-                raise ValidationError("SKU / Product Code is required.")
-            return ""  # created by services.create_product (auto_sku)
-        if not SKU_PATTERN.match(sku):
-            raise ValidationError(
-                "SKU may contain only letters, digits and . _ / - (no spaces), "
-                "and must start with a letter or digit."
-            )
-        self._refuse_code_of_other_product(sku)
-        return sku
+    def clean_sku_name(self):
+        typed = self.cleaned_data.get("sku_name") or ""
+        name_part = sku_name_part(typed)
+        if typed.strip() and not name_part:
+            raise ValidationError("Use English letters or digits, e.g. RIJALCO.")
+        return name_part  # cut to the first 12 letters/digits
+
+    def clean_vendor_code(self):
+        return " ".join((self.cleaned_data.get("vendor_code") or "").split())
 
     def clean_barcode(self):
-        barcode = self.cleaned_data.get("barcode", "").strip()
+        barcode = (self.cleaned_data.get("barcode") or "").strip()
+        if self.fields["barcode"].disabled:
+            return self.instance.barcode
         if not barcode:
             return ""
         if not BARCODE_PATTERN.match(barcode):

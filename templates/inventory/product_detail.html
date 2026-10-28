@@ -32,6 +32,12 @@
             Edit
         </a>
         {% if perms.inventory.add_product %}
+        <a href="{% url 'inventory:product_create' %}?copy={{ product.pk }}" class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            title="A new product filled in from this one: change the size and prices">
+            + Add Another Size
+        </a>
+        {% endif %}
+        {% if perms.inventory.add_product %}
         <a href="{% url 'barcodes:labels' %}?ids={{ product.pk }}" class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
             Print Label
         </a>
@@ -51,6 +57,12 @@
                 <dt class="text-xs font-semibold uppercase text-slate-500">Product Code (SKU)</dt>
                 <dd class="mt-1 font-mono font-semibold text-slate-900">{{ product.sku }}</dd>
             </div>
+            {% if product.vendor_code %}
+            <div>
+                <dt class="text-xs font-semibold uppercase text-slate-500">Vendor Code</dt>
+                <dd class="mt-1 font-mono font-semibold text-slate-900">{{ product.vendor_code }}</dd>
+            </div>
+            {% endif %}
             <div>
                 <dt class="text-xs font-semibold uppercase text-slate-500">Brand &amp; Model</dt>
                 <dd class="mt-1 font-medium text-slate-900">

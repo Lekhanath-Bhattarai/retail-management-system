@@ -55,7 +55,7 @@
         list.innerHTML = results.map(function (p, i) {
           return "<li role=\"option\" id=\"" + list.id + "-" + i + "\" data-i=\"" + i + "\" class=\"ps-row\">" +
             "<span class=\"ps-text\"><span class=\"ps-name\">" + mark(p.name) + "</span>" +
-            "<span class=\"ps-meta\">" + esc(p.sku) + (p.brand ? " · " + esc(p.brand) : "") + " · " +
+            "<span class=\"ps-meta\">" + esc(p.sku) + (p.vendor_code ? " · " + esc(p.vendor_code) : "") + (p.brand ? " · " + esc(p.brand) : "") + " · " +
             "<span class=\"" + (p.in_stock ? "ps-ok" : "ps-bad") + "\">Stock " + esc(p.stock) + " " + esc(p.unit) + "</span></span></span>" +
             "<span class=\"ps-price\">Rs " + esc(p.price) + "</span></li>";
         }).join("");

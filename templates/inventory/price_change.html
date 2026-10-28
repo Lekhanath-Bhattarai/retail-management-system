@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+
+{% block title %}Change Prices — {{ shop_name }}{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-7xl">
+    <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900">Change Prices</h1>
+            <p class="text-sm text-slate-600">
+                For the <strong>{{ products_count }}</strong> product{{ products_count|pluralize }} shown in the list
+                {% if filters.q %}· search “{{ filters.q }}”{% endif %}
+                {% if category %}· category {{ category.name }}{% endif %}
+                {% if filters.stock %}· stock: {{ filters.stock }}{% endif %}
+                {% if filters.status and filters.status != "active" %}· status: {{ filters.status }}{% endif %}
+            </p>
+        </div>
+        <a href="{% url 'inventory:product_list' %}?{{ filters_query }}" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">&larr; Back to the list</a>
+    </div>
+
+    {% if not products_count %}
+    <p class="rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800">No products match. Go back and search or pick a category first, e.g. “berger”.</p>
+    {% else %}
+    <form method="get" class="space-y-4 rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+        {% for key, value in filters.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+        <fieldset class="space-y-2">
+            <legend class="text-sm font-medium text-slate-700">What to do</legend>
+            <label class="flex items-start gap-2 text-sm text-slate-700">
+                <input type="radio" name="mode" value="change" class="mt-0.5" {% if choice.mode != "markup" %}checked{% endif %}>
+                <span><strong>Raise or lower prices</strong> — e.g. the supplier raised prices by 5%: type 5. To lower, type -5.</span>
+            </label>
+            <label class="flex items-start gap-2 text-sm text-slate-700">
+                <input type="radio" name="mode" value="markup" class="mt-0.5" {% if choice.mode == "markup" %}checked{% endif %}>
+                <span><strong>Selling price = cost price + markup</strong> — e.g. Berger dealer prices + 15%. The cost price stays.</span>
+            </label>
+        </fieldset>
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-4">
+            <div>
+                <label class="block text-sm font-medium text-slate-700" for="percent">Percent (%)</label>
+                <input id="percent" type="number" name="percent" value="{{ choice.percent }}" step="0.01" placeholder="e.g. 5"
+                    class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-slate-700" for="amount">and / or Rs</label>
+                <input id="amount" type="number" name="amount" value="{{ choice.amount }}" step="0.01" placeholder="e.g. 10"
+                    class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-slate-700" for="target">Change</label>
+                <select id="target" name="target" class="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
+                    {% for key, label in targets.items %}<option value="{{ key }}" {% if choice.target == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+                <p class="mt-1 text-xs text-slate-500">Markup always sets the selling price.</p>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-slate-700" for="round_to">Round</label>
+                <select id="round_to" name="round_to" class="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
+                    {% for key, label in round_options.items %}<option value="{{ key }}" {% if choice.round_to == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+            </div>
+        </div>
+        <label class="flex items-center gap-2 text-sm text-slate-700">
+            <input type="checkbox" name="packs" {% if choice.packs %}checked{% endif %}>
+            Also change box / carton / case prices in the same proportion
+        </label>
+        <button type="submit" class="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">Show New Prices</button>
+    </form>
+
+    {% if error %}
+    <p class="mt-4 rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800" role="alert">{{ error }}</p>
+    {% elif choice.percent or choice.amount %}
+    <div class="mt-6 rounded-lg border border-slate-200 bg-white shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
+            <p class="text-sm text-slate-700"><strong>{{ preview_count }}</strong> product{{ preview_count|pluralize }} will get a new price. Nothing is saved until you press Apply.</p>
+            {% if preview_count %}
+            <form method="post" action="{% url 'inventory:price_change' %}" onsubmit="return confirm('Save the new prices for {{ preview_count }} product(s)?');">
+                {% csrf_token %}
+                {% for key, value in filters.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+                <input type="hidden" name="mode" value="{{ choice.mode }}">
+                <input type="hidden" name="percent" value="{{ choice.percent }}">
+                <input type="hidden" name="amount" value="{{ choice.amount }}">
+                <input type="hidden" name="target" value="{{ choice.target }}">
+                <input type="hidden" name="round_to" value="{{ choice.round_to }}">
+                {% if choice.packs %}<input type="hidden" name="packs" value="on">{% endif %}
+                <input type="hidden" name="apply" value="1">
+                <button type="submit" class="rounded-md bg-blue-600 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500">Apply to {{ preview_count }} product{{ preview_count|pluralize }}</button>
+            </form>
+            {% endif %}
+        </div>
+        {% if preview %}
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-sm">
+                <thead class="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-600">
+                    <tr>
+                        <th class="px-4 py-3">Product</th>
+                        <th class="px-4 py-3 text-right">Cost now</th>
+                        <th class="px-4 py-3 text-right">New cost</th>
+                        <th class="px-4 py-3 text-right">Selling now</th>
+                        <th class="px-4 py-3 text-right">New selling</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200">
+                    {% for product, selling, cost in preview %}
+                    <tr>
+                        <td class="px-4 py-2"><span class="font-medium text-slate-900">{{ product.name }}</span> <span class="font-mono text-xs text-slate-500">{{ product.sku }}</span></td>
+                        <td class="px-4 py-2 text-right text-slate-500">{{ product.cost_price|floatformat:2 }}</td>
+                        <td class="px-4 py-2 text-right {% if cost != product.cost_price %}font-semibold text-slate-900{% else %}text-slate-500{% endif %}">{{ cost|floatformat:2 }}</td>
+                        <td class="px-4 py-2 text-right text-slate-500">{{ product.selling_price|floatformat:2 }}</td>
+                        <td class="px-4 py-2 text-right {% if selling != product.selling_price %}font-semibold text-slate-900{% else %}text-slate-500{% endif %}">{{ selling|floatformat:2 }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if preview_count > preview_rows %}<p class="border-t border-slate-200 p-4 text-xs text-slate-500">Showing the first {{ preview_rows }}; Apply changes all {{ preview_count }}.</p>{% endif %}
+        {% endif %}
+    </div>
+    {% endif %}
+    {% endif %}
+</div>
+{% endblock %}

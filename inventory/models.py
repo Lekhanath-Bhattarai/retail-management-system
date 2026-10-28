@@ -48,7 +48,7 @@ class Product(models.Model):
         max_length=64,
         unique=True,
         verbose_name="SKU / Product Code",
-        help_text="Unique product code (automatically normalized to uppercase).",
+        help_text="Unique product code: a name part and a running number, e.g. RIJALCO-1012. Fixed once saved (D28).",
     )
     category = models.ForeignKey(
         Category,
@@ -59,7 +59,15 @@ class Product(models.Model):
         max_length=64,
         blank=True,
         default="",
-        help_text="Barcode printed on the product (EAN/UPC). Leave empty if none; labels then use the SKU.",
+        help_text="Barcode printed on the product (EAN/UPC). Leave empty if none; labels then use the SKU. "
+                  "Fixed once filled in (D28).",
+    )
+    vendor_code = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        verbose_name="Vendor code",
+        help_text="The supplier's own code for this item, found by search. Optional; may repeat.",
     )
     brand = models.CharField(max_length=100, blank=True)
     model_number = models.CharField(max_length=100, blank=True)
@@ -160,6 +168,7 @@ class Product(models.Model):
         if self.sku:
             self.sku = self.sku.strip().upper()
         self.barcode = (self.barcode or "").strip()
+        self.vendor_code = " ".join((self.vendor_code or "").split())
         if not self._state.adding and kwargs.get("update_fields") is None:
             # Never write current_stock from Python, even unchanged: a stale
             # in-memory value would otherwise overwrite a concurrent sale.
