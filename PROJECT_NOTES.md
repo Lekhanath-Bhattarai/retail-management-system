@@ -274,6 +274,42 @@ Matches pop up while typing on the Dashboard, Products and Stock Movements boxes
 `inventory.view_product`): a pick opens the product, or on Stock Movements filters to it.
 Enter without a pick still submits, so USB scanners are unaffected.
 
+### D25 — Chalani bill printed at checkout (2026-10-28)
+Owner asked for a printed bill at every POS checkout. The shop is VAT-registered and keeps
+writing VAT tax invoices by hand, so the system prints a **chalani bill** (delivery note
+and receipt), never a tax invoice (D2 still holds). Checkout opens the bill page with
+`?print=1` and the print dialog opens at once; each print is two A4 pages, Customer Copy
+and Shop Copy (the shop keeps the signed one). Layout: `templates/sales/_chalan.html`,
+`static/css/chalan.css`; Nepali date and amount in words (lakh/crore): `sales/chalan.py`.
+No database change: the bill number, lines and totals are the existing ones.
+Checked against the law (VAT Rules 2053 as amended to 2072; Consumer Protection Act 2075):
+- Rule 17: a VAT-registered seller must issue a tax invoice for every supply, titled
+  "Tax Invoice", naming type, size, model and brand. The chalan therefore never says
+  "Tax Invoice", has no VAT line, states "Not a tax invoice · कर बीजक होइन", and has a
+  blank **VAT Bill No.** line for the handwritten invoice's number, so the two papers
+  match up. Rule 18(6): abbreviated invoices only up to Rs 500, so the handwritten tax
+  invoice is still needed for almost every sale.
+- Lines show brand and model as Rule 17 asks of the invoice, so both papers agree.
+- Shop PAN/VAT number (`SHOP_PAN` in `.env`), BS date (with AD and time), gapless bill
+  number per fiscal year (D9); blank lines for the customer's address and PAN.
+- Consumer Protection Act s.12(g): a bill for every sale. s.14: return or exchange within
+  7 days with the bill, 15 days for sealed goods with the seal unbroken; the footer says
+  so (the old footer offered exchange only, narrower than the law).
+- Rule 23: records kept 6 years; bills are permanent in the database and backups (D7, D10).
+Not confirmed with the IRD or an auditor: whether a non-tax delivery note from unregistered
+software is acceptable to the local tax office. The chalan is kept clearly separate from
+the tax invoice for that reason.
+
+### D26 — Sizes match however they are written (2026-10-28)
+Owner asked for "90 degree" to find "90°" and "40mm" to find "40 mm". `inventory/search.py`
+brings the words typed and the product fields to one spelling before comparing
+(`SPELLINGS`): degree/deg → °, inch → ", meter/mtr → m, sq mm → sqmm, and a number
+followed by a unit standing alone (mm, cm, m, ft, kg, g, ml, l, ltr, w, kw, v, a, amp,
+mah, core) loses the space. The query is normalised as a whole before it is split into
+words, so "90 degree" is one word. The fields are normalised by PostgreSQL
+(`regexp_replace` with the same patterns), so stored names never change; ranking uses the
+normalised name too. About 50 ms for the slowest search on the 522 products.
+
 ## Requirements status
 
 **Confirmed:** Inventory management is needed (owner's original request).

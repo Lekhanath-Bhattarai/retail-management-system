@@ -2,11 +2,12 @@ from django.conf import settings
 
 
 def shop(request):
-    """The store's name and address for every page and the bill (SHOP_NAME / SHOP_ADDRESS / SHOP_PHONE in .env)."""
+    """The store's name, address and PAN for every page and the bill (SHOP_NAME / SHOP_ADDRESS / SHOP_PHONE / SHOP_PAN in .env)."""
     return {
         "shop_name": settings.BARCODES.get("SHOP_NAME") or "Retail Management",
         "shop_address": settings.SHOP_ADDRESS,
         "shop_phone": settings.SHOP_PHONE,
+        "shop_pan": settings.SHOP_PAN,
     }
 
 

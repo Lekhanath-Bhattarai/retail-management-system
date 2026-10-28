@@ -23,6 +23,7 @@ from inventory.models import Product
 from inventory.search import clean_query, search_products, word_match
 
 from . import counter, services
+from .chalan import amount_in_words, bs_date
 from .models import Sale, SaleLineItem
 
 logger = logging.getLogger(__name__)
@@ -242,7 +243,8 @@ def pos_checkout(request):
         return redirect("sales:pos_counter")
 
     messages.success(request, f"Sale completed successfully! Bill #{sale.bill_number} generated.")
-    return redirect("sales:sale_detail", pk=sale.pk)
+    # The chalani bill prints straight away (D25).
+    return redirect(f"{reverse('sales:sale_detail', args=[sale.pk])}?print=1")
 
 
 @login_required
@@ -291,7 +293,17 @@ def sale_detail(request, pk):
         .prefetch_related("items__product"),
         pk=pk,
     )
-    return render(request, "sales/sale_detail.html", {"sale": sale})
+    issued = timezone.localtime(sale.created_at)
+    context = {
+        "sale": sale,
+        "bs_date": bs_date(issued.date()),
+        "issued": issued,
+        "amount_words": amount_in_words(sale.total_amount),
+        # Printed twice: the customer takes one, the shop keeps the signed one.
+        "copies": ["Customer Copy", "Shop Copy"],
+        "print_now": request.GET.get("print") == "1",
+    }
+    return render(request, "sales/sale_detail.html", context)
 
 
 @login_required

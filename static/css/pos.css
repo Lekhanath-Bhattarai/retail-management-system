@@ -11,6 +11,8 @@
 .pos-ok { color: #047857; }
 .pos-bad { color: #dc2626; }
 .pos-name { margin: 0; font-size: .875rem; font-weight: 600; color: #0f172a; }
+.pos-name a { color: inherit; text-decoration: none; }
+.pos-name a:hover, .pos-name a:focus-visible { color: #2563eb; text-decoration: underline; }
 .pos-item p { margin: 0; }
 .pos-link { background: none; border: 0; padding: 0; color: #2563eb; font-size: .8125rem; font-weight: 500; cursor: pointer; }
 .pos-link:hover { text-decoration: underline; }

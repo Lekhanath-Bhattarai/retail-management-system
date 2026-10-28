@@ -1,7 +1,10 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Bill #{{ sale.bill_number }} — {{ shop_name }}{% endblock %}
 
 {% block content %}
+<link rel="stylesheet" href="{% static 'css/chalan.css' %}">
+{% if print_now %}<script src="{% static 'js/chalan-print.js' %}"></script>{% endif %}
 <div class="no-print mb-6 flex flex-wrap items-center justify-between gap-4">
     <a href="{% url 'sales:pos_counter' %}" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
         &larr; Back to POS Counter
@@ -35,7 +38,7 @@
         {% endif %}
 
         <button onclick="window.print()" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500">
-            Print A4 Bill
+            Print Chalani Bill (2 copies)
         </button>
         <a href="{% url 'sales:sale_list' %}" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
             Sales History
@@ -43,97 +46,6 @@
     </div>
 </div>
 
-<!-- Printable A4 Bill Box -->
-<div class="mx-auto max-w-3xl rounded-lg border border-slate-300 bg-white p-8 shadow-sm print:border-none print:shadow-none print:p-0">
-    <!-- Header -->
-    <div class="flex justify-between items-start border-b border-slate-300 pb-6">
-        <div>
-            <h1 class="text-2xl font-bold text-slate-900">{{ shop_name }}</h1>
-            <p class="text-sm text-slate-600">Electronics &amp; Hardware Shop</p>
-            {% if shop_address %}<p class="text-xs text-slate-500 mt-1">{{ shop_address }}</p>{% endif %}
-            {% if shop_phone %}<p class="text-xs text-slate-500">Phone: {{ shop_phone }}</p>{% endif %}
-        </div>
-        <div class="text-right">
-            <span class="inline-block rounded bg-amber-100 px-3 py-1 font-bold text-xs text-amber-900 uppercase tracking-widest border border-amber-300">
-                NOT A TAX INVOICE
-            </span>
-            <p class="mt-2 text-sm font-mono font-semibold text-slate-900">{{ sale.bill_number }}</p>
-            <p class="text-xs text-slate-500">{{ sale.created_at|date:"Y-m-d H:i" }}</p>
-        </div>
-    </div>
-
-    <!-- Customer & Cashier Info -->
-    <div class="grid grid-cols-2 gap-4 my-6 text-sm">
-        <div>
-            <p class="text-xs font-semibold uppercase text-slate-500">Billed To:</p>
-            <p class="font-medium text-slate-900">{{ sale.customer_name }}</p>
-            {% if sale.customer_phone %}<p class="text-slate-600 text-xs">Phone: {{ sale.customer_phone }}</p>{% endif %}
-        </div>
-        <div class="text-right">
-            <p class="text-xs font-semibold uppercase text-slate-500">Served By:</p>
-            <p class="font-medium text-slate-900">{{ sale.cashier.username }}</p>
-            <p class="text-slate-600 text-xs">Payment: {{ sale.get_payment_method_display }}</p>
-        </div>
-    </div>
-
-    <!-- Line Items Table -->
-    <table class="min-w-full divide-y divide-slate-300 text-sm my-6">
-        <thead class="bg-slate-100 text-left text-xs font-semibold uppercase text-slate-700">
-            <tr>
-                <th class="px-3 py-2.5">Item / SKU</th>
-                <th class="px-3 py-2.5 text-right">Qty</th>
-                <th class="px-3 py-2.5 text-right">Unit Price</th>
-                <th class="px-3 py-2.5 text-right">Total</th>
-            </tr>
-        </thead>
-        <tbody class="divide-y divide-slate-200">
-            {% for item in sale.items.all %}
-            <tr>
-                <td class="px-3 py-2.5">
-                    <div class="font-medium text-slate-900">{{ item.product.name }}</div>
-                    {% if item.description %}<div class="text-xs text-slate-600">{{ item.description }}</div>{% endif %}
-                    <div class="text-xs font-mono text-slate-500">{{ item.sku_at_sale }}</div>
-                </td>
-                <td class="px-3 py-2.5 text-right font-semibold">
-                    {{ item.bill_quantity|floatformat:-3 }} {{ item.bill_unit }}
-                    {% if item.sold_unit %}<div class="text-xs font-normal text-slate-500">{{ item.quantity|floatformat:-3 }} {{ item.product.unit }}</div>{% endif %}
-                </td>
-                <td class="px-3 py-2.5 text-right text-slate-600">
-                    NPR {{ item.bill_price|floatformat:2 }}
-                    {% if item.price_changed %}<div class="no-print text-xs text-amber-700">normal {{ item.list_price|floatformat:2 }}/{{ item.bill_unit }}</div>{% endif %}
-                </td>
-                <td class="px-3 py-2.5 text-right font-bold text-slate-900">NPR {{ item.line_total|floatformat:2 }}</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-
-    {% if sale.notes %}<p class="mb-6 text-sm text-slate-700"><span class="font-semibold">Note:</span> {{ sale.notes }}</p>{% endif %}
-
-    <!-- Bill Totals -->
-    <div class="border-t border-slate-300 pt-4 flex justify-end">
-        <div class="w-64 space-y-2 text-sm">
-            <div class="flex justify-between text-slate-600">
-                <span>Subtotal</span>
-                <span>NPR {{ sale.subtotal|floatformat:2 }}</span>
-            </div>
-            {% if sale.discount_amount > 0 %}
-            <div class="flex justify-between text-slate-600">
-                <span>Discount</span>
-                <span>- NPR {{ sale.discount_amount|floatformat:2 }}</span>
-            </div>
-            {% endif %}
-            <div class="flex justify-between text-base font-bold text-slate-900 border-t border-slate-300 pt-2">
-                <span>Grand Total</span>
-                <span>NPR {{ sale.total_amount|floatformat:2 }}</span>
-            </div>
-        </div>
-    </div>
-
-    <!-- Footer Note -->
-    <div class="border-t border-slate-200 mt-12 pt-6 text-center text-xs text-slate-500">
-        <p>Thank you for shopping with us! Goods once sold will be exchanged within 7 days with bill.</p>
-        <p class="mt-1 font-mono">Internal Sales Bill — Not Valid for Tax Credit</p>
-    </div>
-</div>
+<!-- Chalani bill: printed twice, customer copy and shop copy (D25) -->
+{% for copy in copies %}{% include "sales/_chalan.html" %}{% endfor %}
 {% endblock %}

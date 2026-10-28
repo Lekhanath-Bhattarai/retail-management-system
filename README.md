@@ -195,6 +195,11 @@ Details: D22.
   screen and in **Reports → Sold at a Changed Price**.
 - **Checkout →** opens the review: customer, payment, discount (amount or %), cash
   received and change. **Confirm Sale & Print Bill** makes the bill. Details: D23.
+- The **chalani bill** prints at once: two A4 pages, Customer Copy and Shop Copy (have the
+  customer sign the shop copy). It is not a tax invoice: write the VAT bill by hand as
+  before, and its number on the chalan's **VAT Bill No.** line. Shop name, address, phone
+  and PAN come from `SHOP_NAME`, `SHOP_ADDRESS`, `SHOP_PHONE`, `SHOP_PAN` in `.env`.
+  Details: D25.
 
 ## Barcodes
 
