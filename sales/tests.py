@@ -180,6 +180,12 @@ class SalesViewTests(TestCase):
     def _fill_cart(self, qty="2"):
         return self.client.post(reverse("sales:pos_add_item", args=[self.product.pk]), {"quantity": qty})
 
+    def test_cart_product_name_opens_product_page(self):
+        self.client.force_login(self.cashier)
+        self._fill_cart()
+        page = self.client.get(reverse("sales:pos_counter")).content.decode()
+        self.assertIn(f'href="{reverse("inventory:product_detail", args=[self.product.pk])}" target="_blank"', page)
+
     def test_state_changing_urls_refuse_get(self):
         self.client.force_login(self.cashier)
         self._fill_cart()
