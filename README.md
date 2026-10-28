@@ -113,7 +113,7 @@ in [PROJECT_NOTES.md](PROJECT_NOTES.md).
 | Backups | `C:\RMS\backups`, plus `E:\RMS-backups` when a USB drive is at E: |
 | Settings | `C:\RMS\rms_launcher.json` |
 | Logs | `C:\RMS\app\logs` |
-| Price lists behind the products | `C:\RMS\documents\price-lists`: the PDF and `Price_List_Products.xlsx` (page number per item) |
+| Price lists behind the products | `C:\RMS\documents\price-lists`: the PDF and `Price_List_Sources.xlsx` (a sheet per PDF page) |
 
 **Backups on the same disk do not survive a dead disk or a stolen PC.** Keep a
 USB drive at E: (or change `extra_backup_dirs`) and keep a second one at home.
@@ -130,12 +130,12 @@ commands above (the last with `-PgSource <unzipped pgsql folder>`), then restore
 newest backup with `-Replace`. Backups hold the database only: copy
 `C:\RMS\documents` to the backup drive as well, and back again on the new PC.
 
-`Price_List_Products.xlsx` lists every product typed from the price lists with the page of
-the PDF it is printed on and its name and SKU in the system. Rebuild it after adding price
+`Price_List_Sources.xlsx` lists every product typed from the price lists, one sheet per page of
+the PDF (links open the PDF), with its name and SKU in the system. Rebuild it after adding price
 lists (`_price_list_data.py`, `page(n)` before each section):
 
 ```powershell
-.\.venv\Scripts\python.exe manage.py price_list_workbook C:\RMS\documents\price-lists\Price_List_Products.xlsx
+.\.venv\Scripts\python.exe manage.py price_list_workbook C:\RMS\documents\price-lists\Price_List_Sources.xlsx
 ```
 
 ## Phones and tablets
