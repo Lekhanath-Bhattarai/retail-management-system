@@ -7,7 +7,7 @@ from core.db import ledger_transaction
 from inventory.models import Category, Product
 from inventory.services import create_product, save_pack
 
-from ._price_list_data import BLOCKS, CATEGORIES
+from ._price_list_data import BLOCKS, CATEGORIES, COST_FROM_LIST
 
 
 class Command(BaseCommand):
@@ -48,6 +48,8 @@ class Command(BaseCommand):
                             description=desc,
                             unit=unit,
                             selling_price=Decimal(str(price)),
+                            # A dealer price list gives what the shop pays; the owner sets the selling price.
+                            cost_price=Decimal(str(price)) if name in COST_FROM_LIST else Decimal("0.00"),
                         ),
                         created_by=owner,
                     )

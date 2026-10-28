@@ -268,14 +268,19 @@ class ProductSearchTests(TestCase):
 class LoadPriceListsTests(TestCase):
     def test_loads_every_size_once_with_its_pack(self):
         call_command("load_price_lists", stdout=StringIO())
-        self.assertEqual(Product.objects.count(), 519)  # 520 sizes, one has no readable price
+        self.assertEqual(Product.objects.count(), 937)  # 938 sizes, one has no readable price
         tee = Product.objects.get(name="Rijalco Single Y 75 mm")
-        self.assertEqual((tee.selling_price, tee.current_stock, tee.brand), (Decimal("483.00"), Decimal("0.000"), "Rijalco"))
+        self.assertEqual((tee.selling_price, tee.cost_price, tee.current_stock, tee.brand),
+                         (Decimal("483.00"), Decimal("0.00"), Decimal("0.000"), "Rijalco"))
         self.assertEqual([(p.name, p.contains, p.selling_price) for p in tee.packs.all()], [("ctn", Decimal("25.000"), Decimal("12075.00"))])
+        paint = Product.objects.get(name="Berger Weathercoat Long Life 12 White/P0 0.9/1 L")
+        self.assertEqual((paint.cost_price, paint.selling_price, paint.category.name),
+                         (Decimal("1233.00"), Decimal("1233.00"), "Exterior Emulsion"))  # dealer price = cost
+        self.assertFalse(Product.objects.filter(name="Berger Weathercoat Champ Yellow 0.9/1 L").exists())  # "-" on the list
         self.assertFalse(StockMovement.objects.exists())
         out = StringIO()
         call_command("load_price_lists", stdout=out)
-        self.assertEqual(Product.objects.count(), 519)
+        self.assertEqual(Product.objects.count(), 937)
         self.assertIn("0 products created", out.getvalue())
 
     def test_sources_workbook_lists_every_size_on_its_pdf_page(self):
@@ -284,17 +289,25 @@ class LoadPriceListsTests(TestCase):
         from .management.commands import _price_list_data as data
 
         call_command("load_price_lists", stdout=StringIO())
-        self.assertEqual({data.SOURCE_PAGE[b[1]] for b in data.BLOCKS}, set(range(1, 14)))
+        self.assertEqual({data.SOURCE_PAGE[b[1]] for b in data.BLOCKS}, set(data.PAGES))
         with TemporaryDirectory() as folder:
             out = Path(folder) / "sources.xlsx"
             call_command("price_list_workbook", str(out), stdout=StringIO())
             wb = load_workbook(out)
-        self.assertEqual(wb.sheetnames, ["Index", *[f"Page {n:02d}" for n in range(1, 14)], "All Products"])
-        self.assertEqual(wb["All Products"].max_row, 521)  # header + 520 sizes
+        self.assertEqual(wb.sheetnames, [
+            "Index", *[f"Page {n:02d}" for n in range(1, 14)], *[f"Berger {n:02d}" for n in range(2, 8)],
+            "Berger Popular 01", "All Products",
+        ])
+        self.assertEqual(wb["All Products"].max_row, 939)  # header + 938 sizes
         row = [c.value for c in wb["Page 01"][7]]
         self.assertEqual(row[:4], [1, "Rijalco Single Y", "75 mm", 483])
         self.assertEqual(row[8], Product.objects.get(name="Rijalco Single Y 75 mm").sku)
-        self.assertEqual(wb["Page 01"]["A3"].hyperlink.target, data.SOURCE_FILE)  # the PDF, no image files
+        self.assertEqual(wb["Page 01"]["A3"].hyperlink.target, data.RIJALCO_PDF)  # the PDF, no image files
+        self.assertEqual(wb["Berger 02"]["A3"].hyperlink.target, data.BERGER_PDF)
+        paint = [c.value for c in wb["Berger Popular 01"][7]]
+        self.assertEqual(paint[1:4], ["Berger Walmasta Lite", "1 L", 353])
+        berger = [r for r in wb["All Products"].iter_rows(min_row=2, values_only=True) if r[0] == data.BERGER_PDF]
+        self.assertEqual({r[7] for r in berger}, {"Dealer (cost)"})
         johnson = [c.value for c in wb["Page 10"][7]]  # item 17 is on page 10
         self.assertEqual(johnson[1], "Johnson Tulip Basin 23013 (18x24)")
         unreadable = [r for r in wb["Page 12"].iter_rows(min_row=7, values_only=True) if r[10] != "Yes"]

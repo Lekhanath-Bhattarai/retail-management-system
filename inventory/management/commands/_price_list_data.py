@@ -1,15 +1,17 @@
-"""The shop's products, typed from the owner's supplier price lists (13 scanned pages), 2026-10-27.
-Loaded by `manage.py load_price_lists`; production got the same list on 2026-10-27.
+"""The shop's products, typed from the owner's supplier price lists (PDFs), 2026-10-27/28.
+Loaded by `manage.py load_price_lists`; production got the same list.
 
 Each block: (category, product name, brand, unit, extra unit, description, sizes)
 with sizes as (size text, selling price, pkg qty). Each size becomes one product named
-"<product name> <size>". A price of None could not be read on the scan and is skipped.
-Pkg qty None or 1 means no extra selling unit (pack) for that size.
+"<product name> <size>". A price of None could not be read on the scan (or the list
+has no such size) and is skipped. Pkg qty None or 1 means no extra selling unit (pack).
 
-Sources: Rijalco SWR/PVC pipe/CPVC (effective 2083-02-15, incl. 13% VAT), Sunware
-(Sharma Traders, 2083/05/15, incl. VAT), Dr. Fixit (Pidilite MRP), Johnson items 17-56
-(WEF 01 May 2026, prices WITHOUT 13% VAT), black fitting rate list, G.I. nipple net
-price list (2078/03/01).
+Sources (PAGES has one row per page): CRijalco Rijalco.pdf: Rijalco SWR/PVC pipe/CPVC
+(effective 2083-02-15, incl. 13% VAT), Sunware (Sharma Traders, 2083/05/15, incl. VAT),
+Dr. Fixit (Pidilite MRP), Johnson items 17-56 (WEF 01 May 2026, prices WITHOUT 13% VAT),
+black fitting rate list, G.I. nipple net price list (2078/03/01). DPL 2082-83.pdf and
+DPL popular segment_2082-83.pdf: Berger dealer prices from 1st Jestha 2083, VAT extra;
+these are the shop's buying prices (COST_FROM_LIST), so the cost price is set too.
 """
 
 RIJALCO = "Rijalco Fenolex Polypark Industries Pvt. Ltd"
@@ -30,11 +32,26 @@ CATEGORIES = [
     ("Waterproofing", "Dr. Fixit waterproofing and repair products"),
     ("Black Pipe Fittings", "Black (kalo) pipe socket, bend, tee, P-trap, reducers"),
     ("GI Fittings", "Galvanised iron nipples and fittings"),
+    ("Exterior Emulsion", "Exterior wall paint"),
+    ("Interior Emulsion", "Interior wall paint"),
+    ("Designer Finishes", "Metallic and illusion finishes"),
+    ("Enamel Paint", "Wood and metal enamel"),
+    ("Primer", "Cement, wall and wood primers"),
+    ("Wall Putty", "Wall putty"),
+    ("Distemper", "Distemper"),
+    ("Varnish & Wood Finish", "Varnish and wood finishes"),
+    ("Specialty Paint", "Aluminium, swimming pool, road marking and other paints"),
+    ("Paint Colorants", "Tinting colorants"),
+    ("Paint Tools", "Rollers, brushes, sanders, sprayers"),
 ]
 
-# Where each product is printed, to find the original again: SOURCE_FILE page SOURCE_PAGE[name].
-SOURCE_FILE = "CRijalco Rijalco.pdf"
-PAGES = {
+# Where each product is printed, to find the original again: SOURCE_PAGE[name] = (PDF file, page).
+RIJALCO_PDF = "CRijalco Rijalco.pdf"
+BERGER_PDF = "DPL 2082-83.pdf"
+BERGER_POPULAR_PDF = "DPL popular segment_2082-83.pdf"
+SOURCE_FILES = (RIJALCO_PDF, BERGER_PDF, BERGER_POPULAR_PDF)
+BERGER_LIST = "Dealer price list, effective 1st Jestha 2083"
+PAGES = {(RIJALCO_PDF, page): row for page, row in {
     1: ("Rijalco", "SWR fittings, clamps, solvent cement, PVC pipe", "Dealer price list, effective 2083-02-15", "Yes"),
     2: ("Rijalco", "SWR fittings", "Dealer price list, effective 2083-02-15", "Yes"),
     3: ("Rijalco", "CPVC pipe and fittings, valves", "CPVC price list, effective 2083-02-15", "Yes"),
@@ -48,11 +65,30 @@ PAGES = {
     11: ("Johnson", "Items 27-34: commode sets", "WEF 01 May 2026", "No, add 13%"),
     12: ("Black fitting", "Socket, bend, tee, P-trap, reducers", "Rate list from Bidur Silwal", "Not stated"),
     13: ("G.I. Nipple", "Nipples 1/2\" to 4\", 2\" to 60\" long", "Net price list dated 2078/03/01", "Not stated"),
-}
+}.items()}
+PAGES.update({
+    (BERGER_PDF, 2): ("Berger", "Exterior emulsion", BERGER_LIST, "No, add 13%"),
+    (BERGER_PDF, 3): ("Berger", "Interior emulsion, designer finishes", BERGER_LIST, "No, add 13%"),
+    (BERGER_PDF, 4): ("Berger", "Enamels, primers, putty", BERGER_LIST, "No, add 13%"),
+    (BERGER_PDF, 5): ("Berger", "Varnish, aluminium paint, made-to-order paints, illusion tools, colorants",
+                      BERGER_LIST, "No, add 13%"),
+    (BERGER_PDF, 6): ("Berger", "HomeShield waterproofing", BERGER_LIST, "No, add 13%"),
+    (BERGER_PDF, 7): ("Berger", "Power tools", BERGER_LIST, "No, add 13%"),
+    (BERGER_POPULAR_PDF, 1): ("Berger", "Popular segment: Walmasta Lite, Bison Lite, distemper, enamel, primers",
+                              BERGER_LIST, "No, add 13%"),
+})
 SOURCE_PAGE = {}
+# Products whose list price is the shop's buying (dealer) price: loaded as cost price too.
+COST_FROM_LIST = set()
 
 BLOCKS = []
+_file = RIJALCO_PDF
 _page = None
+
+
+def source_file(name):
+    global _file
+    _file = name
 
 
 def page(number):
@@ -62,7 +98,7 @@ def page(number):
 
 def add(cat, name, brand, unit, extra, desc, sizes):
     BLOCKS.append((cat, name, brand, unit, extra, desc, sizes))
-    SOURCE_PAGE[name] = _page
+    SOURCE_PAGE[name] = (_file, _page)
 
 
 # ---------------- Rijalco SWR (pages 1-2), MRP incl. 13% VAT ----------------
@@ -313,4 +349,177 @@ page(13)
 add("GI Fittings", "G.I. Nipple", "", "pcs", "", "", [
     (f'{dia}" x {length}"', price, None)
     for dia, prices in GI for length, price in zip(LENGTHS, prices) if price is not None
+])
+
+# ---------------- Berger (DPL 2082-83.pdf, DPL popular segment_2082-83.pdf) ----------------
+# Dealer prices (the shop's buying price), VAT extra. "-" on the list is None here. Sizes as
+# printed: the list notes white/P0 bases come in 1/4/10/20 L, W1 & P1 in 0.9/3.6/9/18/20 L
+# and the others in 0.9/3.6/9/18 L, hence headers like "0.9/1 L".
+BERGER = "Berger Jenson & Nicholson (Nepal) Pvt. Ltd"
+WALL = ["0.9/1 L", "3.6/4 L", "9/10 L", "18/20 L"]
+
+
+def berger(cat, name, sizes, rows):
+    """rows: [(base or shade, [price per size or None])]; one product block per base."""
+    for base, prices in rows:
+        assert len(prices) == len(sizes), (name, base)
+        block = " ".join(f"Berger {name} {base}".split())
+        add(cat, block, "Berger", "pcs", "", BERGER,
+            [(size, price, None) for size, price in zip(sizes, prices) if price is not None])
+        COST_FROM_LIST.add(block)
+
+
+def berger_items(cat, items, size=""):
+    """Single-size items: [(name, price)]."""
+    berger(cat, "", [size], [(name, [price]) for name, price in items])
+
+
+source_file(BERGER_PDF)
+page(2)
+berger("Exterior Emulsion", "Weathercoat Long Life 12", WALL, [
+    ("White/P0", [1233, 4739, 11500, 22323]), ("P1", [1112, 4255, 10251, 19902]),
+    ("Yellow/Brown", [1132, 4352, 10235, 20091]), ("Cream", [991, 3753, 8965, 17410]),
+    ("N1/N2", [920, 3481, 8150, 15826]),
+])
+berger("Exterior Emulsion", "Weathercoat All Guard Flexo", WALL, [
+    ("P0", [981, 3714, 8968, 17434]), ("P1", [874, 3375, 7953, 17434]), ("Yellow", [874, 3375, 8104, None]),
+    ("Brown", [770, 2836, 6760, 13300]), ("Cream", [770, 2836, 6760, None]), ("N1", [800, 3041, 7243, None]),
+    ("N2", [770, 2836, 6824, None]),
+])
+berger("Exterior Emulsion", "Weathercoat All Guard", WALL, [
+    ("P0", [863, 3321, 8065, 15653]), ("W1", [793, 3050, 7288, 15653]), ("Yellow", [793, 3050, 7259, 14086]),
+    ("Brown/Cream", [674, 2459, 5959, 11698]), ("N1", [674, 2459, 5959, None]), ("N/N2", [687, 2508, 6026, None]),
+])
+berger("Exterior Emulsion", "Weathercoat Champ", WALL, [
+    ("P0", [851, 3267, 7695, 15160]), ("P1", [774, 2970, 6925, 15160]), ("Yellow", [None, None, 6802, None]),
+    ("Brown", [None, 2466, 5853, 11487]), ("Red", [774, 2970, None, None]), ("N", [656, None, None, None]),
+    ("N2", [None, 2706, 6426, None]),
+])
+berger("Exterior Emulsion", "Weathercoat Smooth", WALL, [
+    ("P0", [723, 2760, 6610, 12835]), ("W1", [664, 2534, 5948, 12835]), ("Yellow", [664, 2534, 5861, None]),
+    ("Red", [664, 2534, 5948, None]), ("Ivory", [650, 2483, 5861, None]), ("Brown", [516, 1940, 4582, 8943]),
+    ("Signal Red", [669, 2556, None, None]), ("N1", [559, 2104, 4967, None]), ("N", [516, 1940, 4582, None]),
+    ("N2", [559, 2006, 4558, None]),
+])
+berger("Exterior Emulsion", "Walmasta", WALL, [
+    ("P0", [420, 1515, 3516, 6796]), ("W1", [386, 1391, 3164, 6796]), ("Yellow", [386, 1391, 3164, None]),
+    ("Brown", [342, 1301, 2945, 5538]), ("Cream", [357, 1353, 3076, None]), ("N", [342, 1301, 2945, None]),
+    ("N1/N2", [324, 1155, 2583, None]), ("Signal Red", [378, 1363, None, None]),
+])
+
+page(3)
+berger("Interior Emulsion", "Silk Breathe Easy", WALL, [
+    ("P0", [1455, 5572, 13447, 26625]), ("W1", [1310, 5015, 12093, 22373]), ("Yellow", [1310, 5015, 12093, None]),
+    ("N2", [982, 3797, 9141, None]),
+])
+berger("Interior Emulsion", "Silk Glamor Glow", WALL, [
+    ("P0", [1194, 4539, 10779, 20781]), ("W1", [1071, 4068, 9513, 20781]), ("Yellow/N2", [1071, 4068, None, None]),
+])
+berger("Interior Emulsion", "Silk Glamor", WALL, [
+    ("P0", [1181, 4490, 10556, None]), ("W1", [966, 3674, 8550, None]), ("Yellow/Red", [966, 3674, None, None]),
+    ("N2", [873, 3304, None, None]),
+])
+berger("Interior Emulsion", "Silk Luxury", WALL, [
+    ("P0", [835, 3320, 8240, 15993]), ("W1", [764, 3049, 7416, 15993]), ("Yellow/Red", [764, 2986, 7295, None]),
+    ("N", [680, 2662, 6454, None]), ("N2", [684, 2679, 6447, None]),
+])
+berger("Interior Emulsion", "Easy Clean Fresh", WALL, [
+    ("P0", [729, 2830, 6975, 13738]), ("P1", [663, 2571, 6277, 13738]), ("Yellow/Red/N2", [663, 2571, 6277, None]),
+])
+berger("Interior Emulsion", "Easy Clean", WALL, [
+    ("P0", [690, 2650, 6523, 12822]), ("W1", [627, 2398, 5836, 12822]), ("Yellow/Red/N2", [627, 2398, 5836, None]),
+])
+berger("Interior Emulsion", "Rangoli One Coat", WALL, [("P0", [701, 2634, None, 12332])])
+berger("Interior Emulsion", "Bison Acrylic Emulsion", WALL, [
+    ("P0", [377, 1315, 3138, 6061]), ("W1", [341, 1189, 2825, 6061]), ("Yellow", [341, 1189, 2839, None]),
+    ("Cream", [286, 984, 2226, None]), ("N/N2", [312, 1100, 2703, None]),
+])
+DESIGNER = ["250 ml", "900 ml/1 L"]
+berger("Designer Finishes", "Silk Glamor Metallic", DESIGNER, [("Gold", [None, 2461]), ("Silver", [None, 1620])])
+berger("Designer Finishes", "Silk Illusions Metallica", DESIGNER, [("Gold", [666, None]), ("Silver", [666, None])])
+berger("Designer Finishes", "Silk Illusions Non-Metallic", DESIGNER, [("", [None, 1099])])
+
+page(4)
+WOOD = ["0.45/0.5 L", "0.9/1 L", "3.6/4 L"]
+berger("Enamel Paint", "Luxol Satin Enamel", WOOD, [
+    ("W0", [None, 843, 3259]), ("N", [None, 747, 2912]), ("White/Black", [None, 1099, 4231]),
+])
+berger("Enamel Paint", "Luxol Gold Enamel", WOOD, [("", [None, 825, 3181])])
+berger("Enamel Paint", "Luxol Xtral Enamel", WOOD, [
+    ("White", [398, 652, 2528]), ("Black", [338, 644, 2490]), ("P0", [338, 638, 2416]), ("W2", [309, 590, 2233]),
+    ("W3/Bright Yellow/Dark Brown/Light Brown/Blue", [286, 543, 2066]), ("N", [235, 451, 1728]),
+])
+TIN = ["500 ml", "1 L", "4 L", "20 L"]
+berger("Enamel Paint", "Brolac Hi-Gloss Enamel", TIN, [
+    ("GR-1 (SPKL White)", [355, 687, 2662, 12899]),
+    ("GR-2 (Gd. Yellow, P0 Red, Signal Red, Deep Orange)", [365, 710, 2710, 13156]),
+    ("GR-3 (Black, Truck Brown, Leaf Brown, Gd. Brown, Smoke Grey, Phiroza, Bus Green)", [339, 646, 2498, 11971]),
+    ("GR-4 (All Others)", [339, 646, 2498, None]),
+])
+berger("Enamel Paint", "Brolac-LB", TIN, [("Magenta/Purple", [None, None, 3630, None])])
+berger("Enamel Paint", "Jensolin Furniture Enamel", TIN, [("Grey/Dark Grey/Light Grey", [None, None, None, 12007])])
+berger("Primer", "", ["1 L", "4 L", "10 L", "20 L"], [
+    ("BP Cement Primer WT", [265, 937, 2168, 4008]), ("Weathercoat Exterior Primer", [337, 1193, 2914, 5648]),
+])
+berger("Primer", "", TIN, [
+    ("Jensolin Superior Redoxide Primer", [256, 466, 1732, 7937]), ("Jensolin White Wood Primer", [266, 482, 1813, 7690]),
+])
+# Waterproof Putty is printed on page 6 too, at the same price; entered once, here.
+berger_items("Wall Putty", [("Waterproof Putty", 2730), ("Bison Wall Putty", 1296)], "40 kg")
+
+page(5)
+berger("Varnish & Wood Finish", "Varnish", TIN, [
+    ("Mahogany Stain Varnish", [310, 578, 2045, 9552]), ("Synthetic Clear Varnish", [254, 479, 1807, 8419]),
+])
+berger("Varnish & Wood Finish", "Woodkeeper", TIN, [("", [None, 633, None, None])])
+berger("Specialty Paint", "Jensolin Aluminum Paint", TIN, [("", [394, 737, 2827, 12877])])
+# "Made to order only" on the list.
+berger("Specialty Paint", "", ["1 L", "4 L", "20 L"], [
+    ("Swimming Pool Enamel Blue", [None, 3362, 16268]), ("Road Marking (WT) White & Yellow", [None, None, 9342]),
+    ("Robbiazac Gobar White", [244, None, None]),
+])
+berger_items("Paint Tools", [
+    ("Ragging Roller", 1327), ("Track Roller", 1327), ("Flora Roller", 1327), ("Creation 28 Roller", 928),
+    ("Moon Rock", 928), ("Autumn Roller", 928), ("Cosmic Roller", 656), ("Silver Fire", 600),
+    ("Special Brush", 600), ("Hang Gloves", 262), ("Spatula", 262), ('Interior Roller 9"', 218), ("Cosmic Cloth", 144),
+])
+berger("Paint Colorants", "Colorant", ["1 L"], [
+    (code, [price]) for code, price in [
+        ("NT", 953), ("BR", 1334), ("GF", 1779), ("GC", 2033), ("BC", 2669), ("BF", 1398), ("VB", 2224), ("MG", 4320),
+        ("RD", 2160), ("SP", 1715), ("RE", 4700), ("QR", 5018), ("OC", 1207), ("NS", 2160), ("LM", 3557), ("WT", 1588),
+    ]
+])
+
+page(6)
+berger("Waterproofing", "HomeShield", ["200 ml", "1 L", "4 L", "5 L", "10 L", "20 L"], [
+    ("Roof Kool and Seal", [None, None, 2650, None, 6360, 12641]), ("PU Roof Koat", [None, 908, 3506, None, None, 17129]),
+    ("Damp Shield Elasto", [None, 769, 3050, None, 7575, 14707]), ("Damp Stop Advanced", [None, 1070, 4096, None, 9717, None]),
+    ("Cementmix Plus", [55, 204, None, 894, 1589, 2834]), ("Seal-O-Prime", [None, 454, 1671, None, 3627, 6769]),
+    ("Tile Cleaner", [None, 226, None, None, None, None]),
+])
+berger("Waterproofing", "HomeShield", ["0.5 kg", "1 kg", "2 kg", "3 kg", "5 kg", "10 kg", "15 kg", "20 kg"], [
+    ("Dampstop", [None, None, 1419, None, 3476, 6694, None, None]),
+    ("Latex Shield 2K", [None, None, None, 1000, None, None, 4500, None]),
+    ("Advanced Latex Plus", [286, 508, None, None, 2385, None, None, 9171]),
+])
+
+page(7)
+berger_items("Paint Tools", [
+    ("Auto Roller", 5963), ("Airless Spray", 44472), ("Hand Held Sander", 12447), ("Jet Washer", 10596),
+    ("Long Hand Held Sander", 17032), ("Multipurpose Mixer", 10233), ("Putty Spray", 224449), ("Moisture Meter", 9891),
+])
+
+source_file(BERGER_POPULAR_PDF)
+page(1)
+LITRES = ["1 L", "4 L", "10 L", "20 L"]
+berger("Exterior Emulsion", "Walmasta Lite", LITRES, [("", [353, 1294, 2998, 5820])])
+berger("Interior Emulsion", "Bison Lite", LITRES, [("", [244, 929, 2193, 4353])])
+berger("Distemper", "Jensolin Acrylic Distemper", ["1 kg", "5 kg", "10 kg", "20 kg"], [("", [132, 554, 1076, 2115])])
+berger("Enamel Paint", "Umbrella Synthetic Enamel", TIN, [
+    ("Gr-1 (White, Gd. Yellow, P0 Red, Signal Red, Bus Green)", [334, 647, 2510, 12047]),
+    ("Gr-2 (All Others)", [306, 582, 2248, 10773]),
+])
+berger("Primer", "", ["500 ml", "1 L", "4 L", "10 L", "20 L"], [
+    ("BP Exterior Primer", [None, 248, 939, 2201, 4369]), ("Jensolin Cement Primer WT", [None, 159, 576, 1333, 2589]),
+    ("Jensolin Pink Primer for Wood", [214, 409, 1590, None, 7393]),
 ])
