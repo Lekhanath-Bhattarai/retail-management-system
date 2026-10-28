@@ -265,7 +265,7 @@ class ProductSearchTests(TestCase):
 class LoadPriceListsTests(TestCase):
     def test_loads_every_size_once_with_its_pack(self):
         call_command("load_price_lists", stdout=StringIO())
-        self.assertEqual(Product.objects.count(), 937)  # 938 sizes, one has no readable price
+        self.assertEqual(Product.objects.count(), 960)  # 961 sizes, one has no readable price
         tee = Product.objects.get(name="Rijalco Single Y 75 mm")
         self.assertEqual((tee.selling_price, tee.cost_price, tee.current_stock, tee.brand),
                          (Decimal("483.00"), Decimal("0.00"), Decimal("0.000"), "Rijalco"))
@@ -277,7 +277,7 @@ class LoadPriceListsTests(TestCase):
         self.assertFalse(StockMovement.objects.exists())
         out = StringIO()
         call_command("load_price_lists", stdout=out)
-        self.assertEqual(Product.objects.count(), 937)
+        self.assertEqual(Product.objects.count(), 960)
         self.assertIn("0 products created", out.getvalue())
 
     def test_update_prices_from_a_new_list(self):
@@ -317,9 +317,9 @@ class LoadPriceListsTests(TestCase):
             wb = load_workbook(out)
         self.assertEqual(wb.sheetnames, [
             "Index", *[f"Page {n:02d}" for n in range(1, 14)], *[f"Berger {n:02d}" for n in range(2, 8)],
-            "Berger Popular 01", "All Products",
+            "Berger Popular 01", "Evoke 01", "All Products",
         ])
-        self.assertEqual(wb["All Products"].max_row, 939)  # header + 938 sizes
+        self.assertEqual(wb["All Products"].max_row, 962)  # header + 961 sizes
         row = [c.value for c in wb["Page 01"][7]]
         self.assertEqual(row[:4], [1, "Rijalco Single Y", "75 mm", 483])
         self.assertEqual(row[8], Product.objects.get(name="Rijalco Single Y 75 mm").sku)

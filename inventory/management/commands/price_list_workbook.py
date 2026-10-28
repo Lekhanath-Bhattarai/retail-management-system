@@ -40,8 +40,11 @@ NOTES = {
     (data.BERGER_PDF, 6): BERGER_NOTE + " Waterproof Putty: see page 4.",
     (data.BERGER_PDF, 7): BERGER_NOTE,
     (data.BERGER_POPULAR_PDF, 1): BERGER_NOTE,
+    (data.EVOKE_PHOTO, 1): ("A photo of the list. MRP; VAT not stated. Basin Mixer and Nozzle Bib Cock are handwritten "
+                            "on it. One price for the Fusion, Alive, Font and Eva designs."),
 }
-SHEET_PREFIX = {data.RIJALCO_PDF: "Page", data.BERGER_PDF: "Berger", data.BERGER_POPULAR_PDF: "Berger Popular"}
+SHEET_PREFIX = {data.RIJALCO_PDF: "Page", data.BERGER_PDF: "Berger", data.BERGER_POPULAR_PDF: "Berger Popular",
+                data.EVOKE_PHOTO: "Evoke"}
 PAGE_COLUMNS = [
     ("#", 5), ("Product", 42), ("Size", 26), ("Price (Rs)", 11), ("Pack unit", 9), ("Pack qty", 9),
     ("Pack price (Rs)", 13), ("Name in the shop system", 52), ("SKU", 15), ("Category", 18), ("In the system", 22),

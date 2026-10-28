@@ -43,13 +43,15 @@ CATEGORIES = [
     ("Specialty Paint", "Aluminium, swimming pool, road marking and other paints"),
     ("Paint Colorants", "Tinting colorants"),
     ("Paint Tools", "Rollers, brushes, sanders, sprayers"),
+    ("Showers & Health Faucets", "Health faucets and rain showers"),
 ]
 
 # Where each product is printed, to find the original again: SOURCE_PAGE[name] = (PDF file, page).
 RIJALCO_PDF = "CRijalco Rijalco.pdf"
 BERGER_PDF = "DPL 2082-83.pdf"
 BERGER_POPULAR_PDF = "DPL popular segment_2082-83.pdf"
-SOURCE_FILES = (RIJALCO_PDF, BERGER_PDF, BERGER_POPULAR_PDF)
+EVOKE_PHOTO = "Evoke Lite Bath Fitting.png"  # a photo of a printed list, one page
+SOURCE_FILES = (RIJALCO_PDF, BERGER_PDF, BERGER_POPULAR_PDF, EVOKE_PHOTO)
 BERGER_LIST = "Dealer price list, effective 1st Jestha 2083"
 PAGES = {(RIJALCO_PDF, page): row for page, row in {
     1: ("Rijalco", "SWR fittings, clamps, solvent cement, PVC pipe", "Dealer price list, effective 2083-02-15", "Yes"),
@@ -76,6 +78,8 @@ PAGES.update({
     (BERGER_PDF, 7): ("Berger", "Power tools", BERGER_LIST, "No, add 13%"),
     (BERGER_POPULAR_PDF, 1): ("Berger", "Popular segment: Walmasta Lite, Bison Lite, distemper, enamel, primers",
                               BERGER_LIST, "No, add 13%"),
+    (EVOKE_PHOTO, 1): ("Evoke", "Lite bath fittings (Fusion, Alive, Font, Eva), health faucets, rain showers",
+                       "MRP list, no date", "Not stated"),
 })
 SOURCE_PAGE = {}
 # Products whose list price is the shop's buying (dealer) price: loaded as cost price too.
@@ -523,3 +527,24 @@ berger("Primer", "", ["500 ml", "1 L", "4 L", "10 L", "20 L"], [
     ("BP Exterior Primer", [None, 248, 939, 2201, 4369]), ("Jensolin Cement Primer WT", [None, 159, 576, 1333, 2589]),
     ("Jensolin Pink Primer for Wood", [214, 409, 1590, None, 7393]),
 ])
+
+# ---------------- Evoke (Lite) bath fitting (photo, Evoke Lite Bath Fitting.png) ----------------
+# MRP (selling price). One price per item for the Fusion, Alive, Font and Eva designs.
+EVOKE = "Evoke (Lite) bath fitting; designs Fusion, Alive, Font, Eva at the same price"
+source_file(EVOKE_PHOTO)
+page(1)
+for name, price in [
+    ("Angle Valve", 1357), ("Bib Cock", 1700), ("Long Body", 1730), ("Pillar Cock", 2075),
+    ("2 in 1 Angle Valve", 3035), ("2 in 1 Bib Valve", 3035), ("Sink Cock", 2742), ("Swan Neck", 2742),
+    ("Center Hole Mixer", 4866), ("Sink Mixer", 6063), ("Wall Mixer with Bend", 8400),
+    ("Wall Mixer without Bend", 8272), ("Wall Mixer 3 in 1", 11997),
+    # Handwritten under the table:
+    ("Basin Mixer", 4866), ("Nozzle Bib Cock", 1750),
+    ("Project Angle Valve Turbo", 1100),
+]:
+    add("Taps & Mixers", f"Evoke Lite {name}", "Evoke", "pcs", "", EVOKE, [("", price, None)])
+for name, price in [("Health Faucet 003", 3007), ("Health Faucet 004", 3250), ("Health Faucet 005", 3300),
+                    ("Health Faucet 006", 3400)]:
+    add("Showers & Health Faucets", f"Evoke Lite {name}", "Evoke", "pcs", "", EVOKE, [("", price, None)])
+add("Showers & Health Faucets", "Evoke Lite Rain Shower", "Evoke", "pcs", "", EVOKE,
+    [("4x4", 1879, None), ("6x6", 2684, None), ("8x8", 4470, None)])
