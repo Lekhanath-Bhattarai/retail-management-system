@@ -157,6 +157,8 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 # Printed under the store name on bills (optional).
 SHOP_ADDRESS = env("SHOP_ADDRESS", "")
 SHOP_PHONE = env("SHOP_PHONE", "")
+# The shop's PAN / VAT registration number, printed on the chalani bill (D25).
+SHOP_PAN = env("SHOP_PAN", "")
 
 BARCODES = {
     "PRODUCT_MODEL": "inventory.Product",
