@@ -167,6 +167,62 @@ login (also saved in `C:\RMS\secrets\owner-login.txt`; change the password at
 update the code only; the database and backups are never touched. Details: D15
 in [PROJECT_NOTES.md](PROJECT_NOTES.md).
 
+### Shipping an update (checklist)
+
+Run these in the development folder on the shop PC. The shop PC never uses Docker (D27).
+
+1. **Everything is in `main`.** Each of you works on a branch and merges it into `main` on
+   GitHub. Then here:
+
+   ```powershell
+   git checkout main
+   git pull
+   git status          # must say "nothing to commit": the installer refuses uncommitted code
+   ```
+
+2. **Tests pass:**
+
+   ```powershell
+   .\.venv\Scripts\python.exe manage.py test
+   .\.venv\Scripts\python.exe -m unittest launcher.test_launcher
+   .\.venv\Scripts\python.exe manage.py check --deploy   # only the DEBUG warning of the dev .env
+   ```
+
+3. **Note new migrations** (`git diff --stat <last shop tag> -- */migrations`). They run
+   by themselves when the app next opens, and cannot be undone without restoring a backup.
+4. **Close the shop system** at a quiet time: close the Retail Management window and wait
+   until it is gone (it runs the integrity check and a backup). Check that today's backup
+   is in `C:\RMS\backups` and on the USB drive.
+5. **Install:**
+
+   ```powershell
+   .\scripts\build_css.ps1
+   .\scripts\build_launcher.ps1
+   .\scripts\install_production.ps1
+   ```
+
+6. **Check it:** open **Retail Management** (new migrations run now).
+   `C:\RMS\app\RELEASE.txt` shows the commit that was installed. Log in, search a product
+   at the POS, open an old bill, open Reports, and open the system on a phone. Do not make
+   a test sale: bills can never be deleted. If the update changed phone access, run
+   `C:\RMS\Allow Phones (run once).cmd` again.
+7. **Mark what the shop runs:**
+
+   ```powershell
+   git tag shop-2026-10-28        # today's date
+   git push origin --tags
+   ```
+
+**Going back** if the new version misbehaves: close the system, `git checkout <previous
+shop tag>`, and run the three install commands again. If the update had **migrations**,
+the old code may not work with the new database. Then also restore the backup taken in
+step 4 (`restore_backup.ps1 ... -Replace`, below), which **loses every sale made since the
+update**, so write those down first. Afterwards `git checkout main`.
+
+New data such as price lists (`manage.py load_price_lists`) is loaded into production only
+when the owner asks for it: run it from `C:\RMS\app` with that folder's `.venv`, while the
+system is open.
+
 | What | Where |
 |------|-------|
 | Open the system | Desktop: **Retail Management** (`C:\RMS\RetailManagement.exe`) |
