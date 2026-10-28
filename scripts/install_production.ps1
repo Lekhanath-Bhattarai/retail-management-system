@@ -23,7 +23,8 @@ param(
     [int] $DbPort = 5433,
     [int] $AppPort = 80,  # phones get an address without a number; the app falls back to 8765 if 80 is taken
     [string] $OwnerUsername = "owner",
-    [switch] $NoShortcut
+    [switch] $NoShortcut,
+    [switch] $AllowUncommitted  # ship edits that are not committed (normally refused)
 )
 
 $ErrorActionPreference = "Stop"
@@ -97,6 +98,16 @@ $cssMissing = -not (Test-Path (Join-Path $root "static\css\app.css"))
 if ($cssMissing) {
     Write-Warning "static\css\app.css is missing: screens will be unstyled. Run .\scripts\build_css.ps1, then this script again."
 }
+# The shop gets exactly one commit, so RELEASE.txt says what it runs.
+$ErrorActionPreference = "Continue"
+$commit = git -C $root rev-parse --short HEAD 2>$null
+$branch = git -C $root rev-parse --abbrev-ref HEAD 2>$null
+$uncommitted = git -C $root status --porcelain 2>$null
+$ErrorActionPreference = "Stop"
+if (-not $commit) { $commit = "unknown (no git)"; $branch = "" }
+if ($uncommitted -and -not $AllowUncommitted) {
+    throw "There are uncommitted changes (git status). Commit them, or add -AllowUncommitted to ship them anyway."
+}
 if ((Get-Process RetailManagement -ErrorAction SilentlyContinue) -or (Test-PortOpen $DbPort)) {
     throw "The shop system is running. Close its window, wait for the backup to finish, then run this again."
 }
@@ -114,6 +125,11 @@ Copy-Folder $root $app @(
     "/XF", ".env", "*.pyc", "*.log", "*.dump"
 )
 Copy-Item $builtExe (Join-Path $Target "RetailManagement.exe") -Force
+Write-Utf8 (Join-Path $app "RELEASE.txt") (@(
+    "Commit:    $commit $(if ($uncommitted) { '+ uncommitted changes' })"
+    "Branch:    $branch"
+    "Installed: $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
+) -join "`r`n")
 
 if (-not (Test-Path $pgBin)) {
     Write-Host "Copying PostgreSQL from $PgSource ..."
@@ -245,5 +261,5 @@ if ($firstInstall) {
     Write-Host "Installed. Double-click 'Retail Management' on the desktop."
     Write-Host "First login: $OwnerUsername / $loginPassword  (also in $secrets\owner-login.txt)"
 } else {
-    Write-Host "Updated. Database and backups untouched; changes apply the next time the app opens."
+    Write-Host "Updated to $commit. Database and backups untouched; changes apply the next time the app opens."
 }

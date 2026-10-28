@@ -188,6 +188,11 @@ SESSION_COOKIE_AGE = 12 * 60 * 60
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = True
 
+# `check --deploy` asks for https everywhere. Not here: the shop PC's own window and
+# phones without the certificate use http on the shop LAN (D18), phones with it use
+# https (D22). Secure-only cookies, an https redirect or HSTS would lock those out.
+SILENCED_SYSTEM_CHECKS = ["security.W004", "security.W008", "security.W012", "security.W016"]
+
 
 # --- Logging ----------------------------------------------------------------
 
