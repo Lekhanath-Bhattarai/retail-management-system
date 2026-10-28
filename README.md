@@ -1,7 +1,8 @@
 # Retail Management System
 
 Inventory and billing system for an electronics and hardware shop in Nepal.
-In-house only (shop LAN), single shop, Windows.
+In-house only (shop LAN), single shop, Windows. Also runs on a Mac (see
+[Mac](#mac)).
 
 **Status:** Ready for use. The shop runs the production copy in `C:\RMS` (see
 [Production](#production-crms)); this folder is for development.
@@ -88,7 +89,36 @@ every 2 hours, and at start if the newest backup is older than 24 hours.
   finding problems; sales, stock and the audit trail are in the database. Each log starts
   fresh past 5 MB and keeps 3 old files (`rms.log`: 5), so they never fill the disk; the
   app window's browser cache is capped at 50 MB. Deleting them (app closed) is safe.
-- Launcher tests: `.venv\Scripts\python.exe -m unittest launcher.test_launcher`
+- Launcher tests: `.venv\Scripts\python.exe -m unittest launcher.test_launcher` (Mac: `.venv/bin/python`)
+
+## Mac
+
+The app and its tests run on macOS too; the desktop launcher works the same way
+(Chrome window; closing it runs the integrity check and the backup).
+
+1. Install with [Homebrew](https://brew.sh): `brew install python@3.12 postgresql@17`, then
+   `brew services start postgresql@17`, and Google Chrome (or Microsoft Edge).
+2. Set up the database and `.env` as in [Setup](#setup-development), using
+   `python3.12 -m venv .venv` and `.venv/bin/python` in place of `.\.venv\Scripts\python.exe`.
+   In `psql`, connect as your Mac user (Homebrew's superuser), not `-U postgres`.
+3. Make the app: `./scripts/mac/make_app.sh` (add `--desktop` to put it on the Desktop;
+   otherwise it is in `~/Applications`, so Launchpad and Spotlight find it). It finds
+   Homebrew PostgreSQL by itself; otherwise pass `--pg-bin` and `--pg-data`.
+4. Double-click **Retail Management**. Settings: `launcher/dist/rms_launcher.json`
+   (backups go to `~/rms-backups`; a USB drive is `/Volumes/<drive name>/RMS-backups`
+   in `extra_backup_dirs`). Logs: `logs/`.
+
+Differences from Windows:
+
+- The app runs from this folder: after moving it, run `make_app.sh` again.
+- Port 80 (phone address without a number) works only with `"mobile_access": true`;
+  with phones off, macOS gives it to administrators only and the app uses the fallback
+  port.
+- Phones: if the macOS firewall is on, answer **Allow** when it asks about Python
+  (System Settings → Network → Firewall → Options).
+- Other scripts: `./scripts/build_css.sh` and `./scripts/dev/reset_dev_db.sh`. The
+  production install, restore and firewall scripts are Windows only; restore a backup
+  with `pg_restore` (see `scripts/restore_backup.ps1` for the steps).
 
 ## Production (C:\RMS)
 
@@ -191,13 +221,13 @@ Screens use `static/css/app.css` only; nothing loads from the internet. After ad
 changing CSS classes in templates or forms, rebuild it:
 
 ```powershell
-.\scripts\build_css.ps1
+.\scripts\build_css.ps1      # Mac: ./scripts/build_css.sh
 ```
 
 ## Tests
 
 ```powershell
-.\.venv\Scripts\python.exe manage.py test
+.\.venv\Scripts\python.exe manage.py test      # Mac: .venv/bin/python manage.py test
 ```
 
 Requires `DB_USER` to be a role with `CREATEDB` (rms_owner). The suite includes

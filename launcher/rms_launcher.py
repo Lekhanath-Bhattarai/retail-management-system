@@ -1,5 +1,6 @@
 """
-Retail Management System desktop launcher (builds into RetailManagement.exe).
+Retail Management System desktop launcher (builds into RetailManagement.exe on
+Windows; on a Mac, scripts/mac/make_app.sh wraps it in "Retail Management.app").
 
 Double-click:
     1. start PostgreSQL if it is not running
@@ -15,15 +16,16 @@ Close the window:
 
 A second double-click while it runs just opens another window.
 Standard library only, so the exe stays small; Django runs in the project's
-own virtual environment. Settings: rms_launcher.json next to the exe.
+own virtual environment. Settings: rms_launcher.json next to the exe (on a Mac:
+in the folder RMS_LAUNCHER_DIR names, set by the app bundle).
 """
 
-import ctypes
 import datetime as dt
 import json
 import logging
-import msvcrt
 import os
+import re
+import select
 import shutil
 import socket
 import subprocess
@@ -34,9 +36,17 @@ import urllib.request
 from dataclasses import MISSING, dataclass, field, fields
 from pathlib import Path
 
+WINDOWS = os.name == "nt"
+if WINDOWS:
+    import ctypes
+    import msvcrt
+else:
+    import fcntl
+    import signal
+
 APP_TITLE = "Retail Management System"
 CONFIG_NAME = "rms_launcher.json"
-NO_WINDOW = subprocess.CREATE_NO_WINDOW
+NO_WINDOW = subprocess.CREATE_NO_WINDOW if WINDOWS else 0
 
 log = logging.getLogger("launcher")
 
@@ -45,6 +55,8 @@ log = logging.getLogger("launcher")
 
 
 def exe_dir() -> Path:
+    if os.environ.get("RMS_LAUNCHER_DIR"):
+        return Path(os.environ["RMS_LAUNCHER_DIR"]).resolve()
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parent
@@ -59,7 +71,7 @@ class Config:
     host: str = "127.0.0.1"
     port: int = 80
     fallback_port: int = 8765  # used when another program holds `port`; 0 = none
-    backup_dir: Path = Path(r"C:\RMS\backups")
+    backup_dir: Path = Path(r"C:\RMS\backups") if WINDOWS else Path.home() / "RMS" / "backups"
     extra_backup_dirs: list[Path] = field(default_factory=list)
     browser: str = ""
     kiosk_printing: bool = False
@@ -84,7 +96,9 @@ class Config:
 
     @property
     def python(self) -> Path:
-        return self.project_dir / ".venv" / "Scripts" / "python.exe"
+        if WINDOWS:
+            return self.project_dir / ".venv" / "Scripts" / "python.exe"
+        return self.project_dir / ".venv" / "bin" / "python"
 
     @property
     def run_dir(self) -> Path:
@@ -148,8 +162,17 @@ class LauncherError(Exception):
 
 
 def message(text: str, kind: str = "info") -> None:
-    icon = {"info": 0x40, "warning": 0x30, "error": 0x10}[kind]
-    ctypes.windll.user32.MessageBoxW(None, text, APP_TITLE, icon | 0x40000)  # MB_TOPMOST
+    if WINDOWS:
+        icon = {"info": 0x40, "warning": 0x30, "error": 0x10}[kind]
+        ctypes.windll.user32.MessageBoxW(None, text, APP_TITLE, icon | 0x40000)  # MB_TOPMOST
+        return
+    icon = {"info": "note", "warning": "caution", "error": "stop"}[kind]
+    # The text goes in as an argument, so quotes in it cannot break the script.
+    script = f'on run argv\ndisplay dialog (item 1 of argv) with title (item 2 of argv) buttons {{"OK"}} default button 1 with icon {icon}\nend run'
+    try:
+        subprocess.run(["osascript", "-e", script, text, APP_TITLE], capture_output=True)
+    except OSError:
+        print(text, file=sys.stderr)
 
 
 LOG_MAX_BYTES = 5 * 1024 * 1024  # a log file past this starts fresh at the next start
@@ -200,16 +223,36 @@ def port_in_use(host: str, port: int) -> bool:
         return s.connect_ex((host, port)) == 0
 
 
-def pick_port(host: str, port: int, fallback: int) -> int:
+def can_listen(host: str, port: int) -> bool:
+    """
+    macOS lets a normal user take a port below 1024 only on all addresses
+    (0.0.0.0), not on 127.0.0.1. Windows has no such rule.
+    """
+    if WINDOWS:
+        return True
+    with socket.socket() as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # as Waitress does
+        try:
+            s.bind((host, port))
+            return True
+        except OSError:
+            return False
+
+
+def pick_port(host: str, port: int, fallback: int, listen_host: str | None = None) -> int:
     """
     `port` if free, else `fallback`. Port 80 gives phones an address without a
     number; if another program holds it, the system keeps working on the
-    fallback (D18).
+    fallback (D18). With `listen_host`, a port the server may not open there
+    counts as taken.
     """
-    if not port_in_use(host, port):
+    def usable(p: int) -> bool:
+        return not port_in_use(host, p) and (listen_host is None or can_listen(listen_host, p))
+
+    if usable(port):
         return port
-    if fallback and not port_in_use(host, fallback):
-        log.warning("port %s is used by another program; using %s", port, fallback)
+    if fallback and usable(fallback):
+        log.warning("port %s is not available (another program, or not allowed); using %s", port, fallback)
         return fallback
     raise LauncherError(f"Port {port} is used by another program. Close it or change 'port' in {CONFIG_NAME}.")
 
@@ -231,16 +274,115 @@ def wait_until(check, timeout: float, interval: float = 0.5) -> bool:
     return False
 
 
+def child_pids(pid: int) -> list[int]:
+    """All processes started by `pid`, their children too (macOS)."""
+    out = subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True).stdout
+    children = [int(x) for x in out.split()]
+    return children + [grandchild for child in children for grandchild in child_pids(child)]
+
+
 def kill_tree(pid: int) -> None:
-    subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, creationflags=NO_WINDOW)
+    if WINDOWS:
+        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, creationflags=NO_WINDOW)
+        return
+    for p in [pid, *child_pids(pid)]:  # listed first: killed children move to a new parent
+        try:
+            os.kill(p, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
 
 
 def is_python_process(pid: int) -> bool:
-    out = subprocess.run(
-        ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
-        capture_output=True, text=True, creationflags=NO_WINDOW,
-    ).stdout.lower()
+    if WINDOWS:
+        args = ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"]
+    else:
+        args = ["ps", "-p", str(pid), "-o", "comm="]
+    out = subprocess.run(args, capture_output=True, text=True, creationflags=NO_WINDOW).stdout.lower()
     return "python" in out
+
+
+def backup_drive_present(folder: Path) -> bool:
+    """A USB drive is E:\\ on Windows and /Volumes/<name> on a Mac; it may be unplugged."""
+    if WINDOWS or folder.parts[:2] != ("/", "Volumes") or len(folder.parts) < 3:
+        return bool(folder.anchor) and Path(folder.anchor).exists()
+    return os.path.ismount(Path(*folder.parts[:3]).resolve())  # the startup disk is a link to /
+
+
+def lock_file(lock) -> None:
+    """Raises OSError when another launcher holds the lock."""
+    if WINDOWS:
+        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def unlock_file(lock) -> None:
+    if WINDOWS:
+        msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+
+
+class DevToolsPipe:
+    """
+    Chrome on a Mac keeps running after its last window closes, so the end of
+    the browser process does not tell us the app window was closed. Instead we
+    ask the browser how many pages it has open, over a private pipe
+    (--remote-debugging-pipe: no network port, only this launcher can use it).
+    """
+
+    def __init__(self):
+        self._to_browser_r, self._to_browser = os.pipe()
+        self._from_browser, self._from_browser_w = os.pipe()
+        self._buffer = b""
+        self._next_id = 0
+
+    def child_setup(self) -> None:
+        """Runs in the browser process before it starts: Chrome expects the pipe on fds 3 and 4."""
+        read_end = fcntl.fcntl(self._to_browser_r, fcntl.F_DUPFD, 10)
+        write_end = fcntl.fcntl(self._from_browser_w, fcntl.F_DUPFD, 10)
+        os.dup2(read_end, 3)
+        os.dup2(write_end, 4)
+
+    def started(self) -> None:
+        os.close(self._to_browser_r)
+        os.close(self._from_browser_w)
+
+    def call(self, method: str, timeout: float = 10, **params) -> dict | None:
+        """The browser's answer, or None if it did not answer (closed or busy)."""
+        self._next_id += 1
+        request_id = self._next_id
+        try:
+            os.write(self._to_browser, json.dumps({"id": request_id, "method": method, "params": params}).encode() + b"\0")
+            deadline = time.monotonic() + timeout
+            while True:
+                while b"\0" in self._buffer:
+                    raw, _, self._buffer = self._buffer.partition(b"\0")
+                    answer = json.loads(raw)
+                    if answer.get("id") == request_id:
+                        return answer.get("result")
+                left = deadline - time.monotonic()
+                if left <= 0 or not select.select([self._from_browser], [], [], left)[0]:
+                    return None
+                data = os.read(self._from_browser, 65536)
+                if not data:
+                    return None
+                self._buffer += data
+        except (OSError, ValueError):
+            return None
+
+    def page_count(self) -> int | None:
+        result = self.call("Target.getTargets")
+        if result is None:
+            return None
+        return sum(1 for t in result.get("targetInfos", []) if t.get("type") == "page")
+
+    def close(self) -> None:
+        for fd in (self._to_browser, self._from_browser):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
 
 
 # --- The launcher ------------------------------------------------------------
@@ -257,19 +399,23 @@ class Launcher:
         self.https_port = 0  # 0 = no https this session
         self.state_file = cfg.run_dir / "launcher_state.json"
         self.profile_dir = cfg.run_dir / "browser-profile"
+        self.devtools: DevToolsPipe | None = None  # Mac only
+        self.no_pages_seen = 0
 
     # Environment for Django processes. Values here override .env.
     def django_env(self, *, as_app: bool) -> dict[str, str]:
         env = dict(os.environ)
         env.pop("PYTHONHOME", None)
         env.pop("PYTHONPATH", None)
-        if as_app and self.env_file.get("DB_APP_USER"):
-            env["DB_USER"] = self.env_file["DB_APP_USER"]
-            env["DB_PASSWORD"] = self.env_file.get("DB_APP_PASSWORD", "")
+        if as_app:
+            # Phones follow rms_launcher.json, also on a dev PC whose .env has no limited role.
             env["RMS_MOBILE_ACCESS"] = "1" if self.cfg.mobile_access else "0"
             env["RMS_HTTP_PORT"] = str(self.cfg.port)
             env["RMS_HTTPS_PORT"] = str(self.https_port)
             env["RMS_TLS_DIR"] = str(self.cfg.tls_dir)
+        if as_app and self.env_file.get("DB_APP_USER"):
+            env["DB_USER"] = self.env_file["DB_APP_USER"]
+            env["DB_PASSWORD"] = self.env_file.get("DB_APP_PASSWORD", "")
         else:
             env["DB_USER"] = self.env_file["DB_USER"]
             env["DB_PASSWORD"] = self.env_file["DB_PASSWORD"]
@@ -284,7 +430,7 @@ class Launcher:
     # --- PostgreSQL ---
 
     def pg(self, tool: str) -> Path:
-        return self.cfg.postgres_bin / f"{tool}.exe"
+        return self.cfg.postgres_bin / (f"{tool}.exe" if WINDOWS else tool)
 
     def postgres_running(self) -> bool:
         result = run([self.pg("pg_isready"), "-h", "localhost", "-p", self.env_file.get("DB_PORT", "5432")], timeout=15)
@@ -310,7 +456,7 @@ class Launcher:
             stderr=subprocess.DEVNULL, timeout=90, creationflags=NO_WINDOW,
         )
         if result.returncode != 0 or not wait_until(self.postgres_running, 30):
-            raise LauncherError("The database could not start. See logs\\postgres.log.")
+            raise LauncherError(f"The database could not start. See {Path('logs', 'postgres.log')}.")
         self.started_postgres = True
 
     def stop_postgres(self) -> None:
@@ -337,20 +483,20 @@ class Launcher:
         for args in (["migrate", "--noinput"], ["collectstatic", "--noinput"], ["ensure_fiscal_year", "--next"]):
             result = self.manage(*args)
             if result.returncode != 0:
-                raise LauncherError(f"Setup step '{args[0]}' failed. See logs\\launcher.log.")
+                raise LauncherError(f"Setup step '{args[0]}' failed. See {Path('logs', 'launcher.log')}.")
 
     def pick_https_port(self) -> int:
         """https for phones, or 0: without it the shop still works (no live camera scanner)."""
         if not (self.cfg.mobile_access and self.cfg.https_port):
             return 0
         try:
-            return pick_port(self.cfg.host, self.cfg.https_port, self.cfg.https_fallback_port)
+            return pick_port(self.cfg.host, self.cfg.https_port, self.cfg.https_fallback_port, self.cfg.listen_host)
         except LauncherError:
             log.warning("ports %s and %s are in use; phones get no https", self.cfg.https_port, self.cfg.https_fallback_port)
             return 0
 
     def start_server(self) -> None:
-        self.cfg.port = pick_port(self.cfg.host, self.cfg.port, self.cfg.fallback_port)
+        self.cfg.port = pick_port(self.cfg.host, self.cfg.port, self.cfg.fallback_port, self.cfg.listen_host)
         self.https_port = self.pick_https_port()
         rotate_log(self.cfg.run_dir / "server.log")
         self.server_log = open(self.cfg.run_dir / "server.log", "a", encoding="utf-8")
@@ -358,14 +504,14 @@ class Launcher:
         if self.https_port:
             args += [f"--https={self.cfg.listen_host}:{self.https_port}", f"--tls-dir={self.cfg.tls_dir}"]
         self.server = subprocess.Popen(
-            args, cwd=self.cfg.project_dir, env=self.django_env(as_app=True),
+            args, cwd=self.cfg.project_dir, env=self.django_env(as_app=True), stdin=subprocess.DEVNULL,
             stdout=self.server_log, stderr=subprocess.STDOUT, creationflags=NO_WINDOW,
         )
         self.state_file.write_text(json.dumps({"server_pid": self.server.pid, "port": self.cfg.port}), encoding="utf-8")
         if not wait_until(lambda: http_ready(self.cfg.url) or self.server.poll() is not None, 60):
-            raise LauncherError("The app server did not start in time. See logs\\server.log.")
+            raise LauncherError(f"The app server did not start in time. See {Path('logs', 'server.log')}.")
         if self.server.poll() is not None:
-            raise LauncherError("The app server stopped during start. See logs\\server.log.")
+            raise LauncherError(f"The app server stopped during start. See {Path('logs', 'server.log')}.")
         log.info("server ready at %s (pid %s)", self.cfg.url, self.server.pid)
 
     def stop_server(self) -> None:
@@ -384,12 +530,19 @@ class Launcher:
 
     def browser_exe(self) -> Path:
         candidates = [self.cfg.browser] if self.cfg.browser else []
-        candidates += [
-            rf"{os.environ.get('ProgramFiles', '')}\Google\Chrome\Application\chrome.exe",
-            rf"{os.environ.get('ProgramFiles(x86)', '')}\Google\Chrome\Application\chrome.exe",
-            rf"{os.environ.get('LOCALAPPDATA', '')}\Google\Chrome\Application\chrome.exe",
-            rf"{os.environ.get('ProgramFiles(x86)', '')}\Microsoft\Edge\Application\msedge.exe",
-        ]
+        if WINDOWS:
+            candidates += [
+                rf"{os.environ.get('ProgramFiles', '')}\Google\Chrome\Application\chrome.exe",
+                rf"{os.environ.get('ProgramFiles(x86)', '')}\Google\Chrome\Application\chrome.exe",
+                rf"{os.environ.get('LOCALAPPDATA', '')}\Google\Chrome\Application\chrome.exe",
+                rf"{os.environ.get('ProgramFiles(x86)', '')}\Microsoft\Edge\Application\msedge.exe",
+            ]
+        else:
+            for apps in (Path("/Applications"), Path.home() / "Applications"):
+                candidates += [
+                    str(apps / "Google Chrome.app" / "Contents" / "MacOS" / "Google Chrome"),
+                    str(apps / "Microsoft Edge.app" / "Contents" / "MacOS" / "Microsoft Edge"),
+                ]
         for c in candidates:
             if c and Path(c).exists():
                 return Path(c)
@@ -408,10 +561,38 @@ class Launcher:
         if self.cfg.kiosk_printing:
             args.append("--kiosk-printing")
         log.info("opening window: %s", args[0])
-        return subprocess.Popen(args)
+        if WINDOWS:
+            return subprocess.Popen(args)
+        if self.devtools:
+            self.devtools.close()
+        self.devtools = DevToolsPipe()
+        self.no_pages_seen = 0
+        browser = subprocess.Popen(
+            [*args, "--remote-debugging-pipe"], preexec_fn=self.devtools.child_setup, close_fds=False,
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        self.devtools.started()
+        return browser
+
+    def close_browser(self, browser: subprocess.Popen) -> None:
+        """Mac: the window is closed but Chrome is still running; quit it."""
+        if WINDOWS or browser.poll() is not None:
+            return
+        if self.devtools:
+            self.devtools.call("Browser.close", timeout=5)
+        try:
+            browser.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            kill_tree(browser.pid)
+        if self.devtools:
+            self.devtools.close()
+            self.devtools = None
 
     def profile_browser_pids(self) -> list[int]:
         """Browser processes using this app's profile (Chrome may hand a window to one)."""
+        if not WINDOWS:
+            out = subprocess.run(["pgrep", "-f", "--", re.escape(str(self.profile_dir))], capture_output=True, text=True).stdout
+            return [int(x) for x in out.split() if x.isdigit()]
         profile = str(self.profile_dir).replace("'", "''")
         script = (
             "Get-CimInstance Win32_Process -Filter \"Name='chrome.exe' or Name='msedge.exe'\" | "
@@ -429,6 +610,14 @@ class Launcher:
             kill_tree(pid)
 
     def window_open(self, browser: subprocess.Popen) -> bool:
+        if not WINDOWS:
+            if browser.poll() is not None:
+                return False
+            pages = self.devtools.page_count() if self.devtools else None
+            # No answer means busy (a print dialog, a long page): still open.
+            # Three checks in a row without pages, so a window that is still opening counts as open.
+            self.no_pages_seen = self.no_pages_seen + 1 if pages == 0 else 0
+            return self.no_pages_seen < 3
         if browser.poll() is None:
             return True
         return bool(self.profile_browser_pids())
@@ -478,7 +667,7 @@ class Launcher:
         ], env=env, timeout=1800)
         if result.returncode != 0:
             partial.unlink(missing_ok=True)
-            raise LauncherError("BACKUP FAILED: pg_dump did not finish. See logs\\launcher.log.")
+            raise LauncherError(f"BACKUP FAILED: pg_dump did not finish. See {Path('logs', 'launcher.log')}.")
         # Its output is the whole table of contents: thousands of lines, not worth logging.
         if run([self.pg("pg_restore"), "--list", partial], timeout=300, log_output=False).returncode != 0:
             partial.unlink(missing_ok=True)
@@ -488,7 +677,7 @@ class Launcher:
         apply_retention(cfg.backup_dir, cfg.keep_daily_days, cfg.keep_monthly_days)
 
         for extra in cfg.extra_backup_dirs:
-            if not extra.anchor or not Path(extra.anchor).exists():
+            if not backup_drive_present(extra):
                 log.info("extra backup folder not available (drive missing): %s", extra)
                 continue
             try:
@@ -514,7 +703,9 @@ class Launcher:
                 # Last session ended without its closing backup (power cut, PC switched off).
                 self.backup_quietly("no backup in the last 24 h")
             self.start_server()
-            self.wait_for_window_closed(self.open_window())
+            browser = self.open_window()
+            self.wait_for_window_closed(browser)
+            self.close_browser(browser)
         except LauncherError as exc:
             log.error("%s", exc)
             problems.append(str(exc))
@@ -600,7 +791,7 @@ def main() -> None:
     lock = open(cfg.run_dir / "launcher.lock", "a+")
     lock.seek(0)
     try:
-        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        lock_file(lock)
     except OSError:
         log.info("launcher already running; opening another window")
         launcher = Launcher(cfg)
@@ -620,7 +811,7 @@ def main() -> None:
         log.info("=== launcher exit ===")
     finally:
         lock.seek(0)
-        msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+        unlock_file(lock)
         lock.close()
 
 

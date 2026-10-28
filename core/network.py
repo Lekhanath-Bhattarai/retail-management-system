@@ -1,6 +1,6 @@
 """
 How phones on the shop Wi-Fi reach this PC (D18): its name address
-(http://<computer name>.local, answered by Windows itself, never changes) and its
+(http://<computer name>.local, answered by Windows or macOS itself, never changes) and its
 number address (http://192.168.x.x, works on every phone, may change).
 """
 
@@ -22,7 +22,7 @@ def lan_addresses() -> list[str]:
     """
     found = []
     try:
-        # Connecting a UDP socket sends nothing; it only asks Windows which
+        # Connecting a UDP socket sends nothing; it only asks the system which
         # address it would use for the default route (the router).
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.connect(("10.255.255.255", 1))
@@ -39,7 +39,7 @@ def lan_addresses() -> list[str]:
 
 def local_name() -> str | None:
     """'protocool.local': this PC's name on the Wi-Fi, if it is a valid one."""
-    name = socket.gethostname().lower()
+    name = socket.gethostname().lower().removesuffix(".local")  # a Mac's name already ends in .local
     return f"{name}.local" if re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?", name) else None
 
 
