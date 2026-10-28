@@ -26,7 +26,8 @@ D7–D12 in [PROJECT_NOTES.md](PROJECT_NOTES.md).
 ## Setup (development)
 
 1. Install PostgreSQL 18 and create the roles and database (run as the
-   PostgreSQL superuser):
+   PostgreSQL superuser). Or skip this step and use the
+   [database in Docker](#development-database-in-docker):
 
    ```powershell
    psql -U postgres -h localhost -v db_name=rms_dev -v owner_password=... -v app_password=... -f scripts/db/create_roles.sql
@@ -67,6 +68,36 @@ D7–D12 in [PROJECT_NOTES.md](PROJECT_NOTES.md).
    **Cashier** or **Manager** group. The owner is the superuser.
 
 To start over on a dev machine: `scripts/dev/reset_dev_db.ps1`.
+
+## Development database in Docker
+
+The same PostgreSQL as production (18.6, C.UTF-8, data checksums, the `rms_owner` and
+`rms_app` roles) on every developer PC, Windows or Mac, without installing PostgreSQL.
+Only the database runs in Docker; the app runs as usual. Development only: the shop PC
+does not use Docker (D27 in [PROJECT_NOTES.md](PROJECT_NOTES.md)).
+
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and start it.
+2. In `.env`: `DB_NAME=rms_dev`, `DB_HOST=127.0.0.1` (not `localhost`: on Windows that
+   tries IPv6 first, which Docker does not answer, and hangs), `DB_PORT=5434` (so it never
+   clashes with a PostgreSQL already installed on 5432, or production on 5433), and a
+   `DB_SUPERUSER_PASSWORD`.
+3. Build the database with demo data (asks for the owner login's password):
+
+   ```powershell
+   .\scripts\dev\reset_docker_db.ps1      # Mac: ./scripts/dev/reset_docker_db.sh
+   ```
+
+   Run it again whenever you want to start over. Add the real product list with
+   `manage.py load_price_lists` as in step 4 above.
+
+Day to day: `docker compose up -d --wait` starts the database (Docker Desktop also starts
+it by itself), `docker compose stop` stops it; the data is kept until the next reset. Then
+run the app (`manage.py runserver`) and the tests as usual. `docker compose logs db` shows
+the database log. To go back to your own PostgreSQL, set `DB_HOST` and `DB_PORT` back in
+`.env`.
+
+The desktop launcher starts its own PostgreSQL from `-PgBin`/`-PgData`; for the Docker
+database, use `manage.py runserver` instead.
 
 ## Desktop app (RetailManagement.exe)
 

@@ -310,6 +310,19 @@ words, so "90 degree" is one word. The fields are normalised by PostgreSQL
 (`regexp_replace` with the same patterns), so stored names never change; ranking uses the
 normalised name too. About 50 ms for the slowest search on the 522 products.
 
+### D27 — Docker for the development database only (2026-10-28)
+Development happens on Windows and on a Mac, which had different PostgreSQL versions
+(18 vs Homebrew 17). `compose.yaml` runs `postgres:18.6`, the production version, made
+like `install_production.ps1` does (builtin C.UTF-8, data checksums) with the roles from
+`scripts/db/create_roles.sql`, on 127.0.0.1:5434 (`DB_HOST=127.0.0.1`: on Windows,
+`localhost` tries ::1 first and that connection hangs). Python stays outside Docker: the
+packages are pinned in `requirements.txt`, and tests and `runserver` keep working the same.
+Production is **not** in Docker: on Windows Home it needs Docker Desktop and WSL2 (heavy,
+slow to start), the ledger would live inside a hidden virtual machine (harder to back up
+to USB, lost if Docker Desktop is reset), and phone access (D18, D22) needs the PC's own
+addresses, ports 80/443 and certificate, which Docker's network hides. `.gitattributes`
+keeps `*.sh` at LF so the scripts run on the Mac and in Docker from a Windows checkout.
+
 ## Requirements status
 
 **Confirmed:** Inventory management is needed (owner's original request).
