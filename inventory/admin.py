@@ -48,15 +48,27 @@ class ProductAdmin(admin.ModelAdmin):
         "is_active",
     )
     list_filter = ("category", "unit", "is_active")
-    search_fields = ("sku", "barcode", "name", "brand", "model_number")
+    search_fields = ("sku", "barcode", "vendor_code", "name", "brand", "model_number")
     readonly_fields = ("current_stock", "created_at", "updated_at")
     inlines = [StockMovementInline]
 
     def get_readonly_fields(self, request, obj=None):
         fields = list(super().get_readonly_fields(request, obj))
-        if obj is not None and obj.stock_movements.exists():
-            fields.append("unit")  # locked once stock history exists (DB trigger enforces too)
+        if obj is not None:
+            fields.append("sku")  # fixed once saved (D28, DB trigger enforces too)
+            if obj.barcode:
+                fields.append("barcode")
+            if obj.stock_movements.exists():
+                fields.append("unit")  # locked once stock history exists (DB trigger enforces too)
         return fields
+
+    def save_model(self, request, obj, form, change):
+        from .services import create_product, update_product
+
+        if change:
+            update_product(obj, changed_by=request.user)
+        else:
+            create_product(obj, created_by=request.user)
     fieldsets = (
         (
             "Product Identification",
@@ -64,6 +76,8 @@ class ProductAdmin(admin.ModelAdmin):
                 "fields": (
                     "name",
                     "sku",
+                    "barcode",
+                    "vendor_code",
                     "category",
                     "brand",
                     "model_number",

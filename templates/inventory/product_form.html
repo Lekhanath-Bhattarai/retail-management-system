@@ -5,8 +5,12 @@
 {% block content %}
 <div class="mx-auto max-w-2xl rounded-lg border border-slate-200 bg-white p-8 shadow-sm">
     <div class="mb-6">
-        <h1 class="text-xl font-bold text-slate-900">{% if is_edit %}Edit Product: {{ product.name }}{% else %}Add New Product{% endif %}</h1>
+        <h1 class="text-xl font-bold text-slate-900">{% if is_edit %}Edit Product: {{ product.name }}{% elif source %}Add Another Size{% else %}Add New Product{% endif %}</h1>
+        {% if source %}
+        <p class="mt-1 text-sm text-slate-600">Filled in from <a href="{% url 'inventory:product_detail' source.pk %}" class="font-medium text-blue-600 hover:underline">{{ source.name }}</a> ({{ source.sku }}). Change the size in the name and the prices; a new SKU number is given.</p>
+        {% else %}
         <p class="mt-1 text-sm text-slate-600">Enter product details, pricing, and stock thresholds.</p>
+        {% endif %}
     </div>
 
     <form method="post" class="space-y-4">
@@ -24,19 +28,35 @@
                 {{ form.name }}
                 {{ form.name.errors }}
             </div>
+            {% if is_edit %}
             <div>
-                <label class="block text-sm font-medium text-slate-700">SKU / Product Code{% if is_edit %} *{% endif %}</label>
-                {{ form.sku }}
-                <p class="mt-1 text-xs text-slate-500">{{ form.sku.help_text }}</p>
-                {{ form.sku.errors }}
+                <span class="block text-sm font-medium text-slate-700">SKU / Product Code</span>
+                <p class="mt-1 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm font-semibold text-slate-900">{{ product.sku }}</p>
+                <p class="mt-1 text-xs text-slate-500">Fixed: a SKU cannot be changed once saved.</p>
             </div>
+            {% else %}
+            <div>
+                <label class="block text-sm font-medium text-slate-700" for="{{ form.sku_name.id_for_label }}">{{ form.sku_name.label }}</label>
+                {{ form.sku_name }}
+                <p class="mt-1 text-xs text-slate-500">{{ form.sku_name.help_text }}</p>
+                {{ form.sku_name.errors }}
+            </div>
+            {% endif %}
         </div>
 
-        <div>
-            <label class="block text-sm font-medium text-slate-700">Barcode</label>
-            <div class="mt-1 flex gap-2">{{ form.barcode }}</div>
-            <p class="mt-1 text-xs text-slate-500">{{ form.barcode.help_text }}</p>
-            {{ form.barcode.errors }}
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+                <label class="block text-sm font-medium text-slate-700">Barcode</label>
+                <div class="mt-1 flex gap-2">{{ form.barcode }}</div>
+                <p class="mt-1 text-xs text-slate-500">{{ form.barcode.help_text }}</p>
+                {{ form.barcode.errors }}
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-slate-700" for="{{ form.vendor_code.id_for_label }}">Vendor Code</label>
+                {{ form.vendor_code }}
+                <p class="mt-1 text-xs text-slate-500">Optional. The supplier's code; searching it finds this item.</p>
+                {{ form.vendor_code.errors }}
+            </div>
         </div>
 
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">

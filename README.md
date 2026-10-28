@@ -280,6 +280,16 @@ Details: D22.
 - **Category:** type to search; if it does not exist yet, choose **+ Add category "…"**
   and it is created and selected on the spot (managers and owner). Details: D19 in
   [PROJECT_NOTES.md](PROJECT_NOTES.md).
+- **SKU:** type only a name part (e.g. RIJALCO) or leave it empty; the system adds a
+  running number that is never used twice (RIJALCO-1021). The SKU cannot be changed once
+  saved, and a barcode cannot be changed once filled in (D28).
+- **Vendor code:** optional, the supplier's own code. Searching it finds the item; it is
+  shown only when filled in.
+- **A new size of a product:** open the product and press **+ Add Another Size**: the form
+  comes filled in; change the size in the name and the prices.
+- **Prices went up:** search the products in the product list (e.g. "berger"), press
+  **Change Prices**, type e.g. 5 (%), check the preview, press Apply. The same page sets
+  selling = cost + markup for dealer price lists.
 
 ## Selling at the counter
 

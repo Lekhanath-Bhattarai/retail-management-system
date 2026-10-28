@@ -96,6 +96,7 @@ def pos_search(request):
             "id": product.pk,
             "name": product.name,
             "sku": product.sku,
+            "vendor_code": product.vendor_code,
             "brand": product.brand,
             "unit": product.unit,
             "price": f"{product.selling_price:.2f}",

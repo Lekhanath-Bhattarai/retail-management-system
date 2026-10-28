@@ -1,9 +1,10 @@
 """
 Product search, the same on every screen (POS, products, dashboard, stock movements,
-bills): every word typed must match the name, SKU, barcode, brand or model number,
-in any order ("tee 110 single" finds "Rijalco Single Tee 110 mm"). Closest first:
-the exact code, then names with more of the words as whole words ("nipple 1/2" puts
-1/2" before 1-1/2"), then names starting with the text, then the rest by name.
+bills): every word typed must match the name, SKU, barcode, vendor code (D28), brand or
+model number, in any order ("tee 110 single" finds "Rijalco Single Tee 110 mm"). Closest
+first: the exact code (SKU, barcode or vendor code), then names with more of the words as
+whole words ("nipple 1/2" puts 1/2" before 1-1/2"), then names starting with the text,
+then the rest by name.
 Sizes match however they are written (D26): "40mm" finds "40 mm", "90 degree" finds
 "90°", "1/2 inch" finds 1/2".
 """
@@ -14,7 +15,7 @@ from django.db.models import Case, CharField, F, Func, IntegerField, Q, QuerySet
 from django.db.models.functions import Lower
 from django.db.models.lookups import Contains, Regex, StartsWith
 
-FIELDS = ("name", "sku", "barcode", "brand", "model_number")
+FIELDS = ("name", "sku", "barcode", "vendor_code", "brand", "model_number")
 MAX_QUERY_LENGTH = 100
 # A whole word in a name: after the start, a space, ( or ", and before the end, a space, ) or ".
 WORD_BEFORE = r'(^|[[:space:]("])'
@@ -88,7 +89,8 @@ def search_products(products: QuerySet, q: str) -> QuerySet:
         )
     return products.annotate(
         search_exact_code=Case(
-            When(Q(sku__iexact=q) | Q(barcode__iexact=q), then=Value(0)), default=Value(1), output_field=IntegerField()
+            When(Q(sku__iexact=q) | Q(barcode__iexact=q) | Q(vendor_code__iexact=q), then=Value(0)),
+            default=Value(1), output_field=IntegerField(),
         ),
         search_whole_words=whole_words,
         search_name_start=Case(When(StartsWith(name, normalize(q)), then=Value(0)), default=Value(1), output_field=IntegerField()),

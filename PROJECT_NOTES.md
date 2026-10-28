@@ -137,7 +137,8 @@ A product answers to its **SKU** (the shop's own code, exactly one), its **barco
   or active old code (any case). Form message first (`services.code_owner`), then the
   trigger `inventory_product_codes_check()` (serialized by an advisory lock), and
   `verify_integrity` checks it. A scan can never find two products.
-- **SKU editable any time, also after sales** (owner's choice; a lock was tried and
+- **Superseded by D28 (2026-10-28): the SKU is now fixed once saved.** Before that:
+  SKU editable any time, also after sales (owner's choice; a lock was tried and
   dropped). The trigger `inventory_product_sku_change()` logs every change in
   `inventory_productskuhistory` (append-only, with the Django user; also for changes
   made outside the app) and keeps the old SKU as an active old code.
@@ -322,6 +323,35 @@ slow to start), the ledger would live inside a hidden virtual machine (harder to
 to USB, lost if Docker Desktop is reset), and phone access (D18, D22) needs the PC's own
 addresses, ports 80/443 and certificate, which Docker's network hides. `.gitattributes`
 keeps `*.sh` at LF so the scripts run on the Mac and in Docker from a Windows checkout.
+
+### D28 — Fixed codes, vendor code, new sizes, price changes (2026-10-28)
+The owner's rules once the real product list (937 items) was in:
+- **SKU fixed once saved; barcode fixed once filled in** (an empty barcode may be filled
+  in once, e.g. scanned later). Trigger `inventory_product_fixed_codes()` (migration
+  inventory 0007) refuses any other change from any writer; `update_product`, the form
+  (SKU shown read-only, barcode disabled) and the admin (read-only) say so first. A wrong
+  code is fixed by turning the product off and adding it again. Old codes and the SKU log
+  of D17 stay for changes made before this.
+- **SKU = name part + running number.** The add form asks only for an optional *SKU name*
+  (e.g. RIJALCO; empty = the first word of the product name); `auto_sku()` adds the next
+  number of `inventory_product_sku_seq` and skips any number already at the end of a code
+  under any name, so a number is never used twice. Full SKUs can still come from code
+  (`create_product(product)` with `sku` set), e.g. imports and tests.
+- **Vendor code** (`Product.vendor_code`): the supplier's own code, optional, not unique
+  (several items may share one), never a scan code. Searched like the other codes
+  (an exact vendor code ranks first), shown in the search pop-ups, the product list and
+  the product page only when filled in.
+- **Add another size**: the product page's button opens the add form filled in from that
+  product (`?copy=<id>`: name, SKU name, category, brand, unit, prices, description; not
+  barcode, vendor code or stock); the new size gets its own number.
+- **Price changes**: *Change Prices* on the product list works on the products the list
+  shows (its search and filters): raise or lower selling and/or cost price by % and/or
+  Rs, or set selling = cost + markup, rounded up to paisa / 1 / 5 / 10 Rs, with box and
+  carton prices moving in the same proportion. A preview first, then Apply: one
+  transaction, every row audited. Prices of 0 (not set) stay 0. A new supplier list:
+  type it into `_price_list_data.py`, then `load_price_lists --update-prices --dry-run`
+  to see the changes and without `--dry-run` to save them (selling lists set the selling
+  price; dealer lists set the cost and keep the markup).
 
 ## Requirements status
 

@@ -5,14 +5,15 @@ are the final guarantee, these give clear error messages first.
 """
 
 import re
-from decimal import Decimal
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import connection
+from django.db.models import Q
 from django.db.models.functions import Now
 
 from core.db import ledger_transaction, set_audit_user
-from core.numbers import ZERO_QTY, is_whole, parse_money, parse_quantity
+from core.numbers import MONEY_PLACES, ZERO_MONEY, ZERO_QTY, is_whole, parse_money, parse_quantity
 
 from .models import Product, ProductOldCode, ProductPack, StockMovement
 
@@ -68,24 +69,38 @@ def remove_old_code(old_code: ProductOldCode, *, removed_by=None) -> None:
         raise ValidationError("This old code was already removed.")
 
 
-def auto_sku(name: str) -> str:
+def sku_name_part(text: str) -> str:
+    """'Rijalco cpvc' -> 'RIJALCOCPVC': the name part of a SKU, English letters and digits only."""
+    return re.sub(r"[^A-Z0-9]", "", (text or "").upper())[:SKU_PREFIX_MAX_LENGTH]
+
+
+def sku_name_of(sku: str) -> str:
+    """'RIJALCO-1012' -> 'RIJALCO' (for a new size of the same product)."""
+    return sku_name_part(re.sub(r"-\d+$", "", sku or ""))
+
+
+def auto_sku(name: str, name_part: str = "") -> str:
     """
-    A SKU for a product saved without one (D17): the first word of the name
-    that has English letters, plus a running number, e.g. PHILIPS-1001.
-    Names without English letters (e.g. Nepali) get ITEM-1001.
+    A new product's SKU (D17, D28): a name part plus a running number, e.g. PHILIPS-1001.
+    The name part is the one typed, else the first word of the product name that has
+    English letters; names without English letters (e.g. Nepali) get ITEM. The number
+    comes from inventory_product_sku_seq and is never used twice, whatever the name part:
+    numbers already at the end of any code are skipped.
     """
-    prefix = "ITEM"
-    for word in name.split():
-        cleaned = re.sub(r"[^A-Z0-9]", "", word.upper())
-        if re.search(r"[A-Z]", cleaned):
-            prefix = cleaned[:SKU_PREFIX_MAX_LENGTH]
-            break
+    prefix = sku_name_part(name_part)
+    if not prefix:
+        prefix = next((p for p in map(sku_name_part, name.split()) if re.search(r"[A-Z]", p)), "ITEM")
     while True:
         with connection.cursor() as cursor:
             cursor.execute("SELECT nextval('inventory_product_sku_seq')")
-            sku = f"{prefix}-{cursor.fetchone()[0]}"
-        # Skip numbers someone already typed by hand (SKU, barcode or old code).
-        if code_owner(sku) is None:
+            number = cursor.fetchone()[0]
+        ends_with_number = rf"-0*{number}$"
+        used = (
+            Product.objects.filter(Q(sku__regex=ends_with_number) | Q(barcode__regex=ends_with_number)).exists()
+            or ProductOldCode.objects.filter(code__regex=ends_with_number).exists()
+        )
+        sku = f"{prefix}-{number}"
+        if not used and code_owner(sku) is None:
             return sku
 
 
@@ -178,14 +193,20 @@ def record_movement(
     return movement
 
 
-def create_product(product: Product, *, opening_stock: Decimal = ZERO_QTY, created_by=None) -> Product:
-    """Save a new product and, if given, its opening stock as the first ledger row."""
+def create_product(
+    product: Product, *, opening_stock: Decimal = ZERO_QTY, created_by=None, sku_name: str = ""
+) -> Product:
+    """
+    Save a new product and, if given, its opening stock as the first ledger row.
+    Without a SKU it gets one: `sku_name` (or the first word of its name) plus a
+    running number. The SKU is fixed from then on (D28).
+    """
     if opening_stock and opening_stock > ZERO_QTY:
         validate_quantity_for_unit(product, opening_stock)
     with ledger_transaction():
         set_audit_user(getattr(created_by, "pk", None))
         if not (product.sku or "").strip():
-            product.sku = auto_sku(product.name)
+            product.sku = auto_sku(product.name, sku_name)
         product.save()
         if opening_stock and opening_stock > ZERO_QTY:
             insert_movement(
@@ -200,9 +221,15 @@ def create_product(product: Product, *, opening_stock: Decimal = ZERO_QTY, creat
 
 
 def update_product(product: Product, *, changed_by=None) -> Product:
-    """Save edits to product details. Stock is never touched here."""
+    """Save edits to product details. Stock is never touched here; SKU and barcode are fixed (D28)."""
     if not product._state.adding and product.pk:
-        original_unit = Product.objects.values_list("unit", flat=True).get(pk=product.pk)
+        original_unit, original_sku, original_barcode = Product.objects.values_list(
+            "unit", "sku", "barcode"
+        ).get(pk=product.pk)
+        if (product.sku or "").strip().upper() != original_sku:
+            raise ValidationError(f"The SKU {original_sku} is fixed; it cannot be changed.")
+        if original_barcode and (product.barcode or "").strip() != original_barcode:
+            raise ValidationError(f"The barcode {original_barcode} is fixed; it cannot be changed.")
         if original_unit != product.unit and product.stock_movements.exists():
             raise ValidationError(
                 "The unit cannot be changed after the product has stock history. "
@@ -244,3 +271,71 @@ def turn_off_pack(pack: ProductPack, *, changed_by=None) -> None:
         set_audit_user(getattr(changed_by, "pk", None))
         pack.is_active = False
         pack.save(update_fields=["is_active", "updated_at"])
+
+
+# --- Price changes (D28): a supplier raises prices, or a markup on dealer prices ----
+
+PRICE_TARGETS = {"selling": "Selling price", "cost": "Cost price", "both": "Selling and cost price"}
+ROUND_UP_TO = {"": "No rounding (paisa)", "1": "Whole rupees", "5": "Nearest 5 up", "10": "Nearest 10 up"}
+
+
+def _round_up(value: Decimal, step: str) -> Decimal:
+    if not step:
+        return value.quantize(MONEY_PLACES, rounding=ROUND_HALF_UP)
+    unit = Decimal(step)
+    return ((value / unit).to_integral_value(rounding=ROUND_CEILING) * unit).quantize(MONEY_PLACES)
+
+
+def new_prices(product: Product, *, mode: str, percent: Decimal, amount: Decimal, target: str, round_to: str):
+    """
+    (new selling, new cost) for one product, without saving.
+    mode "change": the chosen price(s) + percent% + amount (e.g. +5% when a supplier raises prices).
+    mode "markup": selling = cost + percent% + amount; cost stays.
+    A price of 0 means "not set yet" and stays 0 (markup needs a cost price).
+    """
+    factor = 1 + percent / 100
+    selling, cost = product.selling_price, product.cost_price
+    if mode == "markup":
+        if cost:
+            selling = _round_up(cost * factor + amount, round_to)
+    else:
+        if target in ("selling", "both") and selling:
+            selling = _round_up(selling * factor + amount, round_to)
+        if target in ("cost", "both") and cost:
+            cost = _round_up(cost * factor + amount, round_to)
+    if selling < ZERO_MONEY or cost < ZERO_MONEY:
+        raise ValidationError(f"{product.name} would get a price below 0. Use a smaller decrease.")
+    return selling, cost
+
+
+def change_prices(
+    products, *, mode: str, percent, amount, target: str = "selling", round_to: str = "",
+    packs: bool = True, changed_by=None,
+) -> int:
+    """
+    Change the prices of many products at once, all or nothing; every change is audited.
+    With `packs`, each selling unit (box, ctn...) moves with its product's selling price
+    in the same proportion, so a pack discount is kept. Returns how many products changed.
+    """
+    percent = Decimal(str(percent or 0))
+    amount = Decimal(str(amount or 0))
+    if mode not in ("change", "markup") or target not in PRICE_TARGETS or round_to not in ROUND_UP_TO:
+        raise ValidationError("Choose what to change.")
+    changed = 0
+    with ledger_transaction():
+        set_audit_user(getattr(changed_by, "pk", None))
+        for product in Product.objects.select_for_update().filter(pk__in=[p.pk for p in products]).order_by("pk"):
+            selling, cost = new_prices(product, mode=mode, percent=percent, amount=amount, target=target, round_to=round_to)
+            if (selling, cost) == (product.selling_price, product.cost_price):
+                continue
+            if packs and selling != product.selling_price:
+                for pack in product.packs.filter(is_active=True):
+                    if product.selling_price:
+                        pack.selling_price = _round_up(pack.selling_price * selling / product.selling_price, round_to)
+                    else:
+                        pack.selling_price = _round_up(pack.contains * selling, round_to)
+                    pack.save(update_fields=["selling_price", "updated_at"])
+            product.selling_price, product.cost_price = selling, cost
+            product.save(update_fields=["selling_price", "cost_price", "updated_at"])
+            changed += 1
+    return changed

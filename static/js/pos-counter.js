@@ -230,7 +230,7 @@
           }));
           return "<li role=\"option\" id=\"pos-suggest-" + i + "\" data-i=\"" + i + "\" class=\"pos-suggest-row" + (p.in_stock ? "" : " pos-suggest-out") + "\">" +
             "<span class=\"pos-suggest-text\"><span class=\"pos-name\">" + mark(p.name) + "</span>" +
-            "<span class=\"pos-muted pos-mono\">" + esc(p.sku) + (p.brand ? " · " + esc(p.brand) : "") + " · " +
+            "<span class=\"pos-muted pos-mono\">" + esc(p.sku) + (p.vendor_code ? " · " + esc(p.vendor_code) : "") + (p.brand ? " · " + esc(p.brand) : "") + " · " +
             "<span class=\"" + (p.in_stock ? "pos-ok" : "pos-bad") + "\">Stock " + esc(p.stock) + " " + esc(p.unit) + "</span></span></span>" +
             "<span class=\"pos-add-buttons\">" + units.map(function (u) {
               return "<button type=\"button\" tabindex=\"-1\" class=\"pos-btn pos-btn-add\" data-i=\"" + i + "\" data-pack=\"" + u.pack + "\"" +

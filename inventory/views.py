@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -9,6 +9,7 @@ from django.db.models.fields import DecimalField
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.http import urlencode
 from django.views.decorators.http import require_POST
 
 from barcodes.products import find_product
@@ -57,37 +58,45 @@ def dashboard(request):
     return render(request, "inventory/dashboard.html", context)
 
 
-@login_required
-@permission_required("inventory.view_product")
-def product_list(request):
+FILTERS = ("q", "category", "stock", "status")
+
+
+def filtered_products(params):
+    """The products the product list shows for these filters (search, category, stock, status)."""
     qs = Product.objects.select_related("category")
-
-    q = clean_query(request.GET.get("q", ""))
-    category_id = request.GET.get("category", "").strip()
-    stock_status = request.GET.get("stock", "").strip()
-    active_filter = request.GET.get("status", "active").strip()
-
+    active_filter = params.get("status", "active").strip()
     if active_filter == "active":
         qs = qs.filter(is_active=True)
     elif active_filter == "inactive":
         qs = qs.filter(is_active=False)
-
-    if q:
-        # A scanned (or exactly typed) barcode / SKU opens that product.
-        scanned = find_product(q)
-        if scanned:
-            return redirect("inventory:product_detail", pk=scanned.pk)
-    qs = search_products(qs, q)
-
+    qs = search_products(qs, clean_query(params.get("q", "")))
+    category_id = params.get("category", "").strip()
     if category_id.isdigit():
         qs = qs.filter(category_id=int(category_id))
-
+    stock_status = params.get("stock", "").strip()
     if stock_status == "low":
         qs = qs.filter(current_stock__lte=F("reorder_threshold"))
     elif stock_status == "out":
         qs = qs.filter(current_stock=Decimal("0.000"))
     elif stock_status == "in_stock":
         qs = qs.filter(current_stock__gt=Decimal("0.000"))
+    return qs
+
+
+@login_required
+@permission_required("inventory.view_product")
+def product_list(request):
+    q = clean_query(request.GET.get("q", ""))
+    category_id = request.GET.get("category", "").strip()
+    stock_status = request.GET.get("stock", "").strip()
+    active_filter = request.GET.get("status", "active").strip()
+
+    if q:
+        # A scanned (or exactly typed) barcode / SKU opens that product.
+        scanned = find_product(q)
+        if scanned:
+            return redirect("inventory:product_detail", pk=scanned.pk)
+    qs = filtered_products(request.GET)
 
     paginator = Paginator(qs, 50)
     page_number = request.GET.get("page")
@@ -103,8 +112,81 @@ def product_list(request):
         "selected_stock": stock_status,
         "selected_status": active_filter,
         "total_matching": paginator.count,
+        "filters_query": urlencode({k: v for k, v in request.GET.items() if k in FILTERS}),
     }
     return render(request, "inventory/product_list.html", context)
+
+
+PRICE_PREVIEW_ROWS = 100
+
+
+@login_required
+@permission_required("inventory.change_product")
+def price_change(request):
+    """
+    Change the prices of the products the product list shows (its filters come along),
+    e.g. Berger +5% after a supplier price rise, or selling = cost + 15% (D28).
+    First a preview of the new prices, then Apply.
+    """
+    params = request.POST if request.method == "POST" else request.GET
+    products = list(filtered_products(params))
+    filters = {k: params.get(k, "") for k in FILTERS}
+    choice = {
+        "mode": params.get("mode", "change"),
+        "target": params.get("target", "selling"),
+        "percent": params.get("percent", "").strip(),
+        "amount": params.get("amount", "").strip(),
+        "round_to": params.get("round_to", ""),
+        "packs": params.get("packs", "on" if "mode" not in params else "") == "on",
+    }
+    preview, error = [], ""
+    if choice["percent"] or choice["amount"]:
+        try:
+            percent = parse_signed(choice["percent"], "Percent")
+            amount = parse_signed(choice["amount"], "Amount")
+            if request.method == "POST" and params.get("apply") == "1":
+                changed = services.change_prices(
+                    products, mode=choice["mode"], percent=percent, amount=amount, target=choice["target"],
+                    round_to=choice["round_to"], packs=choice["packs"], changed_by=request.user,
+                )
+                messages.success(request, f"New prices saved for {changed} product(s).")
+                return redirect(f"{reverse('inventory:product_list')}?{urlencode(filters)}")
+            for product in products:
+                selling, cost = services.new_prices(
+                    product, mode=choice["mode"], percent=percent, amount=amount,
+                    target=choice["target"], round_to=choice["round_to"],
+                )
+                if (selling, cost) != (product.selling_price, product.cost_price):
+                    preview.append((product, selling, cost))
+        except ValidationError as exc:
+            error = " ".join(exc.messages)
+    category = filters["category"]
+    return render(request, "inventory/price_change.html", {
+        "products_count": len(products),
+        "filters": filters,
+        "filters_query": urlencode(filters),
+        "category": Category.objects.filter(pk=category).first() if category.isdigit() else None,
+        "choice": choice,
+        "preview": preview[:PRICE_PREVIEW_ROWS],
+        "preview_count": len(preview),
+        "preview_rows": PRICE_PREVIEW_ROWS,
+        "error": error,
+        "targets": services.PRICE_TARGETS,
+        "round_options": services.ROUND_UP_TO,
+    })
+
+
+def parse_signed(raw: str, label: str) -> Decimal:
+    """'5', '-2.5', '' -> Decimal; a clear message otherwise."""
+    if not raw:
+        return Decimal("0")
+    try:
+        value = Decimal(raw)
+    except InvalidOperation:
+        raise ValidationError(f"{label}: type a number, e.g. 5 or -5.") from None
+    if not value.is_finite() or abs(value) > 1_000_000:
+        raise ValidationError(f"{label}: type a number, e.g. 5 or -5.")
+    return value
 
 
 @login_required
@@ -117,6 +199,7 @@ def product_search(request):
         {
             "name": product.name,
             "sku": product.sku,
+            "vendor_code": product.vendor_code,
             "brand": product.brand,
             "unit": product.unit,
             "price": f"{product.selling_price:.2f}",
@@ -160,6 +243,10 @@ def product_detail(request, pk):
 @login_required
 @permission_required("inventory.add_product")
 def product_create(request):
+    # "Add another size": ?copy=<id> fills the form from that product (D28).
+    source = None
+    if request.GET.get("copy", "").isdigit():
+        source = Product.objects.filter(pk=request.GET["copy"]).first()
     if request.method == "POST":
         form = ProductForm(request.POST)
         if form.is_valid():
@@ -167,19 +254,27 @@ def product_create(request):
                 form.save(commit=False),
                 opening_stock=form.cleaned_data.get("opening_stock") or Decimal("0.000"),
                 created_by=request.user,
+                sku_name=form.cleaned_data.get("sku_name", ""),
             )
             messages.success(
                 request,
                 f"Product '{product.name}' ({product.sku}) created successfully.",
             )
             return redirect("inventory:product_detail", pk=product.pk)
+    elif source:
+        form = ProductForm(initial={
+            "name": source.name, "sku_name": services.sku_name_of(source.sku), "category": source.category_id,
+            "brand": source.brand, "model_number": source.model_number, "unit": source.unit,
+            "cost_price": source.cost_price, "selling_price": source.selling_price,
+            "reorder_threshold": source.reorder_threshold, "description": source.description, "is_active": True,
+        })
     else:
         form = ProductForm()
 
     return render(
         request,
         "inventory/product_form.html",
-        {"form": form, "is_edit": False},
+        {"form": form, "is_edit": False, "source": source},
     )
 
 
