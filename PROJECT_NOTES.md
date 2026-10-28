@@ -295,7 +295,7 @@ per counter, serial/warranty tracking, Nepali (BS) date display, data import as 
 feature (the owner's price lists are code instead: `manage.py load_price_lists`, loaded into
 production 2026-10-27; the owner's Excel copy is only their backup, never read by the app.
 Each product records its PDF page (`SOURCE_PAGE`); `manage.py price_list_workbook` writes
-`Price_List_Sources.xlsx` next to the page images in `C:\RMS\documents\price-lists`), PostgreSQL as a Windows service (only needed for several counter PCs),
+one Excel list with a Page column, kept with the PDF in `C:\RMS\documents\price-lists`), PostgreSQL as a Windows service (only needed for several counter PCs),
 encrypted off-site backup copy.
 
 **Needs a screen change (not done, screens frozen):** hide cost/profit from cashiers
