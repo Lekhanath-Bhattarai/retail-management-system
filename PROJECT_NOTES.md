@@ -300,6 +300,16 @@ Not confirmed with the IRD or an auditor: whether a non-tax delivery note from u
 software is acceptable to the local tax office. The chalan is kept clearly separate from
 the tax invoice for that reason.
 
+### D26 — Sizes match however they are written (2026-10-28)
+Owner asked for "90 degree" to find "90°" and "40mm" to find "40 mm". `inventory/search.py`
+brings the words typed and the product fields to one spelling before comparing
+(`SPELLINGS`): degree/deg → °, inch → ", meter/mtr → m, sq mm → sqmm, and a number
+followed by a unit standing alone (mm, cm, m, ft, kg, g, ml, l, ltr, w, kw, v, a, amp,
+mah, core) loses the space. The query is normalised as a whole before it is split into
+words, so "90 degree" is one word. The fields are normalised by PostgreSQL
+(`regexp_replace` with the same patterns), so stored names never change; ranking uses the
+normalised name too. About 50 ms for the slowest search on the 522 products.
+
 ## Requirements status
 
 **Confirmed:** Inventory management is needed (owner's original request).
