@@ -15,6 +15,8 @@ CHAINS = [
     ("sale_line", "sales_salelineitem"),
     ("sale_void", "sales_salevoid"),
     ("payment", "sales_payment"),
+    ("sale_return", "sales_salereturn"),
+    ("sale_return_line", "sales_salereturnline"),
     ("audit_log", "core_auditlog"),
 ]
 
@@ -108,6 +110,19 @@ def check_bill_numbers(report: IntegrityReport) -> None:
             )
         if counter != high:
             report.problems.append(f"[bill numbers] FY {code}: counter is {counter} but last bill is {high}")
+    for code, count, low, high, counter in _rows(
+        """
+        SELECT fy.code, count(r.id), min(r.return_seq), max(r.return_seq), max(ds.last_value)
+          FROM core_fiscalyear fy
+          JOIN sales_salereturn r ON r.fiscal_year_id = fy.id
+          LEFT JOIN core_documentsequence ds ON ds.fiscal_year_id = fy.id AND ds.name = 'return'
+         GROUP BY fy.code
+        """
+    ):
+        if low != 1 or high != count or counter != high:
+            report.problems.append(
+                f"[return numbers] FY {code}: {count} returns numbered {low}..{high}, counter {counter}"
+            )
 
 
 def check_app_role(report: IntegrityReport) -> None:

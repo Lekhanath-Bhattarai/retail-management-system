@@ -18,14 +18,14 @@ from django.utils.http import urlencode
 from django.views.decorators.http import require_POST
 
 from barcodes.products import find_product
-from core.numbers import ZERO_MONEY
+from core.numbers import ZERO_MONEY, money
 from core.roles import permission_required
 from inventory.models import Product
 from inventory.search import clean_query, search_products, word_match
 
 from . import counter, customers, services
 from .chalan import amount_in_words, bs_date
-from .models import Customer, Payment, Sale, SaleLineItem
+from .models import Customer, Payment, Sale, SaleLineItem, SaleReturn, SaleReturnLine
 
 logger = logging.getLogger(__name__)
 
@@ -292,7 +292,7 @@ def sale_detail(request, pk):
     sale = get_object_or_404(
         Sale.objects.with_payment_status()
         .select_related("cashier", "void")
-        .prefetch_related("items__product"),
+        .prefetch_related("items__product", "returns__lines__sale_line__product"),
         pk=pk,
     )
     issued = timezone.localtime(sale.created_at)
@@ -304,8 +304,80 @@ def sale_detail(request, pk):
         # Printed twice: the customer takes one, the shop keeps the signed one.
         "copies": ["Customer Copy", "Shop Copy"],
         "print_now": request.GET.get("print") == "1",
+        "returns": sale.returns.all(),
     }
     return render(request, "sales/sale_detail.html", context)
+
+
+@login_required
+@permission_required("sales.add_salereturn")
+def sale_return(request, pk):
+    """Return or replace items of one bill (D31): the bill stays as it is."""
+    sale = get_object_or_404(Sale.objects.with_payment_status().select_related("void"), pk=pk)
+    if sale.is_voided:
+        messages.error(request, f"Bill #{sale.bill_number} is voided: nothing can be returned on it.")
+        return redirect("sales:sale_detail", pk=sale.pk)
+    items = list(sale.items.select_related("product"))
+    done = services.returned_quantities(sale)
+    values = services.line_values(sale, items)
+    for item in items:
+        contains = item.sold_unit_contains if item.sold_unit else 1
+        item.left = (item.quantity - done[item.pk]) / contains
+        item.paid_each = values[item.pk] / item.bill_quantity
+        item.typed = request.POST.get(f"qty_{item.pk}", "")  # kept when the form comes back with an error
+        item.condition_typed = request.POST.get(f"condition_{item.pk}", "")
+    kind = request.POST.get("kind", SaleReturn.Kind.RETURN)
+    if request.method == "POST":
+        lines = [
+            services.ReturnLine(item.pk, request.POST.get(f"qty_{item.pk}", ""), request.POST.get(f"condition_{item.pk}", ""))
+            for item in items
+        ]
+        try:
+            sale_return = services.process_return(
+                sale=sale, kind=kind, lines=lines, reason=request.POST.get("reason", ""),
+                processed_by=request.user, refund_method=request.POST.get("refund_method", ""),
+            )
+        except ValidationError as exc:
+            _error_messages(request, exc)
+        except DatabaseError as exc:
+            logger.exception("Return refused by database")
+            messages.error(request, f"The database refused this, nothing was saved: {str(exc).splitlines()[0]}")
+        else:
+            refunded = f" Refund NPR {sale_return.refund_amount} by {sale_return.get_refund_method_display()}." \
+                if sale_return.refund_amount else ""
+            messages.success(request, f"{sale_return.get_kind_display()} {sale_return.return_number} saved.{refunded}")
+            return redirect(f"{reverse('sales:return_detail', args=[sale_return.pk])}?print=1")
+    return render(request, "sales/sale_return.html", {
+        "sale": sale,
+        "items": items,
+        "kind": kind,
+        "reason": request.POST.get("reason", ""),
+        "kinds": SaleReturn.Kind.choices,
+        "conditions": SaleReturnLine.Condition.choices,
+        "payment_methods": Payment.Method.choices,
+        "default_refund": "" if sale.payment_method_at_sale == Sale.PaymentMethod.CREDIT else sale.payment_method_at_sale,
+    })
+
+
+@login_required
+@permission_required("sales.view_sale")
+def return_detail(request, pk):
+    """The printed return or replacement slip, customer and shop copy."""
+    sale_return = get_object_or_404(
+        SaleReturn.objects.select_related("sale", "processed_by").prefetch_related("lines__sale_line__product"), pk=pk
+    )
+    issued = timezone.localtime(sale_return.created_at)
+    value = sum((line.amount for line in sale_return.lines.all()), ZERO_MONEY)
+    return render(request, "sales/return_detail.html", {
+        "sale_return": sale_return,
+        "sale": sale_return.sale,
+        "issued": issued,
+        "bs_date": bs_date(issued.date()),
+        "value": value,
+        "off_udharo": value - sale_return.refund_amount,
+        "copies": ["Customer Copy", "Shop Copy"],
+        "print_now": request.GET.get("print") == "1",
+    })
 
 
 @login_required
@@ -438,6 +510,12 @@ def pos_customer(request):
 
 
 def _calculate_period_metrics(sales_qs):
+    """
+    Figures for the bills in sales_qs, less what came back on them (D31): returned
+    goods' value comes off revenue; goods returned in good condition come off the
+    cost of goods (they are back in stock); a replacement written off adds the
+    cost of the good item given.
+    """
     agg = sales_qs.aggregate(
         revenue=Coalesce(Sum("total_amount"), ZERO_MONEY),
         discounts=Coalesce(Sum("discount_amount"), ZERO_MONEY),
@@ -450,13 +528,25 @@ def _calculate_period_metrics(sales_qs):
     cogs = SaleLineItem.objects.filter(sale__in=sales_qs).aggregate(
         total_cost=Coalesce(Sum(cost_expr), ZERO_MONEY)
     )["total_cost"]
+    return_lines = SaleReturnLine.objects.filter(sale_return__sale__in=sales_qs)
+    line_cost = ExpressionWrapper(
+        F("quantity") * F("sale_line__unit_cost_price"), output_field=DecimalField(max_digits=14, decimal_places=2)
+    )
+    back = return_lines.aggregate(
+        returned=Coalesce(Sum("amount"), ZERO_MONEY),
+        restocked=Coalesce(Sum(line_cost, filter=Q(condition=SaleReturnLine.Condition.GOOD)), ZERO_MONEY),
+        written_off=Coalesce(Sum(line_cost, filter=Q(condition=SaleReturnLine.Condition.WRITE_OFF)), ZERO_MONEY),
+    )
+    revenue = agg["revenue"] - back["returned"]
+    cogs = money(cogs - back["restocked"] + back["written_off"])
 
     return {
-        "revenue": agg["revenue"],
+        "revenue": revenue,
+        "returned": back["returned"],
         "discounts": agg["discounts"],
         "bill_count": agg["bill_count"],
         "cogs": cogs,
-        "gross_profit": agg["revenue"] - cogs,
+        "gross_profit": revenue - cogs,
     }
 
 

@@ -380,6 +380,33 @@ product already has (also a turned-off one, which it says how to find), compared
 it is spelled (`search.same_name`: case, spaces and the D26 size spellings, so "110mm" =
 "110 mm"). A product's own unchanged name is not checked, so older duplicates can still be
 edited. Imports skip existing names already (`load_price_lists`).
+
+### D31 — Returns and warranty replacements on a bill (2026-10-29)
+A void cancels a whole bill and puts all its stock back: right for a bill made by
+mistake, wrong when one item of several comes back. Now:
+- **The bill never changes.** A `SaleReturn` (RET-<FY>-<6 digits>, gapless, own counter
+  `return`) with `SaleReturnLine`s points at bill lines; both append-only and chained
+  (`sale_return`, `sale_return_line`). Managers and owner (`sales.add_salereturn`).
+- **Return**: per line a quantity in the bill's unit and a condition. *Good*: SALE_RETURN
+  movement, back in stock. *Damaged*: SALE_RETURN then DAMAGED, so stock is unchanged but
+  the ledger shows both. The value is what the line was paid: its total less its share of
+  the bill discount (`line_values`; parts of a line add up to it exactly). The bill now
+  counts for `total − returned`: a credit bill owes less; money already paid beyond that is
+  refunded (Payment kind RETURN, negative, by the method chosen).
+- **Warranty replacement**: a REPLACEMENT movement takes the good item out of stock; the
+  faulty one never enters stock: *claim from supplier* or *written off*. No money moves.
+  The claim itself (what the supplier sends back) is received as a normal stock purchase.
+- **Database rules** (`sales_sale_problems`, sales 0005): a return is written in one
+  transaction with its lines, movements and refund; return lines match their bill line,
+  product, movement type and quantity; never more returned than sold; returns' refunds
+  equal the RETURN payments; payments within `0..total − returned` (equal for paid bills);
+  a voided bill has no returns, and a bill with returns cannot be voided.
+- **Shown**: on the bill (list of slips, net total), a printed slip (customer and shop
+  copy), the khata statement (value off, refund back on), customer totals and Reports
+  (revenue less returns; good returns come off the cost of goods, replacements written off
+  add the cost of the item given).
+- **Not done**: serial numbers and warranty periods (the counter decides), tracking open
+  supplier claims, the VAT credit note (handwritten with the VAT bill, if one was issued).
 ## Requirements status
 
 **Confirmed:** Inventory management is needed (owner's original request).
@@ -396,7 +423,7 @@ spreadsheet; unit conversions.
 
 **Done:** Credit and partial payments; a partial amount is received on the customer's account (D29).
 
-**Deferred:** Returns/exchanges (credit notes), suppliers and purchases, day-end close
+**Deferred:** Suppliers and purchases, day-end close
 per counter, serial/warranty tracking, Nepali (BS) date display, data import as an app
 feature (the owner's price lists are code instead: `manage.py load_price_lists`, loaded into
 production 2026-10-27; the owner's Excel copy is only their backup, never read by the app.

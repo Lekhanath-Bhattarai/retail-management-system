@@ -54,12 +54,18 @@ class SaleQuerySet(models.QuerySet):
 
     def with_payment_status(self):
         """
-        Annotate amount_paid and current_payment_method (the same rule as
-        Sale.payment_method, computed in SQL so lists can filter on it).
+        Annotate amount_paid, amount_returned and current_payment_method (the
+        same rules as on Sale, computed in SQL so lists can filter on them).
         """
         paid = (
             Payment.objects.filter(sale=OuterRef("pk"))
             .values("sale")
+            .annotate(total=Sum("amount"))
+            .values("total")
+        )
+        returned = (
+            SaleReturnLine.objects.filter(sale_return__sale=OuterRef("pk"))
+            .values("sale_return__sale")
             .annotate(total=Sum("amount"))
             .values("total")
         )
@@ -70,13 +76,17 @@ class SaleQuerySet(models.QuerySet):
         )
         qs = self.annotate(
             amount_paid=Coalesce(Subquery(paid), Value(Decimal("0.00")), output_field=models.DecimalField(**MONEY)),
+            amount_returned=Coalesce(
+                Subquery(returned), Value(Decimal("0.00")), output_field=models.DecimalField(**MONEY)
+            ),
             settled_via=Subquery(last_settlement),
         )
         return qs.annotate(
             current_payment_method=Case(
                 When(~Q(payment_method_at_sale=Sale.PaymentMethod.CREDIT), then=F("payment_method_at_sale")),
                 When(void__isnull=False, then=Value(Sale.PaymentMethod.CREDIT)),
-                When(amount_paid__gte=F("total_amount"), settled_via__isnull=False, then=F("settled_via")),
+                When(amount_paid__gte=F("total_amount") - F("amount_returned"), settled_via__isnull=False,
+                     then=F("settled_via")),
                 default=Value(Sale.PaymentMethod.CREDIT),
                 output_field=models.CharField(),
             )
@@ -182,10 +192,27 @@ class Sale(ChainedRecord):
         self.__dict__["amount_paid"] = value
 
     @property
+    def amount_returned(self) -> Decimal:
+        """What the goods returned on this bill were worth (D31); the customer no longer owes it."""
+        if "amount_returned" in self.__dict__:
+            return self.__dict__["amount_returned"]
+        return SaleReturnLine.objects.filter(sale_return__sale=self).aggregate(
+            total=Coalesce(Sum("amount"), Decimal("0.00")))["total"]
+
+    @amount_returned.setter
+    def amount_returned(self, value):
+        self.__dict__["amount_returned"] = value
+
+    @property
+    def net_total(self) -> Decimal:
+        """The bill total less what was returned."""
+        return self.total_amount - self.amount_returned
+
+    @property
     def amount_due(self) -> Decimal:
         if self.is_voided:
             return Decimal("0.00")
-        return self.total_amount - self.amount_paid
+        return self.net_total - self.amount_paid
 
     @property
     def payment_method(self) -> str:
@@ -309,17 +336,113 @@ class SaleVoid(ChainedRecord):
         return f"Void of {self.sale.bill_number}"
 
 
+class SaleReturn(ChainedRecord):
+    """
+    Goods coming back on a bill after the sale (D31). The bill itself never changes.
+
+    RETURN: the customer gives items back and is owed their value: refunded, or
+    taken off what a credit bill still owes. REPLACEMENT: a faulty item is swapped
+    for a good one under warranty; no money moves.
+
+    return_number / return_seq come from a gapless per-fiscal-year counter
+    (trigger sales_salereturn_assign_number): RET-<FY>-<6 digits>.
+    """
+
+    class Kind(models.TextChoices):
+        RETURN = "RETURN", "Return"
+        REPLACEMENT = "REPLACEMENT", "Warranty replacement"
+
+    fiscal_year = models.ForeignKey(FiscalYear, on_delete=models.PROTECT, related_name="sale_returns")
+    return_seq = models.PositiveIntegerField(db_default=0, editable=False)
+    return_number = models.CharField(max_length=64, unique=True, db_default="", editable=False)
+    sale = models.ForeignKey(Sale, on_delete=models.PROTECT, related_name="returns")
+    kind = models.CharField(max_length=12, choices=Kind.choices)
+    processed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="sale_returns")
+    reason = models.CharField(max_length=255)
+    refund_amount = models.DecimalField(
+        **MONEY, help_text="Money given back with this return. Less than the goods' value when a credit bill still owed it."
+    )
+    refund_method = models.CharField(max_length=10, choices=PaymentMethod.choices, blank=True)
+    created_at = models.DateTimeField(db_default=Now(), editable=False)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["fiscal_year", "return_seq"], name="sales_return_fy_seq_uniq"),
+            models.CheckConstraint(condition=Q(reason__regex=r"\S"), name="sales_return_reason_required"),
+            models.CheckConstraint(
+                condition=(
+                    Q(refund_amount=0, refund_method="")
+                    | Q(kind="RETURN", refund_amount__gt=0, refund_method__in=PaymentMethod.values)
+                ),
+                name="sales_return_refund_valid",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.get_kind_display()} {self.return_number} on {self.sale.bill_number}"
+
+
+class SaleReturnLine(ChainedRecord):
+    """
+    One bill line in a return. `quantity` is in the product's own unit, like the
+    bill line's. A good return puts the goods back in stock (SALE_RETURN); a
+    damaged one is also written off (DAMAGED), so the ledger shows both. A
+    replacement takes the good item out of stock (REPLACEMENT); the faulty one never
+    enters it, it is claimed from the supplier or written off.
+    """
+
+    class Condition(models.TextChoices):
+        GOOD = "GOOD", "Good: back in stock"
+        DAMAGED = "DAMAGED", "Damaged: written off"
+        CLAIM = "CLAIM", "Faulty: claim from supplier"
+        WRITE_OFF = "WRITE_OFF", "Faulty: written off"
+
+    sale_return = models.ForeignKey(SaleReturn, on_delete=models.PROTECT, related_name="lines")
+    sale_line = models.ForeignKey(SaleLineItem, on_delete=models.PROTECT, related_name="return_lines")
+    quantity = models.DecimalField(**QTY)
+    amount = models.DecimalField(**MONEY, help_text="Value of the goods returned (0 for a replacement).")
+    condition = models.CharField(max_length=10, choices=Condition.choices)
+    stock_movement = models.OneToOneField(StockMovement, on_delete=models.PROTECT, related_name="return_line")
+    damage_movement = models.OneToOneField(
+        StockMovement, on_delete=models.PROTECT, null=True, blank=True, related_name="damaged_return_line"
+    )
+    created_at = models.DateTimeField(db_default=Now(), editable=False)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="sales_return_line_qty_positive"),
+            models.CheckConstraint(condition=Q(amount__gte=0), name="sales_return_line_amount_non_negative"),
+            models.CheckConstraint(
+                condition=(Q(condition="DAMAGED", damage_movement__isnull=False)
+                           | (~Q(condition="DAMAGED") & Q(damage_movement__isnull=True))),
+                name="sales_return_line_damage_movement",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.sale_return.return_number}: {self.quantity} of {self.sale_line}"
+
+    @property
+    def bill_quantity(self) -> Decimal:
+        """The quantity in the unit the bill line was sold in (boxes for a box line)."""
+        line = self.sale_line
+        return self.quantity / line.sold_unit_contains if line.sold_unit else self.quantity
+
+
 class Payment(ChainedRecord):
     """
     Money received (positive) or refunded (negative) for a bill. The sum of a
-    bill's payments is checked by the database: never above the bill total,
-    equal to it for non-credit bills, and zero after a void.
+    bill's payments is checked by the database: never above the bill total less
+    returns, equal to it for non-credit bills, and zero after a void.
     """
 
     class Kind(models.TextChoices):
         SALE = "SALE", "Paid at counter"
         SETTLEMENT = "SETTLEMENT", "Credit settlement"
         REFUND = "REFUND", "Refund on void"
+        RETURN = "RETURN", "Refund on return"
 
     Method = PaymentMethod
 
@@ -336,8 +459,10 @@ class Payment(ChainedRecord):
         indexes = [models.Index(fields=["-received_at"], name="sales_payment_time_idx")]
         constraints = [
             models.CheckConstraint(
-                condition=(Q(kind="REFUND", amount__lt=0) | (~Q(kind="REFUND") & Q(amount__gt=0))),
-                name="sales_payment_sign_matches_kind",
+                condition=(
+                    Q(kind__in=["REFUND", "RETURN"], amount__lt=0) | (~Q(kind__in=["REFUND", "RETURN"]) & Q(amount__gt=0))
+                ),
+                name="sales_payment_sign_matches_kind_v2",
             ),
             models.CheckConstraint(
                 condition=Q(method__in=PaymentMethod.values), name="sales_payment_method_valid"

@@ -19,7 +19,7 @@ from inventory.services import insert_movement, save_pack
 
 from . import counter, customers, services
 from .chalan import amount_in_words, bs_date
-from .models import CounterCart, CounterCartLine, Customer, Payment, Sale, SaleLineItem
+from .models import CounterCart, CounterCartLine, Customer, Payment, Sale, SaleLineItem, SaleReturn
 
 
 class CheckoutTests(TestCase):
@@ -764,6 +764,211 @@ class CustomerStatementTests(TransactionTestCase):
         )
         self.assertEqual(rows[3].sales, [first, second])
         self.assertEqual(rows[-1].balance, self.customer().due)
+
+
+class ReturnTests(TestCase):
+    """Returns and warranty replacements on one line of a bill; the bill never changes (D31)."""
+
+    def setUp(self):
+        self.manager = make_user("Manager")
+        self.tv = make_product(stock="5", price="36500.00", cost="31500.00", name="LED TV 43")
+        self.microwave = make_product(stock="3", price="12000.00", cost="9500.00", name="Microwave 20 L")
+        self.pipe = make_product(stock="50", price="300.00", cost="220.00", name="CPVC Pipe 1 inch")
+
+    def bill(self, *pairs, **kwargs):
+        kwargs.setdefault("payment_method", "CASH")
+        return services.checkout(
+            cashier=self.manager, checkout_token=uuid.uuid4(),
+            lines=[services.CartLine(product.pk, Decimal(qty)) for product, qty in pairs], **kwargs,
+        )
+
+    def line(self, sale, product):
+        return sale.items.get(product=product)
+
+    def act(self, sale, kind, *lines, refund_method="", reason="Came back"):
+        return services.process_return(
+            sale=sale, kind=kind, reason=reason, processed_by=self.manager, refund_method=refund_method,
+            lines=[services.ReturnLine(self.line(sale, product).pk, Decimal(qty), condition)
+                   for product, qty, condition in lines],
+        )
+
+    def stock(self, product):
+        product.refresh_from_db()
+        return product.current_stock
+
+    def test_warranty_replacement_touches_only_the_tv(self):
+        sale = self.bill((self.tv, "1"), (self.microwave, "1"))
+        replacement = self.act(sale, "REPLACEMENT", (self.tv, "1", "CLAIM"), reason="Screen faulty")
+        fy = sale.fiscal_year.code
+        self.assertEqual(replacement.return_number, f"RET-{fy}-000001")
+        self.assertEqual((self.stock(self.tv), self.stock(self.microwave)), (Decimal("3.000"), Decimal("2.000")))
+        self.assertEqual((replacement.refund_amount, sale.amount_due, sale.net_total),
+                         (Decimal("0.00"), Decimal("0.00"), sale.total_amount))
+        self.assertEqual(sale.stock_movements.get(movement_type="REPLACEMENT").quantity_change, Decimal("-1.000"))
+        self.assertTrue(verify_all().ok, verify_all().problems)
+
+    def test_good_pipes_come_back_in_stock_and_are_refunded(self):
+        sale = self.bill((self.pipe, "10"), payment_method="ESEWA")
+        sale_return = self.act(sale, "RETURN", (self.pipe, "3", "GOOD"), refund_method="ESEWA")
+        self.assertEqual(self.stock(self.pipe), Decimal("43.000"))
+        self.assertEqual(sale_return.refund_amount, Decimal("900.00"))
+        self.assertEqual(sale.payments.get(kind="RETURN").amount, Decimal("-900.00"))
+        self.assertEqual((sale.net_total, sale.amount_paid, sale.amount_due),
+                         (Decimal("2100.00"), Decimal("2100.00"), Decimal("0.00")))
+        self.assertTrue(verify_all().ok, verify_all().problems)
+
+    def test_damaged_return_is_written_off_but_shown_in_the_ledger(self):
+        sale = self.bill((self.pipe, "10"))
+        self.act(sale, "RETURN", (self.pipe, "2", "DAMAGED"), refund_method="CASH")
+        self.assertEqual(self.stock(self.pipe), Decimal("40.000"))
+        types = list(self.pipe.stock_movements.order_by("chain_seq").values_list("movement_type", "quantity_change"))
+        self.assertEqual(types[-2:], [("SALE_RETURN", Decimal("2.000")), ("DAMAGED", Decimal("-2.000"))])
+        self.assertTrue(verify_all().ok, verify_all().problems)
+
+    def test_refund_takes_off_the_share_of_the_discount_and_parts_add_up(self):
+        sale = self.bill((self.pipe, "3"), (self.microwave, "1"), discount="1230")  # 900 + 12000 - 1230
+        values = services.line_values(sale, sale.items.all())
+        self.assertEqual(sum(values.values()), sale.total_amount)
+        refunds = [self.act(sale, "RETURN", (self.pipe, "1", "GOOD"), refund_method="CASH").refund_amount
+                   for _ in range(3)]
+        self.assertEqual(sum(refunds), values[self.line(sale, self.pipe).pk])
+        self.assertEqual(refunds[0], Decimal("271.40"))  # 300 less its share of the discount (9.53 %)
+        self.assertTrue(verify_all().ok, verify_all().problems)
+
+    def test_credit_bill_owes_less_and_refunds_only_what_was_paid_beyond(self):
+        sale = self.bill((self.pipe, "10"), payment_method="CREDIT", customer_phone="9800000000")
+        first = self.act(sale, "RETURN", (self.pipe, "2", "GOOD"))
+        self.assertEqual((first.refund_amount, sale.amount_due), (Decimal("0.00"), Decimal("2400.00")))
+        services.settle_credit(sale=sale, received_by=self.manager, method="CASH", amount="2000")
+        with self.assertRaisesRegex(ValidationError, "refunded"):
+            self.act(sale, "RETURN", (self.pipe, "3", "GOOD"))  # 900 back but only 400 still owed
+        second = self.act(sale, "RETURN", (self.pipe, "3", "GOOD"), refund_method="CASH")
+        self.assertEqual((second.refund_amount, sale.amount_due), (Decimal("500.00"), Decimal("0.00")))
+        self.assertTrue(verify_all().ok, verify_all().problems)
+
+    def test_boxes_are_returned_in_boxes(self):
+        box = save_pack(self.pipe, name="bundle", contains="5", selling_price="1400")
+        sale = services.checkout(
+            cashier=self.manager, checkout_token=uuid.uuid4(), payment_method="CASH",
+            lines=[services.CartLine(self.pipe.pk, Decimal("2"), unit_name="bundle", unit_contains=box.contains)],
+        )
+        sale_return = self.act(sale, "RETURN", (self.pipe, "1", "GOOD"), refund_method="CASH")
+        self.assertEqual((sale_return.lines.get().quantity, sale_return.refund_amount), (Decimal("5.000"), Decimal("1400.00")))
+        self.assertEqual(self.stock(self.pipe), Decimal("45.000"))
+
+    def test_limits(self):
+        sale = self.bill((self.pipe, "10"), (self.tv, "1"))
+        self.act(sale, "RETURN", (self.pipe, "8", "GOOD"), refund_method="CASH")
+        with self.assertRaisesRegex(ValidationError, "only 2"):
+            self.act(sale, "RETURN", (self.pipe, "3", "GOOD"), refund_method="CASH")
+        with self.assertRaisesRegex(ValidationError, "only 2"):
+            self.act(sale, "REPLACEMENT", (self.pipe, "3", "CLAIM"))
+        with self.assertRaisesRegex(ValidationError, "Choose what happens"):
+            self.act(sale, "RETURN", (self.tv, "1", "CLAIM"), refund_method="CASH")
+        with self.assertRaisesRegex(ValidationError, "Choose how"):
+            self.act(sale, "RETURN", (self.tv, "1", "GOOD"))
+        with self.assertRaisesRegex(ValidationError, "why"):
+            self.act(sale, "RETURN", (self.tv, "1", "GOOD"), refund_method="CASH", reason=" ")
+        with self.assertRaisesRegex(ValidationError, "cannot be voided"):
+            services.void_sale(sale=sale, voided_by=self.manager)
+        voided = self.bill((self.pipe, "1"))
+        services.void_sale(sale=voided, voided_by=self.manager)
+        with self.assertRaisesRegex(ValidationError, "voided"):
+            self.act(voided, "RETURN", (self.pipe, "1", "GOOD"), refund_method="CASH")
+        self.assertEqual(SaleReturn.objects.count(), 1)
+
+    def test_replacement_needs_a_good_one_in_stock(self):
+        sale = self.bill((self.tv, "5"))
+        with self.assertRaisesRegex(ValidationError, "Insufficient stock"):
+            self.act(sale, "REPLACEMENT", (self.tv, "1", "WRITE_OFF"))
+
+    def test_database_refuses_a_return_without_its_refund_or_stock(self):
+        sale = self.bill((self.pipe, "10"))
+        with self.assertRaises(IntegrityError), ledger_transaction():
+            SaleReturn.objects.create(fiscal_year=sale.fiscal_year, sale=sale, kind="RETURN", processed_by=self.manager,
+                                      reason="forged", refund_amount=Decimal("300"), refund_method="CASH")
+        sale_return = self.act(sale, "RETURN", (self.pipe, "1", "GOOD"), refund_method="CASH")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            SaleReturn.objects.filter(pk=sale_return.pk).update(reason="changed")
+
+
+class ReturnScreenTests(TestCase):
+    def setUp(self):
+        self.cashier = make_user("Cashier")
+        self.manager = make_user("Manager")
+        self.tv = make_product(stock="5", price="36500.00", cost="31500.00", name="LED TV 43")
+        self.pipe = make_product(stock="50", price="300.00", cost="220.00", name="CPVC Pipe 1 inch")
+        self.sale = services.checkout(
+            cashier=self.cashier, checkout_token=uuid.uuid4(), payment_method="CASH",
+            lines=[services.CartLine(self.tv.pk, Decimal("1")), services.CartLine(self.pipe.pk, Decimal("10"))],
+        )
+        self.url = reverse("sales:sale_return", args=[self.sale.pk])
+
+    def line(self, product):
+        return self.sale.items.get(product=product).pk
+
+    def test_only_managers_take_returns(self):
+        self.client.force_login(self.cashier)
+        self.assertNotContains(self.client.get(reverse("sales:sale_detail", args=[self.sale.pk])), self.url)
+        self.client.post(self.url, {"kind": "RETURN", f"qty_{self.line(self.pipe)}": "1", "reason": "x"})
+        self.assertFalse(SaleReturn.objects.exists())
+
+    def test_pipes_returned_from_the_screen_and_slip_printed(self):
+        self.client.force_login(self.manager)
+        self.assertContains(self.client.get(reverse("sales:sale_detail", args=[self.sale.pk])), self.url)
+        self.assertContains(self.client.get(self.url), "CPVC Pipe 1 inch")
+        response = self.client.post(self.url, {
+            "kind": "RETURN", "reason": "Extra pipes", "refund_method": "CASH",
+            f"qty_{self.line(self.pipe)}": "3", f"condition_{self.line(self.pipe)}": "GOOD",
+            f"qty_{self.line(self.tv)}": "", f"condition_{self.line(self.tv)}": "GOOD",
+        }, follow=True)
+        sale_return = SaleReturn.objects.get()
+        self.assertRedirects(response, reverse("sales:return_detail", args=[sale_return.pk]) + "?print=1")
+        self.assertContains(response, "RETURN SLIP")
+        self.assertContains(response, "Refunded by Cash")
+        self.assertContains(response, self.sale.bill_number)
+        detail = self.client.get(reverse("sales:sale_detail", args=[self.sale.pk]))
+        self.assertContains(detail, sale_return.return_number)
+        self.assertNotContains(detail, "Void Bill")
+
+    def test_replacement_from_the_screen(self):
+        self.client.force_login(self.manager)
+        response = self.client.post(self.url, {
+            "kind": "REPLACEMENT", "reason": "Screen faulty",
+            f"qty_{self.line(self.tv)}": "1", f"condition_{self.line(self.tv)}": "CLAIM",
+        }, follow=True)
+        self.assertContains(response, "WARRANTY REPLACEMENT")
+        self.assertContains(response, "Faulty: claim from supplier")
+        self.tv.refresh_from_db()
+        self.assertEqual(self.tv.current_stock, Decimal("3.000"))
+
+    def test_a_mistake_keeps_what_was_typed(self):
+        self.client.force_login(self.manager)
+        response = self.client.post(self.url, {
+            "kind": "RETURN", "reason": "Extra pipes",
+            f"qty_{self.line(self.pipe)}": "11", f"condition_{self.line(self.pipe)}": "GOOD",
+        })
+        self.assertContains(response, "only 10")
+        self.assertContains(response, 'value="11"')
+        self.assertContains(response, 'value="Extra pipes"')
+        self.assertFalse(SaleReturn.objects.exists())
+
+    def test_return_shows_on_the_customer_statement_and_reports(self):
+        sale = services.checkout(
+            cashier=self.cashier, checkout_token=uuid.uuid4(), payment_method="CREDIT", customer_phone="9800000000",
+            lines=[services.CartLine(self.pipe.pk, Decimal("10"))],
+        )
+        services.process_return(sale=sale, kind="RETURN", reason="Extra", processed_by=self.manager,
+                                lines=[services.ReturnLine(sale.items.get().pk, "4", "GOOD")])
+        rows = customers.statement(sale.customer).rows
+        self.assertEqual([(r.debit, r.credit, r.balance) for r in rows][-1],
+                         (Decimal("0.00"), Decimal("1200.00"), Decimal("1800.00")))
+        self.assertEqual(customers.with_totals().get(pk=sale.customer_id).due, Decimal("1800.00"))
+        self.client.force_login(self.manager)
+        report = self.client.get(reverse("sales:sales_report")).context["today"]
+        self.assertEqual(report["returned"], Decimal("1200.00"))
+        self.assertEqual(report["revenue"], Decimal("36500.00") + Decimal("3000.00") + Decimal("1800.00"))
+        self.assertEqual(report["cogs"], Decimal("31500.00") + Decimal("2200.00") + Decimal("1320.00"))
 
 
 class ChalanTests(TestCase):

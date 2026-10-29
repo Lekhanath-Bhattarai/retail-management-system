@@ -175,7 +175,7 @@ def record_movement(
 ) -> StockMovement:
     """Record a manual stock movement (opening, purchase, adjustment, damage, return)."""
     if movement_type in StockMovement.SALE_LINKED_TYPES:
-        raise ValidationError("Sale and reversal movements are created only by the POS.")
+        raise ValidationError("Sale, reversal, return and replacement movements are created only with a bill.")
     quantity_change = Decimal(str(quantity_change))
     with ledger_transaction():
         set_audit_user(getattr(performed_by, "pk", None))

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ sale_return.return_number }} — {{ shop_name }}{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/chalan.css' %}">
+{% if print_now %}<script src="{% static 'js/chalan-print.js' %}"></script>{% endif %}
+<div class="no-print mb-6 flex flex-wrap items-center justify-between gap-4">
+    <a href="{% url 'sales:sale_detail' sale.pk %}" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+        &larr; Bill {{ sale.bill_number }}
+    </a>
+    <button onclick="window.print()" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500">
+        Print Slip (2 copies)
+    </button>
+</div>
+
+{% for copy in copies %}{% include "sales/_return_slip.html" %}{% endfor %}
+{% endblock %}

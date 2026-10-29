@@ -101,7 +101,8 @@
                     <span class="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 font-semibold text-emerald-800">Paid · {{ sale.get_payment_method_display }}</span>
                     {% endif %}
                 </td>
-                <td class="whitespace-nowrap px-4 py-3 text-right text-slate-900">NPR {{ sale.total_amount|floatformat:2 }}</td>
+                <td class="whitespace-nowrap px-4 py-3 text-right text-slate-900">NPR {{ sale.total_amount|floatformat:2 }}
+                    {% if sale.amount_returned > 0 %}<div class="text-xs text-slate-500">returned {{ sale.amount_returned|floatformat:2 }}</div>{% endif %}</td>
                 <td class="whitespace-nowrap px-4 py-3 text-right text-slate-700">NPR {{ sale.amount_paid|floatformat:2 }}</td>
                 <td class="whitespace-nowrap px-4 py-3 text-right font-bold {% if sale.amount_due > 0 %}text-amber-700{% else %}text-slate-400{% endif %}">
                     NPR {{ sale.amount_due|floatformat:2 }}
@@ -167,8 +168,8 @@
             <tr>
                 <th class="px-3 py-2">Date (BS / AD)</th>
                 <th class="px-3 py-2">Details</th>
-                <th class="px-3 py-2 text-right">Charged</th>
-                <th class="px-3 py-2 text-right">Paid / Cancelled</th>
+                <th class="px-3 py-2 text-right">Adds to Due</th>
+                <th class="px-3 py-2 text-right">Takes off Due</th>
                 <th class="px-3 py-2 text-right">Balance Due</th>
             </tr>
         </thead>
