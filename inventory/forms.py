@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from core.numbers import is_whole
 
 from .models import Category, Product, StockMovement
+from .search import same_name
 from .services import code_owner, sku_name_part
 
 # Same rule as inv_prod_barcode_printable: printable ASCII, no spaces.
@@ -140,6 +141,19 @@ class ProductForm(forms.ModelForm):
         if typed.strip() and not name_part:
             raise ValidationError("Use English letters or digits, e.g. RIJALCO.")
         return name_part  # cut to the first 12 letters/digits
+
+    def clean_name(self):
+        """One product per name (D30): a copied product whose name was not changed is refused."""
+        name = " ".join((self.cleaned_data.get("name") or "").split())
+        if self.instance.pk and name == self.instance.name:
+            return name
+        clash = same_name(Product.objects.exclude(pk=self.instance.pk), name).first()
+        if clash:
+            hidden = " It is turned off: find it with Status: Inactive and turn it back on." if not clash.is_active else ""
+            raise ValidationError(
+                f"{clash.name} ({clash.sku}) already exists. Change the size, angle or brand in the name.{hidden}"
+            )
+        return name
 
     def clean_vendor_code(self):
         return " ".join((self.cleaned_data.get("vendor_code") or "").split())

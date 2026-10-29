@@ -285,8 +285,10 @@ Details: D22.
   saved, and a barcode cannot be changed once filled in (D28).
 - **Vendor code:** optional, the supplier's own code. Searching it finds the item; it is
   shown only when filled in.
-- **A new size of a product:** open the product and press **+ Add Another Size**: the form
-  comes filled in; change the size in the name and the prices.
+- **A new size, angle or company of a product:** open the closest product and press
+  **+ Add Similar Product**: the form comes filled in; change the size or angle in the name
+  (for another company also the brand and SKU name) and the prices. A name that already
+  exists is refused (D30).
 - **Prices went up:** search the products in the product list (e.g. "berger"), press
   **Change Prices**, type e.g. 5 (%), check the preview, press Apply. The same page sets
   selling = cost + markup for dealer price lists.

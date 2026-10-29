@@ -562,7 +562,7 @@ class AddAnotherSizeTests(TestCase):
     def test_form_is_filled_from_the_product(self):
         self.client.force_login(self.manager)
         response = self.client.get(reverse("inventory:product_create"), {"copy": self.source.pk})
-        self.assertContains(response, "Add Another Size")
+        self.assertContains(response, "Add Similar Product")
         form = response.context["form"]
         self.assertEqual(
             (form.initial["name"], form.initial["sku_name"], form.initial["brand"], form.initial["selling_price"]),
@@ -585,6 +585,32 @@ class AddAnotherSizeTests(TestCase):
         self.client.force_login(self.manager)
         page = self.client.get(reverse("inventory:product_detail", args=[self.source.pk]))
         self.assertContains(page, f"{reverse('inventory:product_create')}?copy={self.source.pk}")
+
+    def post(self, name, url=None):
+        return self.client.post(url or reverse("inventory:product_create"), {
+            "name": name, "category": self.source.category_id, "brand": "Rijalco", "unit": "pcs",
+            "cost_price": "1", "selling_price": "2", "reorder_threshold": "0", "is_active": "on",
+        })
+
+    def test_a_name_that_already_exists_is_refused_however_it_is_spelled(self):
+        self.client.force_login(self.manager)
+        for name in ("Rijalco Single Tee 110 mm", "rijalco  single tee 110mm"):
+            with self.subTest(name=name):
+                self.assertContains(self.post(name), "Rijalco Single Tee 110 mm (RIJALCO-555) already exists")
+        self.assertEqual(Product.objects.count(), 1)
+        self.post("Nepatop Single Tee 110 mm")
+        self.assertEqual(Product.objects.count(), 2)
+
+    def test_a_hidden_product_with_that_name_says_where_it_is(self):
+        Product.objects.filter(pk=self.source.pk).update(is_active=False)
+        self.client.force_login(self.manager)
+        self.assertContains(self.post("Rijalco Single Tee 110 mm"), "Status: Inactive")
+
+    def test_editing_a_product_keeps_its_own_name(self):
+        self.client.force_login(self.manager)
+        self.post("Rijalco Single Tee 110 mm", reverse("inventory:product_edit", args=[self.source.pk]))
+        self.source.refresh_from_db()
+        self.assertEqual(self.source.cost_price, Decimal("1.00"))
 
 
 class PriceChangeTests(TestCase):

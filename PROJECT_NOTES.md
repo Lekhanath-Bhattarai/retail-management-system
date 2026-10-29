@@ -372,6 +372,14 @@ For regular (B2B) customers who buy on credit:
 - **POS**: typing a known phone at checkout shows the customer's name and udharo and fills
   in the name (`sales:pos_customer`).
 
+
+### D30 — One product per name (2026-10-29)
+*Add Another Size* (D28) is now **+ Add Similar Product**: the same filled-in form also
+serves another angle or another company. The product form refuses a name that another
+product already has (also a turned-off one, which it says how to find), compared however
+it is spelled (`search.same_name`: case, spaces and the D26 size spellings, so "110mm" =
+"110 mm"). A product's own unchanged name is not checked, so older duplicates can still be
+edited. Imports skip existing names already (`load_price_lists`).
 ## Requirements status
 
 **Confirmed:** Inventory management is needed (owner's original request).

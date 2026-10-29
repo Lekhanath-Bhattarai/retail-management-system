@@ -12,7 +12,7 @@ Sizes match however they are written (D26): "40mm" finds "40 mm", "90 degree" fi
 import re
 
 from django.db.models import Case, CharField, F, Func, IntegerField, Q, QuerySet, Value, When
-from django.db.models.functions import Lower
+from django.db.models.functions import Lower, Trim
 from django.db.models.lookups import Contains, Regex, StartsWith
 
 FIELDS = ("name", "sku", "barcode", "vendor_code", "brand", "model_number")
@@ -52,6 +52,13 @@ def normalized(field: str) -> Func:
             function="REGEXP_REPLACE", output_field=CharField(),
         )
     return expression
+
+
+def same_name(products: QuerySet, name: str) -> QuerySet:
+    """Products whose name is this one however it is spelled: case, spaces, 40mm / 40 mm, 45 degree / 45°."""
+    expression = Func(normalized("name"), Value(r"\s+"), Value(" "), Value("g"),
+                      function="REGEXP_REPLACE", output_field=CharField())
+    return products.annotate(same_name_key=Trim(expression)).filter(same_name_key=" ".join(normalize(name).split()))
 
 
 def _whole_word(word: str) -> str:
