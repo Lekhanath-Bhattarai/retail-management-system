@@ -33,8 +33,8 @@
         </a>
         {% if perms.inventory.add_product %}
         <a href="{% url 'inventory:product_create' %}?copy={{ product.pk }}" class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            title="A new product filled in from this one: change the size and prices">
-            + Add Another Size
+            title="A new product filled in from this one: change the size, angle or brand, and the prices">
+            + Add Similar Product
         </a>
         {% endif %}
         {% if perms.inventory.add_product %}

@@ -5,9 +5,9 @@
 {% block content %}
 <div class="mx-auto max-w-2xl rounded-lg border border-slate-200 bg-white p-8 shadow-sm">
     <div class="mb-6">
-        <h1 class="text-xl font-bold text-slate-900">{% if is_edit %}Edit Product: {{ product.name }}{% elif source %}Add Another Size{% else %}Add New Product{% endif %}</h1>
+        <h1 class="text-xl font-bold text-slate-900">{% if is_edit %}Edit Product: {{ product.name }}{% elif source %}Add Similar Product{% else %}Add New Product{% endif %}</h1>
         {% if source %}
-        <p class="mt-1 text-sm text-slate-600">Filled in from <a href="{% url 'inventory:product_detail' source.pk %}" class="font-medium text-blue-600 hover:underline">{{ source.name }}</a> ({{ source.sku }}). Change the size in the name and the prices; a new SKU number is given.</p>
+        <p class="mt-1 text-sm text-slate-600">Filled in from <a href="{% url 'inventory:product_detail' source.pk %}" class="font-medium text-blue-600 hover:underline">{{ source.name }}</a> ({{ source.sku }}). Change what is different: the size or angle in the name, or for another company the name, brand and SKU name; then the prices. A new SKU number is given.</p>
         {% else %}
         <p class="mt-1 text-sm text-slate-600">Enter product details, pricing, and stock thresholds.</p>
         {% endif %}

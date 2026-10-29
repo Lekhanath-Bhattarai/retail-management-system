@@ -17,7 +17,7 @@ from core.testing import make_product, make_user, sell
 from inventory.models import Product, StockMovement
 from inventory.services import insert_movement, save_pack
 
-from . import counter, services
+from . import counter, customers, services
 from .chalan import amount_in_words, bs_date
 from .models import CounterCart, CounterCartLine, Customer, Payment, Sale, SaleLineItem
 
@@ -626,6 +626,144 @@ class ConcurrencyTests(TransactionTestCase):
         product.refresh_from_db()
         self.assertEqual(product.current_stock, Decimal("30.000"))
         self.assertTrue(verify_all().ok, verify_all().problems)
+
+
+class CustomerAccountTests(TestCase):
+    """A customer's bills, udharo and khata statement; one payment spread over bills."""
+
+    PHONE = "9851098765"
+
+    def setUp(self):
+        self.cashier = make_user("Cashier")
+        self.manager = make_user("Manager")
+        self.product = make_product(stock="100", price="500.00")
+
+    def credit(self, qty="1", **kwargs):
+        return sell(self.cashier, self.product, qty, payment_method="CREDIT",
+                    customer_name="Ram Hardware", customer_phone=self.PHONE, **kwargs)
+
+    def customer(self):
+        return customers.with_totals().get(phone=self.PHONE)
+
+    def test_payment_goes_to_the_oldest_bills_first(self):
+        first, second, third = self.credit("2"), self.credit("1"), self.credit("1")  # 1000, 500, 500
+        services.settle_credit(sale=first, received_by=self.cashier, method="CASH", amount="200")
+        payments = services.receive_customer_payment(
+            customer=first.customer, received_by=self.cashier, method="ESEWA", amount="1100")
+        self.assertEqual([(p.sale, p.amount) for p in payments],
+                         [(first, Decimal("800.00")), (second, Decimal("300.00"))])
+        self.assertEqual([s.amount_due for s in (first, second, third)],
+                         [Decimal("0.00"), Decimal("200.00"), Decimal("500.00")])
+        self.assertEqual(self.customer().due, Decimal("700.00"))
+        self.assertTrue(verify_all().ok)
+
+    def test_payment_cannot_be_more_than_the_total_due(self):
+        sale = self.credit()
+        sell(self.cashier, self.product, customer_phone=self.PHONE)  # cash: nothing due
+        with self.assertRaisesRegex(ValidationError, "more than"):
+            services.receive_customer_payment(customer=sale.customer, received_by=self.cashier,
+                                              method="CASH", amount="500.01")
+        services.receive_customer_payment(customer=sale.customer, received_by=self.cashier,
+                                          method="CASH", amount="500")
+        with self.assertRaisesRegex(ValidationError, "no udharo"):
+            services.receive_customer_payment(customer=sale.customer, received_by=self.cashier,
+                                              method="CASH", amount="1")
+        self.assertFalse(Payment.objects.filter(amount=Decimal("0.01")).exists())
+
+    def test_totals_leave_out_voided_bills(self):
+        self.credit("2")
+        sell(self.cashier, self.product, "1", customer_phone=self.PHONE)
+        services.void_sale(sale=self.credit("4"), voided_by=self.manager, reason="Wrong customer")
+        customer = self.customer()
+        self.assertEqual((customer.bill_count, customer.billed, customer.paid, customer.due),
+                         (2, Decimal("1500.00"), Decimal("500.00"), Decimal("1000.00")))
+
+    def test_statement_dates_give_an_opening_balance(self):
+        self.credit("2")
+        later = self.credit("1")
+        tomorrow = timezone.localdate() + timezone.timedelta(days=1)
+        result = customers.statement(later.customer, start=tomorrow)
+        self.assertEqual((result.opening, result.rows, result.closing), (Decimal("1500.00"), [], Decimal("1500.00")))
+        result = customers.statement(later.customer, end=timezone.localdate())
+        self.assertEqual((result.opening, len(result.rows), result.closing), (0, 2, Decimal("1500.00")))
+
+    def test_customer_name_in_sales_history_opens_the_account(self):
+        sale = self.credit()
+        walk_in = sell(self.cashier, self.product)
+        self.client.force_login(self.cashier)
+        url = reverse("sales:customer_detail", args=[sale.customer_id])
+        listing = self.client.get(reverse("sales:sale_list")).content.decode()
+        self.assertEqual(listing.count(f'href="{url}"'), 1)  # the walk-in bill has no account
+        self.assertIn(walk_in.customer_name, listing)
+        page = self.client.get(url)
+        self.assertContains(page, sale.bill_number)
+        self.assertContains(page, "Receive Payment")
+        self.assertContains(self.client.get(url, {"view": "statement"}), "Balance due")
+        self.assertContains(self.client.get(reverse("sales:sale_detail", args=[sale.pk])), url)
+
+    def test_customer_list_shows_who_owes_first(self):
+        self.credit("3")
+        sell(self.cashier, self.product, customer_name="Sita", customer_phone="9800000001")
+        self.client.force_login(self.cashier)
+        page = self.client.get(reverse("sales:customer_list")).content.decode()
+        self.assertLess(page.index("Ram Hardware"), page.index("Sita"))
+        only_due = self.client.get(reverse("sales:customer_list"), {"due": "1"}).content.decode()
+        self.assertNotIn("Sita", only_due)
+        self.assertIn("1500.00", only_due)
+
+    def test_receive_payment_from_the_page(self):
+        sale = self.credit("2")
+        self.client.force_login(self.cashier)
+        response = self.client.post(reverse("sales:customer_receive_payment", args=[sale.customer_id]),
+                                    {"amount": "600", "payment_method": "BANK"}, follow=True)
+        self.assertContains(response, f"NPR 600.00 received from Ram Hardware, applied to {sale.bill_number}.")
+        self.assertEqual(sale.amount_due, Decimal("400.00"))
+        response = self.client.post(reverse("sales:customer_receive_payment", args=[sale.customer_id]),
+                                    {"amount": "abc", "payment_method": "BANK"}, follow=True)
+        self.assertContains(response, "must be a number")
+        self.assertEqual(sale.amount_due, Decimal("400.00"))
+
+    def test_pos_finds_the_customer_by_phone(self):
+        self.credit()
+        self.client.force_login(self.cashier)
+        found = self.client.get(reverse("sales:pos_customer"), {"phone": "985-109-8765"}).json()
+        self.assertEqual((found["found"], found["name"], found["due"]), (True, "Ram Hardware", "500.00"))
+        for phone in ("9800000000", "abc", ""):
+            self.assertEqual(self.client.get(reverse("sales:pos_customer"), {"phone": phone}).json(), {"found": False})
+
+
+class CustomerStatementTests(TransactionTestCase):
+    """Each step commits on its own, so every row has its own time, as in the shop."""
+
+    PHONE = CustomerAccountTests.PHONE
+    credit = CustomerAccountTests.credit
+    customer = CustomerAccountTests.customer
+
+    def setUp(self):
+        self.cashier = self.manager = make_user(superuser=True)
+        self.product = make_product(stock="100", price="500.00")
+
+    def test_statement_runs_a_balance_and_shows_one_payment_once(self):
+        first, second = self.credit("2"), self.credit("1")
+        sell(self.cashier, self.product, "1", customer_phone=self.PHONE, payment_method="ESEWA")
+        services.receive_customer_payment(customer=first.customer, received_by=self.cashier,
+                                          method="CASH", amount="1200")
+        voided = self.credit("1")
+        services.settle_credit(sale=voided, received_by=self.cashier, method="CASH", amount="100")
+        services.void_sale(sale=voided, voided_by=self.manager, reason="Returned")
+        rows = customers.statement(first.customer).rows
+        self.assertEqual(
+            [(r.text, r.debit, r.credit, r.balance) for r in rows],
+            [("Bill", Decimal("1000.00"), 0, Decimal("1000.00")),
+             ("Bill", Decimal("500.00"), 0, Decimal("1500.00")),
+             ("Bill", Decimal("500.00"), Decimal("500.00"), Decimal("1500.00")),
+             ("Payment received", 0, Decimal("1200.00"), Decimal("300.00")),
+             ("Bill", Decimal("500.00"), 0, Decimal("800.00")),
+             ("Payment received", 0, Decimal("100.00"), Decimal("700.00")),
+             ("Bill voided, NPR 100.00 refunded", Decimal("100.00"), Decimal("500.00"), Decimal("300.00"))],
+        )
+        self.assertEqual(rows[3].sales, [first, second])
+        self.assertEqual(rows[-1].balance, self.customer().due)
 
 
 class ChalanTests(TestCase):

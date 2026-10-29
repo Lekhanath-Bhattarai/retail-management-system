@@ -10,6 +10,11 @@
         &larr; Back to POS Counter
     </a>
     <div class="flex flex-wrap items-center gap-2">
+        {% if sale.customer_id and perms.sales.view_customer %}
+        <a href="{% url 'sales:customer_detail' sale.customer_id %}" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            Customer Account
+        </a>
+        {% endif %}
         {% if not sale.is_voided and sale.payment_method == 'CREDIT' %}
         <form method="post" action="{% url 'sales:sale_settle_credit' sale.pk %}" class="flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 p-1">
             {% csrf_token %}

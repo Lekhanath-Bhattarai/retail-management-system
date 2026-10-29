@@ -10,6 +10,9 @@
         </p>
     </div>
     <div class="flex gap-2">
+        <a href="{% url 'sales:customer_list' %}" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            Customers &amp; Udharo
+        </a>
         <a href="{% url 'sales:sales_report' %}" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
             View Profit Reports
         </a>
@@ -68,7 +71,9 @@
                 </td>
                 <td class="whitespace-nowrap px-4 py-3 text-slate-500 text-xs">{{ sale.created_at|date:"Y-m-d H:i" }}</td>
                 <td class="px-4 py-3 font-medium text-slate-900">
-                    {{ sale.customer_name }}
+                    {% if sale.customer_id and perms.sales.view_customer %}
+                    <a href="{% url 'sales:customer_detail' sale.customer_id %}" class="text-blue-600 hover:underline" title="All bills and udharo of this customer">{{ sale.customer_name }}</a>
+                    {% else %}{{ sale.customer_name }}{% endif %}
                     {% if sale.customer_phone %}<div class="text-xs text-slate-500 font-normal">{{ sale.customer_phone }}</div>{% endif %}
                 </td>
                 <td class="whitespace-nowrap px-4 py-3 text-xs font-medium">

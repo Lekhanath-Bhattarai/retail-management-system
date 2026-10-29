@@ -243,7 +243,7 @@ def product_detail(request, pk):
 @login_required
 @permission_required("inventory.add_product")
 def product_create(request):
-    # "Add another size": ?copy=<id> fills the form from that product (D28).
+    # "Add similar product": ?copy=<id> fills the form from that product (D28, D30).
     source = None
     if request.GET.get("copy", "").isdigit():
         source = Product.objects.filter(pk=request.GET["copy"]).first()

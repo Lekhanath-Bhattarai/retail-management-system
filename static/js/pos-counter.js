@@ -4,7 +4,8 @@
    2. The cart is the place to adjust the sale (D23): a change to a line's unit,
       quantity, rate or note is saved as soon as you leave the box or press Enter.
    3. Checkout opens a review popup: the items, customer, payment, discount, cash
-      received and change. Nothing is billed until "Confirm Sale".
+      received and change. Nothing is billed until "Confirm Sale". A known phone
+      number shows that customer's name and udharo, and fills in the name.
    4. Matching products pop up while typing in the search box; pick one to add it.
    5. Phones: "Scan Items with Camera" keeps the camera open and adds every barcode
       it sees to the cart, with a beep and a buzz. Needs a secure page (https, D22)
@@ -195,6 +196,38 @@
       setTimeout(function () { button.disabled = true; button.textContent = "Saving the bill…"; }, 0);
     });
     updateTotals();
+
+    var phoneInput = field("[name=customer_phone]"), nameInput = field("[name=customer_name]");
+    var customerHint = field("[data-customer-hint]"), lookedUp = "", lookupTimer = null;
+    function showCustomer(found) {
+      customerHint.textContent = "";
+      if (!found.found) { customerHint.hidden = true; return; }
+      var due = parseFloat(found.due) || 0;
+      var link = document.createElement("a");
+      link.href = found.url;
+      link.target = "_blank";
+      link.textContent = found.name;
+      customerHint.appendChild(link);
+      customerHint.appendChild(document.createTextNode(due > 0 ? " · " + money(due) + " udharo due" : " · no udharo due"));
+      customerHint.classList.toggle("pos-customer-due", due > 0);
+      customerHint.hidden = false;
+      var typed = nameInput.value.trim();
+      if (!typed || typed === "Walk-in Customer") nameInput.value = found.name;
+    }
+    function lookUpCustomer() {
+      var phone = phoneInput.value.replace(/[\s\-().]/g, "");
+      if (phone === lookedUp) return;
+      lookedUp = phone;
+      if (phone.length < 7) { showCustomer({ found: false }); return; }
+      fetch(phoneInput.dataset.customerUrl + "?phone=" + encodeURIComponent(phone), { credentials: "same-origin" })
+        .then(function (r) { return r.ok ? r.json() : { found: false }; })
+        .then(function (found) { if (phone === lookedUp) showCustomer(found); })
+        .catch(function () {});
+    }
+    phoneInput.addEventListener("input", function () {
+      clearTimeout(lookupTimer);
+      lookupTimer = setTimeout(lookUpCustomer, 300);
+    });
   }
 
   // 4. Matches pop up while typing in the search box. Click one (or a unit button) to add

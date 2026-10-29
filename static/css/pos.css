@@ -129,3 +129,6 @@ dialog.pos-dialog .pos-checkout { margin: 0; border: 0; box-shadow: none; paddin
 .pos-change { margin: 0; padding-bottom: .5rem; font-size: .875rem; color: #334155; }
 
 @media print { .pos-search, .pos-checkout { display: none; } }
+.pos-customer { margin: .375rem 0 0; padding: .375rem .5rem; border-radius: .375rem; background: #f1f5f9; font-size: .8125rem; color: #334155; }
+.pos-customer a { font-weight: 600; color: #2563eb; }
+.pos-customer-due { background: #fef3c7; color: #92400e; }
