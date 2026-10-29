@@ -268,9 +268,10 @@ class ProductOldCode(models.Model):
 
 
 # Movement-type groups (also used by the CHECK constraints below).
-_INCREASING_TYPES = ("OPENING", "PURCHASE", "RETURN", "REVERSAL")
-_DECREASING_TYPES = ("SALE", "DAMAGED")
-_SALE_LINKED_TYPES = ("SALE", "REVERSAL")
+_INCREASING_TYPES = ("OPENING", "PURCHASE", "RETURN", "REVERSAL", "SALE_RETURN")
+_DECREASING_TYPES = ("SALE", "DAMAGED", "REPLACEMENT")
+# Written only by the sales services, always with the bill (D31 added the last two).
+_SALE_LINKED_TYPES = ("SALE", "REVERSAL", "SALE_RETURN", "REPLACEMENT")
 
 
 class StockMovement(ChainedRecord):
@@ -290,6 +291,8 @@ class StockMovement(ChainedRecord):
         REVERSAL = "REVERSAL", "Sale Cancellation / Reversal"
         ADJUSTMENT = "ADJUSTMENT", "Manual Adjustment"
         DAMAGED = "DAMAGED", "Damaged / Lost Stock"
+        SALE_RETURN = "SALE_RETURN", "Returned on a Bill"
+        REPLACEMENT = "REPLACEMENT", "Warranty Replacement"
 
     INCREASING_TYPES = _INCREASING_TYPES
     DECREASING_TYPES = _DECREASING_TYPES
@@ -328,7 +331,7 @@ class StockMovement(ChainedRecord):
         null=True,
         blank=True,
         related_name="stock_movements",
-        help_text="Set for SALE and REVERSAL movements.",
+        help_text="Set for movements written with a bill: sale, reversal, return, replacement.",
     )
     performed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -388,7 +391,7 @@ class StockMovement(ChainedRecord):
         return f"{self.product.sku}: {sign}{self.quantity_change} ({self.get_movement_type_display()})"
 
     def get_related_sale(self):
-        """The bill this movement belongs to (SALE / REVERSAL), if any."""
+        """The bill this movement belongs to (sale, reversal, return, replacement), if any."""
         return self.sale
 
 

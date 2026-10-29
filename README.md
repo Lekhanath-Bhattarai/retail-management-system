@@ -309,6 +309,14 @@ Details: D22.
   before, and its number on the chalan's **VAT Bill No.** line. Shop name, address, phone
   and PAN come from `SHOP_NAME`, `SHOP_ADDRESS`, `SHOP_PHONE`, `SHOP_PAN` in `.env`.
   Details: D25.
+- **Items came back** (managers and owner): on the bill, **↩ Return / Replace Items**.
+  *Return* (e.g. extra pipes): enter how many of each item and whether it is good (back
+  in stock) or damaged (written off); the customer gets the money back, or on a udharo
+  bill it comes off what they owe. *Warranty replacement* (e.g. a faulty TV): a good one
+  leaves stock, the faulty one is claimed from the supplier or written off; no money.
+  Each prints a slip (RET-…) for the customer and the shop. The bill never changes, so
+  **Void** is only for a bill made by mistake, and not possible once items came back.
+  For an exchange, return the item, then sell the new one as usual. Details: D31.
 
 ## Barcodes
 

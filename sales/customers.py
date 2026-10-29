@@ -18,26 +18,33 @@ from django.utils import timezone
 from core.numbers import ZERO_MONEY
 
 from .chalan import bs_date
-from .models import Customer, Payment, Sale
+from .models import Customer, Payment, Sale, SaleReturn, SaleReturnLine
 
 MONEY_FIELD = DecimalField(max_digits=14, decimal_places=2)
 
 
+CUSTOMER_OF = {Sale: "customer_id", Payment: "sale__customer_id", SaleReturnLine: "sale_return__sale__customer_id"}
+
+
 def _total(qs, column: str, how=Sum):
     """Subquery: one aggregate per customer (OuterRef pk)."""
-    return Subquery(qs.values("customer_id" if qs.model is Sale else "sale__customer_id")
-                    .annotate(total=how(column)).values("total"))
+    return Subquery(qs.values(CUSTOMER_OF[qs.model]).annotate(total=how(column)).values("total"))
 
 
 def with_totals(qs=None):
-    """Customers annotated with bill_count, billed, paid, due and last_sale_at."""
+    """
+    Customers annotated with bill_count, billed (less returns, D31), paid (less
+    refunds), due and last_sale_at.
+    """
     qs = Customer.objects.all() if qs is None else qs
     active = Sale.objects.filter(customer=OuterRef("pk"), void__isnull=True)
     payments = Payment.objects.filter(sale__customer=OuterRef("pk"), sale__void__isnull=True)
+    returned = SaleReturnLine.objects.filter(sale_return__sale__customer=OuterRef("pk"))
     last = Sale.objects.filter(customer=OuterRef("pk")).order_by("-created_at").values("created_at")[:1]
     qs = qs.annotate(
         bill_count=Coalesce(_total(active, "id", Count), Value(0)),
-        billed=Coalesce(_total(active, "total_amount"), ZERO_MONEY, output_field=MONEY_FIELD),
+        billed=Coalesce(_total(active, "total_amount"), ZERO_MONEY, output_field=MONEY_FIELD)
+        - Coalesce(_total(returned, "amount"), ZERO_MONEY, output_field=MONEY_FIELD),
         paid=Coalesce(_total(payments, "amount"), ZERO_MONEY, output_field=MONEY_FIELD),
         last_sale_at=Subquery(last),
     )
@@ -77,6 +84,8 @@ def _entries(customer: Customer) -> list[Entry]:
             entry = at_counter[payment.sale_id]
             entry.credit += payment.amount
             entry.method = payment.get_method_display()
+        elif payment.kind == Payment.Kind.RETURN:  # on the return's own line
+            continue
         elif payment.kind == Payment.Kind.REFUND:
             refunds[payment.sale_id] = refunds.get(payment.sale_id, ZERO_MONEY) - payment.amount
         else:
@@ -98,6 +107,20 @@ def _entries(customer: Customer) -> list[Entry]:
             text = f"Bill voided, NPR {refunded} refunded" if refunded else "Bill voided"
             entries.append((sale.void.voided_at, 2, sale.pk,
                             Entry(sale.void.voided_at, text, [sale], debit=refunded, credit=sale.total_amount)))
+    # Returns (D31): the goods' value comes off, a refund goes back on. Replacements move no money.
+    returns = SaleReturn.objects.filter(sale__customer=customer).select_related("sale").prefetch_related("lines")
+    for sale_return in returns:
+        value = sum((line.amount for line in sale_return.lines.all()), ZERO_MONEY)
+        if sale_return.kind == SaleReturn.Kind.REPLACEMENT:
+            text = f"Warranty replacement {sale_return.return_number}"
+        else:
+            text = f"Return {sale_return.return_number}"
+            if sale_return.refund_amount:
+                text += f", NPR {sale_return.refund_amount} refunded"
+        entries.append((sale_return.created_at, 3, sale_return.pk, Entry(
+            sale_return.created_at, text, [sale_return.sale], sale_return.get_refund_method_display(),
+            debit=sale_return.refund_amount, credit=value,
+        )))
     entries.sort(key=lambda e: e[:3])
     rows, balance = [], ZERO_MONEY
     for *_, entry in entries:

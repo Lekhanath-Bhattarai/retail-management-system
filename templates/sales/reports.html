@@ -26,6 +26,12 @@
             <span class="text-sm text-slate-500">Net Revenue ({{ today.bill_count }} bills)</span>
             <span class="text-xl font-bold text-slate-900">NPR {{ today.revenue|floatformat:2 }}</span>
         </div>
+        {% if today.returned %}
+        <div class="mt-2 flex items-baseline justify-between text-sm">
+            <span class="text-slate-500">Returned (already taken off)</span>
+            <span class="font-medium text-slate-700">NPR {{ today.returned|floatformat:2 }}</span>
+        </div>
+        {% endif %}
         <div class="mt-2 flex items-baseline justify-between text-sm">
             <span class="text-slate-500">Cost of Goods Sold</span>
             <span class="font-medium text-slate-700">NPR {{ today.cogs|floatformat:2 }}</span>
@@ -43,6 +49,12 @@
             <span class="text-sm text-slate-500">Net Revenue ({{ month.bill_count }} bills)</span>
             <span class="text-xl font-bold text-slate-900">NPR {{ month.revenue|floatformat:2 }}</span>
         </div>
+        {% if month.returned %}
+        <div class="mt-2 flex items-baseline justify-between text-sm">
+            <span class="text-slate-500">Returned (already taken off)</span>
+            <span class="font-medium text-slate-700">NPR {{ month.returned|floatformat:2 }}</span>
+        </div>
+        {% endif %}
         <div class="mt-2 flex items-baseline justify-between text-sm">
             <span class="text-slate-500">Cost of Goods Sold</span>
             <span class="font-medium text-slate-700">NPR {{ month.cogs|floatformat:2 }}</span>
@@ -60,6 +72,12 @@
             <span class="text-sm text-slate-500">Net Revenue ({{ all_time.bill_count }} bills)</span>
             <span class="text-xl font-bold text-slate-900">NPR {{ all_time.revenue|floatformat:2 }}</span>
         </div>
+        {% if all_time.returned %}
+        <div class="mt-2 flex items-baseline justify-between text-sm">
+            <span class="text-slate-500">Returned (already taken off)</span>
+            <span class="font-medium text-slate-700">NPR {{ all_time.returned|floatformat:2 }}</span>
+        </div>
+        {% endif %}
         <div class="mt-2 flex items-baseline justify-between text-sm">
             <span class="text-slate-500">Cost of Goods Sold</span>
             <span class="font-medium text-slate-700">NPR {{ all_time.cogs|floatformat:2 }}</span>

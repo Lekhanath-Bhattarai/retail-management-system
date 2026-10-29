@@ -22,6 +22,7 @@ CASHIER_PERMISSIONS = [
 
 MANAGER_PERMISSIONS = CASHIER_PERMISSIONS + [
     "sales.void_sale",
+    "sales.add_salereturn",  # returns and warranty replacements on a bill (D31)
     "sales.view_reports",
     "sales.sell_below_cost",  # a cart price under the cost price (D23)
     "sales.add_customer",

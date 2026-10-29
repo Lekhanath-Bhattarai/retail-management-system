@@ -1,0 +1,95 @@
+{# One copy of a return or warranty replacement slip (D31). Styled with the chalan's ch- classes. #}
+<section class="ch-copy">
+    <header class="ch-head">
+        <div class="ch-shop">
+            <h1 class="ch-shop-name">{{ shop_name }}</h1>
+            {% if shop_address %}<p>{{ shop_address }}</p>{% endif %}
+            {% if shop_phone %}<p>Phone: {{ shop_phone }}</p>{% endif %}
+            {% if shop_pan %}<p class="ch-pan">PAN / VAT No.: <strong>{{ shop_pan }}</strong></p>{% endif %}
+        </div>
+        <div class="ch-title">
+            <p class="ch-copy-label">{{ copy }}</p>
+            {% if sale_return.kind == 'RETURN' %}
+            <h2>फिर्ता रसिद</h2>
+            <p class="ch-title-en">RETURN SLIP</p>
+            {% else %}
+            <h2>सट्टा रसिद</h2>
+            <p class="ch-title-en">WARRANTY REPLACEMENT</p>
+            {% endif %}
+            <p class="ch-not-tax">Not a tax invoice · कर बीजक होइन</p>
+        </div>
+    </header>
+
+    <div class="ch-meta">
+        <div>
+            <p><span class="ch-label">Slip No.:</span> <strong class="ch-mono">{{ sale_return.return_number }}</strong></p>
+            <p><span class="ch-label">Date / मिति:</span> <strong>{{ bs_date }}</strong> BS <span class="ch-muted">({{ issued|date:"Y-m-d" }} AD, {{ issued|date:"H:i" }})</span></p>
+            <p><span class="ch-label">Original Bill / चलानी नं.:</span> <strong class="ch-mono">{{ sale.bill_number }}</strong> <span class="ch-muted">of {{ sale.created_at|date:"Y-m-d" }}</span></p>
+        </div>
+        <div>
+            <p><span class="ch-label">Customer / ग्राहक:</span> <strong>{{ sale.customer_name }}</strong></p>
+            <p><span class="ch-label">Phone:</span> {% if sale.customer_phone %}{{ sale.customer_phone }}{% else %}<span class="ch-fill"></span>{% endif %}</p>
+            <p><span class="ch-label">Reason / कारण:</span> {{ sale_return.reason }}</p>
+        </div>
+    </div>
+
+    <table class="ch-items">
+        <thead>
+            <tr>
+                <th class="ch-sn">S.N.</th>
+                <th>Description / विवरण</th>
+                <th class="ch-num">Qty</th>
+                <th>Unit</th>
+                <th>{% if sale_return.kind == 'RETURN' %}Condition{% else %}Faulty Item{% endif %}</th>
+                {% if sale_return.kind == 'RETURN' %}<th class="ch-num">Value (Rs)</th>{% endif %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for line in sale_return.lines.all %}
+            <tr>
+                <td class="ch-sn">{{ forloop.counter }}</td>
+                <td>
+                    <strong>{{ line.sale_line.product.name }}</strong>
+                    {% if line.sale_line.product.brand or line.sale_line.product.model_number %}<div class="ch-muted">{{ line.sale_line.product.brand }}{% if line.sale_line.product.brand and line.sale_line.product.model_number %} · {% endif %}{{ line.sale_line.product.model_number }}</div>{% endif %}
+                    <div class="ch-muted ch-mono">{{ line.sale_line.sku_at_sale }}</div>
+                </td>
+                <td class="ch-num">{{ line.bill_quantity|floatformat:-3 }}</td>
+                <td>{{ line.sale_line.bill_unit }}</td>
+                <td>{{ line.get_condition_display }}</td>
+                {% if sale_return.kind == 'RETURN' %}<td class="ch-num">{{ line.amount|floatformat:2 }}</td>{% endif %}
+            </tr>
+            {% endfor %}
+        </tbody>
+        {% if sale_return.kind == 'RETURN' %}
+        <tfoot>
+            <tr class="ch-grand"><td colspan="5" class="ch-num">Value of goods returned</td><td class="ch-num">Rs {{ value|floatformat:2 }}</td></tr>
+            {% if sale_return.refund_amount %}
+            <tr><td colspan="5" class="ch-num">Refunded by {{ sale_return.get_refund_method_display }}</td><td class="ch-num">{{ sale_return.refund_amount|floatformat:2 }}</td></tr>
+            {% endif %}
+            {% if off_udharo > 0 %}
+            <tr><td colspan="5" class="ch-num">Taken off the udharo of this bill</td><td class="ch-num">{{ off_udharo|floatformat:2 }}</td></tr>
+            {% endif %}
+        </tfoot>
+        {% endif %}
+    </table>
+
+    {% if sale_return.kind == 'REPLACEMENT' %}
+    <p class="ch-words">The faulty item(s) above were taken back and the same item(s) given in exchange under warranty. No money was charged or refunded.</p>
+    {% endif %}
+
+    <div class="ch-sign">
+        <div>
+            <span class="ch-sign-line"></span>
+            <p>{% if sale_return.kind == 'RETURN' %}Refund / adjustment received by{% else %}Replacement received by{% endif %}<br>ग्राहकको सही</p>
+        </div>
+        <div>
+            <span class="ch-sign-line"></span>
+            <p>For {{ shop_name }} (by {{ sale_return.processed_by.username }})<br>आधिकारिक सही</p>
+        </div>
+    </div>
+
+    <footer class="ch-foot">
+        <p>This slip belongs to bill {{ sale.bill_number }}; keep both together. The original bill is not changed.</p>
+        <p>If a VAT tax invoice was issued for these goods, a VAT credit note is issued separately.</p>
+    </footer>
+</section>

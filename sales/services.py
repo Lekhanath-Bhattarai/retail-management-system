@@ -1,6 +1,7 @@
 """
 Sales business operations: checkout, void, credit settlement (per bill, or one
-payment from a customer spread over their bills).
+payment from a customer spread over their bills), returns and warranty
+replacements on a bill (D31).
 
 Every operation runs in one ledger_transaction(). Locks are always taken in
 the same order (per-bill advisory lock, then product rows by primary key),
@@ -25,7 +26,7 @@ from core.numbers import ZERO_MONEY, money, parse_money, parse_quantity
 from inventory.models import StockMovement
 from inventory.services import insert_movement, lock_products, validate_quantity_for_unit
 
-from .models import Customer, Payment, Sale, SaleLineItem, SaleVoid
+from .models import Customer, Payment, Sale, SaleLineItem, SaleReturn, SaleReturnLine, SaleVoid
 
 DEFAULT_CUSTOMER_NAME = "Walk-in Customer"
 _PHONE_STRIP = re.compile(r"[\s\-().]")
@@ -243,6 +244,11 @@ def void_sale(*, sale: Sale, voided_by, reason: str = "") -> SaleVoid:
         advisory_lock("sale", sale.pk)
         if SaleVoid.objects.filter(sale_id=sale.pk).exists():
             raise ValidationError(f"Bill #{sale.bill_number} is already voided.")
+        if SaleReturn.objects.filter(sale_id=sale.pk).exists():
+            raise ValidationError(
+                f"Bill #{sale.bill_number} has returns or replacements, so it cannot be voided. "
+                "Return the remaining items instead."
+            )
 
         items = list(sale.items.all())
         products = lock_products(item.product_id for item in items)
@@ -273,8 +279,7 @@ def void_sale(*, sale: Sale, voided_by, reason: str = "") -> SaleVoid:
                     notes=f"Refund for void of {sale.bill_number}",
                 )
     sale.void = void  # refresh the cached reverse relation used by is_voided
-    sale.__dict__.pop("amount_paid", None)
-    sale.__dict__.pop("current_payment_method", None)
+    _forget_money(sale)
     return void
 
 
@@ -289,8 +294,8 @@ def settle_credit(*, sale: Sale, received_by, method: str, amount=None, notes: s
         advisory_lock("sale", sale.pk)
         if SaleVoid.objects.filter(sale_id=sale.pk).exists():
             raise ValidationError(f"Bill #{sale.bill_number} is voided.")
-        sale.__dict__.pop("amount_paid", None)
-        due = sale.total_amount - sale.amount_paid
+        _forget_money(sale)
+        due = sale.amount_due
         if due <= ZERO_MONEY:
             raise ValidationError(f"Bill #{sale.bill_number} is already fully paid.")
         amount = due if amount is None else parse_money(amount, label="Settlement amount", allow_zero=False)
@@ -304,8 +309,7 @@ def settle_credit(*, sale: Sale, received_by, method: str, amount=None, notes: s
             received_by=received_by,
             notes=notes[:255],
         )
-    sale.__dict__.pop("amount_paid", None)
-    sale.__dict__.pop("current_payment_method", None)
+    _forget_money(sale)
     return payment
 
 
@@ -314,7 +318,7 @@ def open_credit_bills(customer: Customer):
     return (
         Sale.objects.with_payment_status()
         .filter(customer=customer, payment_method_at_sale=Sale.PaymentMethod.CREDIT, void__isnull=True)
-        .filter(amount_paid__lt=F("total_amount"))
+        .filter(amount_paid__lt=F("total_amount") - F("amount_returned"))
         .order_by("created_at", "id")
     )
 
@@ -334,7 +338,7 @@ def receive_customer_payment(*, customer: Customer, received_by, method: str, am
         for pk in sorted(open_credit_bills(customer).values_list("pk", flat=True)):
             advisory_lock("sale", pk)
         bills = list(open_credit_bills(customer))
-        due = sum((bill.total_amount - bill.amount_paid for bill in bills), ZERO_MONEY)
+        due = sum((bill.amount_due for bill in bills), ZERO_MONEY)
         if due <= ZERO_MONEY:
             raise ValidationError(f"{customer.name} has no udharo due.")
         if amount > due:
@@ -344,7 +348,171 @@ def receive_customer_payment(*, customer: Customer, received_by, method: str, am
         for bill in bills:
             if left <= ZERO_MONEY:
                 break
-            part = min(left, bill.total_amount - bill.amount_paid)
+            part = min(left, bill.amount_due)
             payments.append(settle_credit(sale=bill, received_by=received_by, method=method, amount=part, notes=note))
             left -= part
     return payments
+
+
+def _forget_money(sale: Sale) -> None:
+    """Drop cached payment figures so the next read comes from the database."""
+    for name in ("amount_paid", "amount_returned", "current_payment_method"):
+        sale.__dict__.pop(name, None)
+
+
+@dataclass(frozen=True)
+class ReturnLine:
+    """One bill line to return or replace: `quantity` in the unit the bill shows (boxes for a box line)."""
+
+    sale_line_id: int
+    quantity: Decimal | str  # as typed; empty or 0 = leave this line out
+    condition: str
+
+
+def line_values(sale: Sale, items) -> dict[int, Decimal]:
+    """
+    What each line of the bill was really paid: its total less its share of the bill
+    discount. The shares add up to the bill total exactly (the last line takes the
+    rounding).
+    """
+    items = sorted(items, key=lambda item: item.pk)
+    if sale.subtotal == ZERO_MONEY:
+        return {item.pk: ZERO_MONEY for item in items}
+    values, left = {}, sale.total_amount
+    for item in items[:-1]:
+        values[item.pk] = money(item.line_total * sale.total_amount / sale.subtotal)
+        left -= values[item.pk]
+    values[items[-1].pk] = left
+    return values
+
+
+def returned_quantities(sale: Sale) -> dict[int, Decimal]:
+    """Per bill line: how much has been returned (replacements do not count)."""
+    totals: dict[int, Decimal] = defaultdict(Decimal)
+    rows = SaleReturnLine.objects.filter(sale_return__sale=sale, sale_return__kind=SaleReturn.Kind.RETURN)
+    for line_id, quantity in rows.values_list("sale_line_id", "quantity"):
+        totals[line_id] += quantity
+    return totals
+
+
+RETURN_CONDITIONS = {
+    SaleReturn.Kind.RETURN: (SaleReturnLine.Condition.GOOD, SaleReturnLine.Condition.DAMAGED),
+    SaleReturn.Kind.REPLACEMENT: (SaleReturnLine.Condition.CLAIM, SaleReturnLine.Condition.WRITE_OFF),
+}
+
+
+def process_return(
+    *, sale: Sale, kind: str, lines: list[ReturnLine], reason: str, processed_by, refund_method: str = ""
+) -> SaleReturn:
+    """
+    Goods coming back on a bill (D31); the bill itself never changes.
+
+    RETURN: good items go back in stock; damaged ones are recorded as returned and
+    written off. The customer is owed what the items were paid (their share of any
+    discount taken off): it comes off what a credit bill still owes, and anything
+    already paid beyond the new total is refunded by `refund_method`.
+    REPLACEMENT: a good item leaves stock in exchange for a faulty one, which never
+    enters stock (claimed from the supplier or written off). No money moves.
+    """
+    if kind not in SaleReturn.Kind.values:
+        raise ValidationError("Choose Return or Warranty replacement.")
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValidationError("Write why the goods came back, e.g. 'Extra pipes' or 'TV screen faulty'.")
+    wanted = [line for line in lines if str(line.quantity or "").strip() not in ("", "0")]
+    if not wanted:
+        raise ValidationError("Enter a quantity for at least one item.")
+    label = "returned" if kind == SaleReturn.Kind.RETURN else "replaced"
+    fiscal_year = FiscalYear.objects.ensure_for(timezone.localdate())
+
+    with ledger_transaction():
+        set_audit_user(processed_by.pk)
+        advisory_lock("sale", sale.pk)
+        if SaleVoid.objects.filter(sale_id=sale.pk).exists():
+            raise ValidationError(f"Bill #{sale.bill_number} is voided.")
+        items = {item.pk: item for item in sale.items.select_related("product")}
+        done = returned_quantities(sale)
+        values = line_values(sale, items.values())
+
+        planned, value = [], ZERO_MONEY
+        for line in wanted:
+            item = items.get(int(line.sale_line_id))
+            if item is None:
+                raise ValidationError("An item is not on this bill.")
+            if line.condition not in RETURN_CONDITIONS[kind]:
+                raise ValidationError(f"Choose what happens to the {label} {item.product.name}.")
+            bill_quantity = parse_quantity(line.quantity, label=f"{item.product.name} quantity")
+            quantity = bill_quantity * (item.sold_unit_contains if item.sold_unit else 1)
+            if quantity != quantity.quantize(QTY_STEP):
+                raise ValidationError(f"{item.product.name}: the quantity has more than 3 decimals. Round it.")
+            validate_quantity_for_unit(item.product, quantity)
+            left = item.quantity - done[item.pk]
+            if quantity > left:
+                raise ValidationError(
+                    f"{item.product.name}: only {_in_bill_unit(item, left)} {item.bill_unit} "
+                    f"can still be {label} on this bill."
+                )
+            amount = ZERO_MONEY
+            if kind == SaleReturn.Kind.RETURN:
+                # The share of the line's value for these units, rounded so a line
+                # returned in parts adds up to exactly the line's value.
+                before, after = done[item.pk], done[item.pk] + quantity
+                amount = money(values[item.pk] * after / item.quantity) - money(values[item.pk] * before / item.quantity)
+                done[item.pk] = after
+            planned.append((item, quantity, line.condition, amount))
+            value += amount
+
+        _forget_money(sale)
+        refund = max(sale.amount_paid - (sale.net_total - value), ZERO_MONEY)
+        if refund > ZERO_MONEY and refund_method not in Payment.Method.values:
+            raise ValidationError(f"Choose how the NPR {refund} is refunded: Cash, eSewa or Bank.")
+
+        products = lock_products(item.product_id for item, *_ in planned)
+        sale_return = SaleReturn.objects.create(
+            fiscal_year=fiscal_year,
+            sale=sale,
+            kind=kind,
+            processed_by=processed_by,
+            reason=reason[:255],
+            refund_amount=refund,
+            refund_method=refund_method if refund > ZERO_MONEY else "",
+        )
+        number = sale_return.return_number  # set by the database (RETURNING)
+        for item, quantity, condition, amount in planned:
+            product = products[item.product_id]
+            if kind == SaleReturn.Kind.RETURN:
+                movement = insert_movement(
+                    product=product, movement_type=StockMovement.MovementType.SALE_RETURN, quantity_change=quantity,
+                    reason=f"Returned on Bill #{sale.bill_number}: {reason}"[:255], reference=number,
+                    performed_by=processed_by, sale=sale,
+                )
+                damage = None
+                if condition == SaleReturnLine.Condition.DAMAGED:
+                    damage = insert_movement(
+                        product=product, movement_type=StockMovement.MovementType.DAMAGED, quantity_change=-quantity,
+                        reason=f"Returned damaged on Bill #{sale.bill_number}"[:255], reference=number,
+                        performed_by=processed_by,
+                    )
+            else:
+                movement = insert_movement(
+                    product=product, movement_type=StockMovement.MovementType.REPLACEMENT, quantity_change=-quantity,
+                    reason=f"Warranty replacement on Bill #{sale.bill_number}: {reason}"[:255], reference=number,
+                    performed_by=processed_by, sale=sale,
+                )
+                damage = None
+            SaleReturnLine.objects.create(
+                sale_return=sale_return, sale_line=item, quantity=quantity, amount=amount, condition=condition,
+                stock_movement=movement, damage_movement=damage,
+            )
+        if refund > ZERO_MONEY:
+            Payment.objects.create(
+                sale=sale, kind=Payment.Kind.RETURN, method=refund_method, amount=-refund,
+                received_by=processed_by, notes=f"Refund for {number}",
+            )
+    _forget_money(sale)
+    return sale_return
+
+
+def _in_bill_unit(item: SaleLineItem, quantity: Decimal) -> str:
+    shown = quantity / item.sold_unit_contains if item.sold_unit else quantity
+    return f"{shown.normalize():f}"

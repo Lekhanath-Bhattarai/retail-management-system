@@ -67,6 +67,7 @@
             {% endif %}
             <tr class="ch-grand"><td colspan="5" class="ch-num">Grand Total / जम्मा</td><td class="ch-num">Rs {{ sale.total_amount|floatformat:2 }}</td></tr>
             {% if sale.payment_method_at_sale == 'CREDIT' and not sale.is_voided %}
+            {% if sale.amount_returned > 0 %}<tr><td colspan="5" class="ch-num">Returned (see return slips)</td><td class="ch-num">- {{ sale.amount_returned|floatformat:2 }}</td></tr>{% endif %}
             <tr><td colspan="5" class="ch-num">Paid</td><td class="ch-num">{{ sale.amount_paid|floatformat:2 }}</td></tr>
             <tr><td colspan="5" class="ch-num"><strong>Due (udharo)</strong></td><td class="ch-num"><strong>{{ sale.amount_due|floatformat:2 }}</strong></td></tr>
             {% endif %}
