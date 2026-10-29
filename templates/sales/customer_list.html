@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Customers — {{ shop_name }}{% endblock %}
+
+{% block content %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Customers</h1>
+        <p class="text-sm text-slate-600">
+            Total udharo due: <strong class="text-amber-700">NPR {{ total_due|floatformat:2 }}</strong>
+            · Customers are kept by phone number: bills without a phone are walk-in sales.
+        </p>
+    </div>
+    <a href="{% url 'sales:sale_list' %}" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+        Sales History
+    </a>
+</div>
+
+<form method="get" class="mb-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600">Search Name or Phone</label>
+            <input type="text" name="q" value="{{ q }}" placeholder="e.g. Ram Hardware or 9851..."
+                class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+        </div>
+        <div class="flex items-end">
+            <label class="flex items-center gap-2 py-2 text-sm text-slate-700">
+                <input type="checkbox" name="due" value="1" {% if only_due %}checked{% endif %} class="h-4 w-4 rounded border-slate-300">
+                Only customers with udharo due
+            </label>
+        </div>
+        <div class="flex items-end gap-2">
+            <button type="submit" class="w-full rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">Filter</button>
+            <a href="{% url 'sales:customer_list' %}" class="rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">Reset</a>
+        </div>
+    </div>
+</form>
+
+<div class="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+    <div class="overflow-x-auto">
+    <table class="min-w-full divide-y divide-slate-200 text-sm">
+        <thead class="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-600">
+            <tr>
+                <th class="px-4 py-3">Customer</th>
+                <th class="px-4 py-3 text-right">Bills</th>
+                <th class="px-4 py-3 text-right">Total Bought</th>
+                <th class="px-4 py-3 text-right">Udharo Due</th>
+                <th class="px-4 py-3">Last Purchase</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200">
+            {% for customer in page_obj %}
+            <tr class="hover:bg-slate-50">
+                <td class="px-4 py-3 font-medium text-slate-900">
+                    <a href="{% url 'sales:customer_detail' customer.pk %}" class="text-blue-600 hover:underline">{{ customer.name }}</a>
+                    <div class="text-xs text-slate-500 font-normal">{{ customer.phone }}</div>
+                </td>
+                <td class="whitespace-nowrap px-4 py-3 text-right text-slate-700">{{ customer.bill_count }}</td>
+                <td class="whitespace-nowrap px-4 py-3 text-right text-slate-700">NPR {{ customer.billed|floatformat:2 }}</td>
+                <td class="whitespace-nowrap px-4 py-3 text-right font-bold {% if customer.due > 0 %}text-amber-700{% else %}text-slate-400{% endif %}">
+                    NPR {{ customer.due|floatformat:2 }}
+                </td>
+                <td class="whitespace-nowrap px-4 py-3 text-xs text-slate-500">{{ customer.last_sale_at|date:"Y-m-d" }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="5" class="px-4 py-8 text-center text-slate-500">No customers found. A customer appears here after their first bill with a phone number.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+
+{% if page_obj.has_other_pages %}
+<div class="mt-4 flex items-center justify-between text-sm">
+    <span class="text-slate-600">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+    <div class="flex gap-2">
+        {% if page_obj.has_previous %}
+        <a href="?page={{ page_obj.previous_page_number }}&q={{ q|urlencode }}{% if only_due %}&due=1{% endif %}"
+            class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-50">&larr; Previous</a>
+        {% endif %}
+        {% if page_obj.has_next %}
+        <a href="?page={{ page_obj.next_page_number }}&q={{ q|urlencode }}{% if only_due %}&due=1{% endif %}"
+            class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-50">Next &rarr;</a>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}

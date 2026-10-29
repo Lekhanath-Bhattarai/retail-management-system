@@ -1,5 +1,6 @@
 """
-Sales business operations: checkout, void, credit settlement.
+Sales business operations: checkout, void, credit settlement (per bill, or one
+payment from a customer spread over their bills).
 
 Every operation runs in one ledger_transaction(). Locks are always taken in
 the same order (per-bill advisory lock, then product rows by primary key),
@@ -15,6 +16,7 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
+from django.db.models import F
 from django.utils import timezone
 
 from core.db import advisory_lock, ledger_transaction, set_audit_user
@@ -276,7 +278,7 @@ def void_sale(*, sale: Sale, voided_by, reason: str = "") -> SaleVoid:
     return void
 
 
-def settle_credit(*, sale: Sale, received_by, method: str, amount=None) -> Payment:
+def settle_credit(*, sale: Sale, received_by, method: str, amount=None, notes: str = "") -> Payment:
     """Record money received against a credit bill (full balance by default)."""
     if sale.payment_method_at_sale != Sale.PaymentMethod.CREDIT:
         raise ValidationError(f"Bill #{sale.bill_number} is not a credit bill.")
@@ -300,7 +302,49 @@ def settle_credit(*, sale: Sale, received_by, method: str, amount=None) -> Payme
             method=method,
             amount=amount,
             received_by=received_by,
+            notes=notes[:255],
         )
     sale.__dict__.pop("amount_paid", None)
     sale.__dict__.pop("current_payment_method", None)
     return payment
+
+
+def open_credit_bills(customer: Customer):
+    """The customer's credit bills with something still due, oldest first."""
+    return (
+        Sale.objects.with_payment_status()
+        .filter(customer=customer, payment_method_at_sale=Sale.PaymentMethod.CREDIT, void__isnull=True)
+        .filter(amount_paid__lt=F("total_amount"))
+        .order_by("created_at", "id")
+    )
+
+
+def receive_customer_payment(*, customer: Customer, received_by, method: str, amount) -> list[Payment]:
+    """
+    One amount received from a customer, applied to their credit bills oldest
+    first: one settlement per bill, the last one possibly partial. All or nothing.
+    """
+    if method not in Payment.Method.values:
+        raise ValidationError("Choose Cash, eSewa or Bank for the payment.")
+    amount = parse_money(amount, label="Amount received", allow_zero=False)
+    with ledger_transaction():
+        set_audit_user(received_by.pk)
+        # One payment per customer at a time; then each bill, in a fixed order.
+        advisory_lock("customer", customer.pk)
+        for pk in sorted(open_credit_bills(customer).values_list("pk", flat=True)):
+            advisory_lock("sale", pk)
+        bills = list(open_credit_bills(customer))
+        due = sum((bill.total_amount - bill.amount_paid for bill in bills), ZERO_MONEY)
+        if due <= ZERO_MONEY:
+            raise ValidationError(f"{customer.name} has no udharo due.")
+        if amount > due:
+            raise ValidationError(f"NPR {amount} is more than {customer.name}'s total due (NPR {due}).")
+        note = f"Customer payment of NPR {amount}"
+        payments, left = [], amount
+        for bill in bills:
+            if left <= ZERO_MONEY:
+                break
+            part = min(left, bill.total_amount - bill.amount_paid)
+            payments.append(settle_credit(sale=bill, received_by=received_by, method=method, amount=part, notes=note))
+            left -= part
+    return payments

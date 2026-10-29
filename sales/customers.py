@@ -1,0 +1,126 @@
+"""
+Customer accounts (khata): what each customer bought, paid and still owes.
+
+Read only. A customer is the phone number on their bills (services.checkout
+links every bill with a phone to one Customer). The balance is the sum of
+what is due on their bills that are not voided; cash, eSewa and bank bills
+are paid in full, so in practice it is their udharo.
+"""
+
+import datetime
+from dataclasses import dataclass, field
+from decimal import Decimal
+
+from django.db.models import Count, DecimalField, F, OuterRef, Subquery, Sum, Value
+from django.db.models.functions import Coalesce
+from django.utils import timezone
+
+from core.numbers import ZERO_MONEY
+
+from .chalan import bs_date
+from .models import Customer, Payment, Sale
+
+MONEY_FIELD = DecimalField(max_digits=14, decimal_places=2)
+
+
+def _total(qs, column: str, how=Sum):
+    """Subquery: one aggregate per customer (OuterRef pk)."""
+    return Subquery(qs.values("customer_id" if qs.model is Sale else "sale__customer_id")
+                    .annotate(total=how(column)).values("total"))
+
+
+def with_totals(qs=None):
+    """Customers annotated with bill_count, billed, paid, due and last_sale_at."""
+    qs = Customer.objects.all() if qs is None else qs
+    active = Sale.objects.filter(customer=OuterRef("pk"), void__isnull=True)
+    payments = Payment.objects.filter(sale__customer=OuterRef("pk"), sale__void__isnull=True)
+    last = Sale.objects.filter(customer=OuterRef("pk")).order_by("-created_at").values("created_at")[:1]
+    qs = qs.annotate(
+        bill_count=Coalesce(_total(active, "id", Count), Value(0)),
+        billed=Coalesce(_total(active, "total_amount"), ZERO_MONEY, output_field=MONEY_FIELD),
+        paid=Coalesce(_total(payments, "amount"), ZERO_MONEY, output_field=MONEY_FIELD),
+        last_sale_at=Subquery(last),
+    )
+    return qs.annotate(due=F("billed") - F("paid"))
+
+
+@dataclass
+class Entry:
+    """One line of the statement. debit raises what the customer owes, credit lowers it."""
+
+    when: datetime.datetime
+    text: str
+    sales: list = field(default_factory=list)
+    method: str = ""
+    debit: Decimal = ZERO_MONEY
+    credit: Decimal = ZERO_MONEY
+    balance: Decimal = ZERO_MONEY
+
+    @property
+    def bs(self) -> str:
+        return bs_date(timezone.localtime(self.when).date())
+
+
+def _entries(customer: Customer) -> list[Entry]:
+    sales = {s.pk: s for s in customer.sales.select_related("void")}
+    payments = Payment.objects.filter(sale__customer=customer).select_related("sale").order_by("chain_seq")
+    entries = []
+    at_counter = {}
+    for sale in sales.values():
+        entry = Entry(sale.created_at, "Bill", [sale], debit=sale.total_amount)
+        at_counter[sale.pk] = entry
+        entries.append((sale.created_at, 0, sale.pk, entry))
+    refunds = {}
+    settlements = []
+    for payment in payments:
+        if payment.kind == Payment.Kind.SALE:  # paid at the counter: on the bill's own line
+            entry = at_counter[payment.sale_id]
+            entry.credit += payment.amount
+            entry.method = payment.get_method_display()
+        elif payment.kind == Payment.Kind.REFUND:
+            refunds[payment.sale_id] = refunds.get(payment.sale_id, ZERO_MONEY) - payment.amount
+        else:
+            settlements.append(payment)
+    # One customer payment spread over several bills is one line, as it was received.
+    last, last_key = None, None
+    for payment in settlements:
+        key = (payment.received_at, payment.method, payment.notes)
+        if last is not None and payment.notes and key == last_key:
+            last.sales.append(payment.sale)
+            last.credit += payment.amount
+            continue
+        last, last_key = Entry(payment.received_at, "Payment received", [payment.sale],
+                               payment.get_method_display(), credit=payment.amount), key
+        entries.append((payment.received_at, 1, payment.chain_seq, last))
+    for sale in sales.values():
+        if sale.is_voided:
+            refunded = refunds.get(sale.pk, ZERO_MONEY)
+            text = f"Bill voided, NPR {refunded} refunded" if refunded else "Bill voided"
+            entries.append((sale.void.voided_at, 2, sale.pk,
+                            Entry(sale.void.voided_at, text, [sale], debit=refunded, credit=sale.total_amount)))
+    entries.sort(key=lambda e: e[:3])
+    rows, balance = [], ZERO_MONEY
+    for *_, entry in entries:
+        balance += entry.debit - entry.credit
+        entry.balance = balance
+        rows.append(entry)
+    return rows
+
+
+@dataclass
+class Statement:
+    opening: Decimal
+    rows: list[Entry]
+    closing: Decimal
+
+
+def statement(customer: Customer, start: datetime.date | None = None, end: datetime.date | None = None) -> Statement:
+    """The khata: every bill, payment and void in date order with a running balance (Nepal days)."""
+    opening, rows = ZERO_MONEY, []
+    for entry in _entries(customer):
+        day = timezone.localtime(entry.when).date()
+        if start and day < start:
+            opening = entry.balance
+        elif not end or day <= end:
+            rows.append(entry)
+    return Statement(opening, rows, rows[-1].balance if rows else opening)

@@ -18,5 +18,9 @@ urlpatterns = [
     path("sales/<int:pk>/", views.sale_detail, name="sale_detail"),
     path("sales/<int:pk>/void/", views.sale_void, name="sale_void"),
     path("sales/<int:pk>/settle/", views.sale_settle_credit, name="sale_settle_credit"),
+    path("pos/customer/", views.pos_customer, name="pos_customer"),
+    path("customers/", views.customer_list, name="customer_list"),
+    path("customers/<int:pk>/", views.customer_detail, name="customer_detail"),
+    path("customers/<int:pk>/payment/", views.customer_receive_payment, name="customer_receive_payment"),
     path("reports/", views.sales_report, name="sales_report"),
 ]

@@ -1,3 +1,4 @@
+import datetime
 import logging
 from datetime import timedelta
 from decimal import Decimal
@@ -22,9 +23,9 @@ from core.roles import permission_required
 from inventory.models import Product
 from inventory.search import clean_query, search_products, word_match
 
-from . import counter, services
+from . import counter, customers, services
 from .chalan import amount_in_words, bs_date
-from .models import Sale, SaleLineItem
+from .models import Customer, Payment, Sale, SaleLineItem
 
 logger = logging.getLogger(__name__)
 
@@ -346,6 +347,94 @@ def sale_settle_credit(request, pk):
             f"Credit Bill #{sale.bill_number} marked as paid via {payment.get_method_display()}.",
         )
     return redirect("sales:sale_detail", pk=sale.pk)
+
+
+@login_required
+@permission_required("sales.view_customer")
+def customer_list(request):
+    """Every customer with a phone on their bills; who owes the most first."""
+    qs = customers.with_totals()
+    q = clean_query(request.GET.get("q", ""))
+    for word in q.split():
+        qs = qs.filter(Q(name__icontains=word) | Q(phone__icontains=word.replace("-", "")))
+    only_due = request.GET.get("due") == "1"
+    if only_due:
+        qs = qs.filter(due__gt=0)
+    total_due = customers.with_totals().filter(due__gt=0).aggregate(total=Coalesce(Sum("due"), ZERO_MONEY))["total"]
+    page_obj = Paginator(qs.order_by("-due", "name", "pk"), 50).get_page(request.GET.get("page"))
+    return render(request, "sales/customer_list.html", {
+        "page_obj": page_obj, "q": q, "only_due": only_due, "total_due": total_due,
+    })
+
+
+def _date(raw: str) -> datetime.date | None:
+    try:
+        return datetime.date.fromisoformat(raw.strip())
+    except ValueError:
+        return None
+
+
+@login_required
+@permission_required("sales.view_customer")
+def customer_detail(request, pk):
+    """A customer's account: their bills, or the khata statement with a running balance."""
+    customer = get_object_or_404(customers.with_totals(), pk=pk)
+    view = "statement" if request.GET.get("view") == "statement" else "bills"
+    context = {"customer": customer, "view": view, "payment_methods": Payment.Method.choices}
+    if view == "statement":
+        start, end = _date(request.GET.get("from", "")), _date(request.GET.get("to", ""))
+        context.update(statement=customers.statement(customer, start, end), start=start, end=end,
+                       printed=timezone.localtime())
+    else:
+        bills = customer.sales.with_payment_status().select_related("void").order_by("-created_at", "-id")
+        page_obj = Paginator(bills, 25).get_page(request.GET.get("page"))
+        for sale in page_obj:
+            sale.bs = bs_date(timezone.localtime(sale.created_at).date())
+        context["page_obj"] = page_obj
+    return render(request, "sales/customer_detail.html", context)
+
+
+@login_required
+@require_POST
+@permission_required("sales.add_payment")
+def customer_receive_payment(request, pk):
+    customer = get_object_or_404(Customer, pk=pk)
+    try:
+        payments = services.receive_customer_payment(
+            customer=customer,
+            received_by=request.user,
+            method=request.POST.get("payment_method", ""),
+            amount=request.POST.get("amount", ""),
+        )
+    except ValidationError as exc:
+        _error_messages(request, exc)
+    except DatabaseError as exc:
+        logger.exception("Customer payment refused by database")
+        messages.error(request, f"The database refused this payment, nothing was saved: {str(exc).splitlines()[0]}")
+    else:
+        total = sum(p.amount for p in payments)
+        bills = ", ".join(p.sale.bill_number for p in payments)
+        messages.success(request, f"NPR {total} received from {customer.name}, applied to {bills}.")
+    return redirect("sales:customer_detail", pk=customer.pk)
+
+
+@login_required
+@permission_required("sales.view_customer")
+def pos_customer(request):
+    """The customer with this phone, for the POS checkout (name and udharo while typing)."""
+    try:
+        phone = services.normalize_phone(request.GET.get("phone", ""))
+    except ValidationError:
+        phone = ""
+    customer = customers.with_totals().filter(phone=phone).first() if phone else None
+    if customer is None:
+        return JsonResponse({"found": False})
+    return JsonResponse({
+        "found": True,
+        "name": customer.name,
+        "due": f"{customer.due:.2f}",
+        "url": reverse("sales:customer_detail", args=[customer.pk]),
+    })
 
 
 def _calculate_period_metrics(sales_qs):

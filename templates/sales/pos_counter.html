@@ -101,7 +101,9 @@
             <legend>Customer</legend>
             <label>Name<input type="text" name="customer_name" value="Walk-in Customer" maxlength="150" required class="pos-input"></label>
             <label>Phone <span class="pos-muted" data-phone-hint>(optional)</span>
-                <input type="tel" name="customer_phone" placeholder="98XXXXXXXX" maxlength="30" inputmode="tel" class="pos-input"></label>
+                <input type="tel" name="customer_phone" placeholder="98XXXXXXXX" maxlength="30" inputmode="tel" class="pos-input"
+                    data-customer-url="{% url 'sales:pos_customer' %}"></label>
+            <p class="pos-customer" data-customer-hint hidden></p>
         </fieldset>
 
         <fieldset class="pos-fields">

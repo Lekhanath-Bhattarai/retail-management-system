@@ -353,6 +353,25 @@ The owner's rules once the real product list (937 items) was in:
   to see the changes and without `--dry-run` to save them (selling lists set the selling
   price; dealer lists set the cost and keep the markup).
 
+### D29 — Customer accounts and udharo (2026-10-29)
+For regular (B2B) customers who buy on credit:
+- **A customer is a phone number.** Checkout already links every bill with a phone to one
+  `Customer`; bills without a phone stay walk-in and have no account. Names on
+  bills are snapshots, so a typo on one bill does not split the account.
+- **Customers** (`/customers/`): everyone with an account, highest udharo first, with bills,
+  total bought and last purchase. In Sales History and on a bill, the customer's name opens
+  their account. Totals and balances leave out voided bills (`sales/customers.py`).
+- **Account page**: the bills (BS and AD date, total, paid, due, status), or the
+  **statement (khata)**: every bill, payment and void in time order with a running
+  balance, by date range with an opening balance, printable. A bill paid at the counter is
+  one line; one customer payment over several bills is one line.
+- **Receive Payment** on the account: one amount, applied to the oldest unpaid credit bills
+  first (`services.receive_customer_payment`), one SETTLEMENT per bill noted "Customer
+  payment of NPR …", all or nothing, never more than the total due. Locks: the customer,
+  then each bill by primary key. No new tables or migrations.
+- **POS**: typing a known phone at checkout shows the customer's name and udharo and fills
+  in the name (`sales:pos_customer`).
+
 ## Requirements status
 
 **Confirmed:** Inventory management is needed (owner's original request).
@@ -367,7 +386,7 @@ Discounts decided by the cashier at the moment, no fixed limit.
 invoice vs internal bill; VAT registration; number of users; product count and existing
 spreadsheet; unit conversions.
 
-**Done in backend:** Credit and partial payments (no screen yet for partial amounts).
+**Done:** Credit and partial payments; a partial amount is received on the customer's account (D29).
 
 **Deferred:** Returns/exchanges (credit notes), suppliers and purchases, day-end close
 per counter, serial/warranty tracking, Nepali (BS) date display, data import as an app
