@@ -42,9 +42,28 @@ NOTES = {
     (data.BERGER_POPULAR_PDF, 1): BERGER_NOTE,
     (data.EVOKE_PHOTO, 1): ("A photo of the list. MRP; VAT not stated. Basin Mixer and Nozzle Bib Cock are handwritten "
                             "on it. One price for the Fusion, Alive, Font and Eva designs."),
+    (data.NEPATOP_PDF, 1): ("Dealer price = your buying price, VAT extra. Loaded as cost price; the selling price is the "
+                            "same until you set yours. Pipes per metre (3 m lengths)."),
+    (data.PIDILITE_PDF, 1): "Page 2 (Dr. Fixit) is the same as the Rijalco PDF page 6, same prices: not entered twice.",
+    (data.ASIAN_PDF, 1): ("MRP loaded as selling price, Landing as cost price. Pack sizes are printed without a unit: "
+                          "litres assumed (kg for textures)."),
+    (data.ASIAN_PDF, 2): ("Where a size is printed as 1 twice, the second (about half the price) was taken as 500 ml. "
+                          "Touch Wood's smallest size is printed as 0: not loaded. Crack Seal MRP 863 vs landing 270: "
+                          "check. Premium Gloss EB20 1 L costs more than EB1-EB16 1 L, as printed."),
+    (data.ASIAN_PDF, 3): ("AMPRO small tin MRP 667 is more than its 1 L (663): not loaded, check. Tractor Emulsion "
+                          "Advance TA 13 prints 5 L where the other bases have 4 L. Machine colourants and Exterior "
+                          "Wall Putty (K) have no MRP: landing price used as both cost and selling price."),
+    (data.ASTRAL_PDF, 1): "A scan. MRP incl. VAT. Resibond SL Grey 85 ml is printed on page 2; listed here with its 20 ml.",
+    (data.NEPATOP_FITTINGS_PDF, 1): ("Dealer price = your buying price, VAT extra; selling price the same until you set "
+                                     "yours. The second Reducer Tee row's first size is printed 25*20*20 again (221.20): "
+                                     "not loaded, check the size."),
+    (data.EVOKE_PDF, 1): ("MRP; VAT not stated. Page 2 (Evoke Lite) is the same as the photo list: not entered twice. "
+                          "S/L Basin Mixer Cube is printed twice at the same price."),
 }
 SHEET_PREFIX = {data.RIJALCO_PDF: "Page", data.BERGER_PDF: "Berger", data.BERGER_POPULAR_PDF: "Berger Popular",
-                data.EVOKE_PHOTO: "Evoke"}
+                data.EVOKE_PHOTO: "Evoke", data.NEPATOP_PDF: "Nepatop", data.PIDILITE_PDF: "Pidilite",
+                data.ASIAN_PDF: "Asian Paints", data.ASTRAL_PDF: "Astral", data.NEPATOP_FITTINGS_PDF: "Nepatop Fittings",
+                data.EVOKE_PDF: "Evoke Ranges"}
 PAGE_COLUMNS = [
     ("#", 5), ("Product", 42), ("Size", 26), ("Price (Rs)", 11), ("Pack unit", 9), ("Pack qty", 9),
     ("Pack price (Rs)", 13), ("Name in the shop system", 52), ("SKU", 15), ("Category", 18), ("In the system", 22),
@@ -116,7 +135,7 @@ class Command(BaseCommand):
         """(block, size, price, qty, name in the system, SKU or "") for every size printed on `source` (file, page)."""
         for block in data.BLOCKS:
             if data.SOURCE_PAGE[block[1]] == source:
-                for size, price, qty in block[6]:
+                for size, price, qty, *_ in block[6]:
                     name = " ".join(f"{block[1]} {size}".split())
                     yield block, size, price, qty, name, self.sku.get(name, "")
 

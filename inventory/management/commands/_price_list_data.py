@@ -12,7 +12,14 @@ Dr. Fixit (Pidilite MRP), Johnson items 17-56 (WEF 01 May 2026, prices WITHOUT 1
 black fitting rate list, G.I. nipple net price list (2078/03/01). DPL 2082-83.pdf and
 DPL popular segment_2082-83.pdf: Berger dealer prices from 1st Jestha 2083, VAT extra;
 these are the shop's buying prices (COST_FROM_LIST), so the cost price is set too.
+Added 2026-10-30: Nepatop PPR (dealer, VAT extra), Pidilite MRP (W.E.F. 21 July 2026),
+Asian Paints (Ashad 2083: DPL, landing and MRP; MRP is the selling price and landing the
+cost) and Astral Adhesives MRP (WEF 15 June 2026, incl. VAT).
+
+A size may have a 4th value, its cost price: (size text, selling price, pkg qty, cost).
 """
+
+import re
 
 RIJALCO = "Rijalco Fenolex Polypark Industries Pvt. Ltd"
 PIDILITE = "Pidilite Industries Ltd"
@@ -44,6 +51,17 @@ CATEGORIES = [
     ("Paint Colorants", "Tinting colorants"),
     ("Paint Tools", "Rollers, brushes, sanders, sprayers"),
     ("Showers & Health Faucets", "Health faucets and rain showers"),
+    ("PPR Pipes", "PPR hot and cold water pipe, sold per metre"),
+    ("PPR Fittings", "PPR valves, tank nipples, filters"),
+    ("Plumbing Tools", "Pipe heating machines, pipe cutters"),
+    ("Adhesives", "Wood glue, epoxy, instant adhesives"),
+    ("Sealants", "Silicone sealants, sealing putty"),
+    ("Tile Adhesive & Grout", "Tile adhesives, grouts and tile cleaners"),
+    ("Art & Craft Colours", "Fabric, acrylic, poster and water colours"),
+    ("Texture Finishes", "Exterior wall textures"),
+    ("Thinners", "Paint and melamine thinners"),
+    ("Cleaners", "Drain, salt and surface cleaners"),
+    ("Tapes", "Paper and masking tape"),
 ]
 
 # Where each product is printed, to find the original again: SOURCE_PAGE[name] = (PDF file, page).
@@ -51,7 +69,17 @@ RIJALCO_PDF = "CRijalco Rijalco.pdf"
 BERGER_PDF = "DPL 2082-83.pdf"
 BERGER_POPULAR_PDF = "DPL popular segment_2082-83.pdf"
 EVOKE_PHOTO = "Evoke Lite Bath Fitting.png"  # a photo of a printed list, one page
-SOURCE_FILES = (RIJALCO_PDF, BERGER_PDF, BERGER_POPULAR_PDF, EVOKE_PHOTO)
+NEPATOP_PDF = "PPR pipes Dealer Price 20821215.pdf"
+PIDILITE_PDF = "Pidilite Industries Pvt DLP MRP Price List - Single Seperat.pdf"
+ASIAN_PDF = "Landing Only.pdf"
+ASTRAL_PDF = "Astral MRP Pricelist June 2026 - MNT(2).pdf"  # a scan
+NEPATOP_FITTINGS_PDF = "PPR fittings Dealer Price 20821215.pdf"
+EVOKE_PDF = "EVOKE BATH FITTING PRICE LIST123.pdf"
+SOURCE_FILES = (RIJALCO_PDF, BERGER_PDF, BERGER_POPULAR_PDF, EVOKE_PHOTO, NEPATOP_PDF, PIDILITE_PDF, ASIAN_PDF,
+                ASTRAL_PDF, NEPATOP_FITTINGS_PDF, EVOKE_PDF)
+PIDILITE_LIST = "MRP price list, W.E.F. 21st July 2026"
+ASIAN_LIST = "Ashad 2083: DPL, landing and MRP"
+ASTRAL_LIST = "MRP price list, WEF 15th June 2026, Division MNT"
 BERGER_LIST = "Dealer price list, effective 1st Jestha 2083"
 PAGES = {(RIJALCO_PDF, page): row for page, row in {
     1: ("Rijalco", "SWR fittings, clamps, solvent cement, PVC pipe", "Dealer price list, effective 2083-02-15", "Yes"),
@@ -80,6 +108,24 @@ PAGES.update({
                               BERGER_LIST, "No, add 13%"),
     (EVOKE_PHOTO, 1): ("Evoke", "Lite bath fittings (Fusion, Alive, Font, Eva), health faucets, rain showers",
                        "MRP list, no date", "Not stated"),
+    (NEPATOP_PDF, 1): ("Nepatop", "PPR pipe and fittings, heating machine, pipe cutter",
+                       "Dealer price list, effective from 2082/12/15", "No, add 13%"),
+    (PIDILITE_PDF, 1): ("Pidilite", "FV division: Fevicol, Grippo, Masterlok, Heatx, tints, wood finishes",
+                        PIDILITE_LIST, "MRP"),
+    (PIDILITE_PDF, 3): ("Pidilite", "Roff tile adhesives, grouts, Cera Clean", PIDILITE_LIST, "MRP"),
+    (PIDILITE_PDF, 4): ("Pidilite", "CPMNT division: M-Seal, solvent cement, Araldite, Fevikwik", PIDILITE_LIST, "MRP"),
+    (PIDILITE_PDF, 5): ("Pidilite", "ASF division: Fevicol MR, Fevicryl, Acron colours", PIDILITE_LIST, "MRP"),
+    (ASIAN_PDF, 1): ("Asian Paints", "Ultima, Apex, Ace, Royale, Premium and Tractor emulsions, textures",
+                     ASIAN_LIST, "MRP"),
+    (ASIAN_PDF, 2): ("Asian Paints", "Enamels, aluminium paint, SmartCare, melamine and wood polish", ASIAN_LIST, "MRP"),
+    (ASIAN_PDF, 3): ("Asian Paints", "Primers, putties, thinners, Tractor UNO/Advance, distemper, colourants",
+                     ASIAN_LIST, "MRP"),
+    (ASTRAL_PDF, 1): ("Astral", "Bondgrip, Bondset, Bondtite, FillX, Solvobond, Resibond", ASTRAL_LIST, "Yes"),
+    (ASTRAL_PDF, 2): ("Astral", "Resibond, Resimet, Resitape, Solvobond, Truzo, Vegaquick, Vetra", ASTRAL_LIST, "Yes"),
+    (NEPATOP_FITTINGS_PDF, 1): ("Nepatop", "PPR fittings: sockets, elbows, tees, unions, threaded and reducing fittings",
+                                "Dealer price list, effective from 2082/12/15", "No, add 13%"),
+    (EVOKE_PDF, 1): ("Evoke", "Bath fittings: Fusion, Florentine, Jass and Prime ranges, Cube and Alive items",
+                     "MRP list, no date", "Not stated"),
 })
 SOURCE_PAGE = {}
 # Products whose list price is the shop's buying (dealer) price: loaded as cost price too.
@@ -548,3 +594,484 @@ for name, price in [("Health Faucet 003", 3007), ("Health Faucet 004", 3250), ("
     add("Showers & Health Faucets", f"Evoke Lite {name}", "Evoke", "pcs", "", EVOKE, [("", price, None)])
 add("Showers & Health Faucets", "Evoke Lite Rain Shower", "Evoke", "pcs", "", EVOKE,
     [("4x4", 1879, None), ("6x6", 2684, None), ("8x8", 4470, None)])
+
+# ---------------- Nepatop PPR (PPR pipes Dealer Price 20821215.pdf) ----------------
+# Dealer prices (the shop's buying price), VAT extra. Pipes per metre (they come in 3 m
+# lengths). Grey cells on the list (size not made) are left out.
+NEPATOP = "Nepatop PPR pipe and fittings"
+PPR_MM = [20, 25, 32, 40, 50, 63, 75, 90, 110]
+
+
+MISPRINT = "misprint"  # a price that is printed but cannot be trusted: reported by the loader, not loaded
+
+
+def nepatop(cat, name, unit, prices, sizes=PPR_MM):
+    """
+    sizes: pipe sizes in mm (20 -> "20 mm") or size texts as printed. A price of None is
+    a grey cell (size not made) and is left out; MISPRINT is listed as having no price.
+    """
+    assert len(prices) == len(sizes), name
+    block = f"Nepatop {name}"
+    add(cat, block, "Nepatop", unit, "", NEPATOP,
+        [(f"{mm} mm" if isinstance(mm, int) else mm, None if price == MISPRINT else price, None)
+         for mm, price in zip(sizes, prices) if price is not None])
+    COST_FROM_LIST.add(block)
+
+
+source_file(NEPATOP_PDF)
+page(1)
+nepatop("PPR Pipes", "PPR Pipe SDR 11 (NS 552)", "m",
+        [91.95, 152.95, 244.01, 386.35, 602.07, 927.41, 1250.99, 1796.48, 2776.06])
+nepatop("PPR Pipes", "PPR Pipe SDR 7.4 (NS 552)", "m",
+        [103.44, 165.33, 267.00, 419.94, 652.46, 1008.75, 1360.62, 1953.85, 3020.95])
+nepatop("PPR Pipes", "PPR Pipe SDR 6 (NS 552)", "m",
+        [123.77, 195.38, 315.62, 484.48, 750.60, 1167.00, 1596.67, 2301.30, 3427.63])
+nepatop("PPR Fittings", "PPR Tank Nipple", "pcs", [417.29, 516.31], [32, 40])
+nepatop("PPR Fittings", "PPR Pipe Tank Nipple", "pcs", [234.28], [32])
+nepatop("PPR Fittings", "PPR Stop Valve", "pcs",
+        [403.15, 532.22, 646.27, 855.80, 1418.09, 2066.13, 3928.91, 4301.12, 5877.46])
+nepatop("PPR Fittings", "PPR Plastic Ball Valve", "pcs",
+        [134.38, 171.51, 293.52, 814.25, 1129.87, 1835.38, 2575.37, 5104.76, 6980.81])
+nepatop("PPR Fittings", "PPR Brass Ball Valve", "pcs", [446.67, 623.39, 1047.73, 1735.21], PPR_MM[:4])
+# Metal Body and Female ball valves carry the same prices on the list.
+nepatop("PPR Fittings", "PPR Ball Valve Metal Body", "pcs",
+        [1025.39, 1392.44, 2019.71, 2687.77, 3362.63, 4303.54, 11645.40, 18850.34, 22620.80])
+nepatop("PPR Fittings", "PPR Ball Valve Female", "pcs",
+        [1025.39, 1392.44, 2019.71, 2687.77, 3362.63, 4303.54, 11645.40, 18850.34, 22620.80])
+nepatop("PPR Fittings", "PPR Filter (Strainer)", "pcs", [277.47, 389.68, 616.39], PPR_MM[:3])
+nepatop("PPR Fittings", "PPR Heat Gate Valve", "pcs",
+        [433.21, 511.01, 632.13, 873.49, 1228.89, 1339.40, 1473.78, 1546.28, 1626.73])
+# The machine and the cutter are priced by the largest pipe they take.
+nepatop("Plumbing Tools", "PPR Heating Machine up to", "pcs", [5697.10, 7046.23, 15135.69], [32, 63, 110])
+nepatop("Plumbing Tools", "PPR Pipe Cutter up to", "pcs", [658.65, 2112.10, 4256.91], [32, 63, 110])
+
+# ---------------- Pidilite (Pidilite ... MRP Price List.pdf), MRP, W.E.F. 21 July 2026 ----------------
+# Packing (units per case) becomes a "case" selling unit. Page 2 is the Dr. Fixit list,
+# already entered from the Rijalco PDF (page 6) at the same prices: not entered again.
+
+
+def pidilite(cat, name, brand, sizes, extra="case"):
+    """sizes: [(size, units per case, MRP)]."""
+    rows = [(size, mrp, qty) for size, qty, mrp in sizes]
+    add(cat, name, brand, "pcs", extra if any(q and q > 1 for _, _, q in rows) else "", PIDILITE, rows)
+
+
+source_file(PIDILITE_PDF)
+page(1)
+FEVICOL_KG = ["500 g", "1 kg", "2 kg", "5 kg", "10 kg", "20 kg", "50 kg"]
+pidilite("Adhesives", "Fevicol Marine", "Fevicol",
+         list(zip(FEVICOL_KG, [20, 12, 6, 2, 2, 1, 1], [345, 640, 1200, 2700, 5080, 9135, 21660])))
+pidilite("Adhesives", "Fevicol SH", "Fevicol", list(zip(
+    ["125 g", "250 g"] + FEVICOL_KG, [80, 40, 20, 12, 6, 2, 2, 1, 1],
+    [110, 170, 305, 535, 1005, 2390, 4400, 8185, 19460])))
+pidilite("Adhesives", "Fevicol Hi-Per", "Fevicol",
+         list(zip(FEVICOL_KG[1:], [12, 6, 2, 1, 1, 1], [685, 1290, 2945, 5340, 9700, 23115])))
+pidilite("Adhesives", "Pidilite Grippo", "Pidilite", list(zip(
+    ["125 g", "250 g", "500 g", "1 kg pouch pack", "1 kg", "5 kg", "10 kg", "20 kg", "50 kg"],
+    [80, 40, 48, 20, 10, 4, 1, 1, 1], [65, 105, 180, 240, 320, 1340, 2585, 4640, 11160])))
+pidilite("Adhesives", "Pidilite Masterlok", "Pidilite", [("5 kg", 4, 1470), ("20 kg", 1, 5540), ("50 kg", 1, 12980)])
+pidilite("Adhesives", "Fevicol Probond", "Fevicol", [("1 kg", 12, 1010), ("5 kg", 2, 4885)])
+pidilite("Adhesives", "Fevicol 1K PUR Adhesive", "Fevicol", [("500 g", 12, 1285)])
+pidilite("Adhesives", "Pidilite Nail Free Ultra", "Pidilite", [("435 g", 24, 800)])
+pidilite("Adhesives", "Fevicol Heatx", "Fevicol", list(zip(
+    ["100 ml", "200 ml", "500 ml", "1 L", "2 L", "5 L"], [24, 24, 20, 10, 6, 2], [150, 270, 555, 1075, 2065, 4510])))
+pidilite("Adhesives", "Fevicol Foamfix", "Fevicol", [("25 L", 1, 19040)])
+pidilite("Adhesives", "Fevicol SR-998", "Fevicol", [("25 L", 1, 20155)])
+pidilite("Paint Colorants", "Pidilite Piditint", "Pidilite", [("50 ml", 60, 55), ("100 ml", 60, 95)])
+pidilite("Paint Colorants", "Pidilite Unitint GR-I (Fast Red & Yellow Oxide)", "Pidilite",
+         [("50 ml", 60, 70), ("100 ml", 60, 140)])
+pidilite("Paint Colorants", "Pidilite Unitint GR-II (All Colours)", "Pidilite", [("50 ml", 60, 55), ("100 ml", 60, 90)])
+pidilite("Varnish & Wood Finish", "Pidilite Terminator Wood", "Pidilite",
+         [("500 ml", 12, 340), ("1 L", 6, 620), ("5 L", 2, 2555)])
+pidilite("Varnish & Wood Finish", "Pidilite Wudfin PU (Teak & Clear)", "Pidilite",
+         [("200 ml", 10, 240), ("500 ml", 20, 520), ("1 L", 10, 960)])
+
+page(3)
+for name, mrp in [("NCA T01 (Grey)", 1150), ("Non Skid T02 (Grey)", 1255), ("Non Skid T09 (White)", 1890),
+                  ("Vitrofix T03 (Grey)", 1720), ("Extrofix T07 (Grey)", 2570), ("Extrofix T08 (White)", 3525)]:
+    pidilite("Tile Adhesive & Grout", f"Roff Tile Adhesive {name}", "Roff", [("20 kg", 1, mrp)])
+pidilite("Tile Adhesive & Grout", "Roff Starlike Epoxy Grout", "Roff", [("1 kg", 6, 1880), ("5 kg", 4, 8095)])
+pidilite("Cleaners", "Roff Cera Clean", "Roff", [("1 L", 12, 325), ("5 L", 3, 1340)])
+# The list prints the grouts as plain "Tile Grout"; Lilly/Ivory/Steel Grey comes in both sizes.
+pidilite("Tile Adhesive & Grout", "Roff Tile Grout (Lilly/Ivory/Steel Grey)", "Roff",
+         [("500 g", 24, 70), ("1 kg", 20, 140)])
+pidilite("Tile Adhesive & Grout", "Roff Tile Grout (Black/Coffee Brown/Terracotta)", "Roff", [("1 kg", 20, 215)])
+pidilite("Tile Adhesive & Grout", "Roff Tile Grout (Coffee Brown/Terracotta)", "Roff", [("500 g", 24, 105)])
+pidilite("Tile Adhesive & Grout", "Roff Tile Grout (Black)", "Roff", [("500 g", 24, 110)])
+
+page(4)
+pidilite("Sealants", "M-Seal GP", "M-Seal", [("40 g", 400, 40), ("100 g", 150, 75)])
+pidilite("Sealants", "M-Seal Phataphat", "M-Seal", [("25 g", 400, 25)])
+pidilite("Sealants", "M-Seal RTV Clear", "M-Seal", [("15 g", 200, 55), ("25 g", 200, 80), ("85 g", 144, 230)])
+pidilite("Sealants", "M-Seal RTV Black", "M-Seal", [("25 g", 200, 80)])
+pidilite("Solvent Cement", "Pidilite PVC Solvent Cement", "Pidilite",
+         [("50 ml", 96, 110), ("100 ml", 48, 170), ("250 ml", 36, 345), ("500 ml", 12, 610)])
+pidilite("Solvent Cement", "Pidilite CPVC Solvent Cement", "Pidilite",
+         [("50 ml", 96, 190), ("100 ml", 48, 315), ("250 ml", 36, 625)])
+pidilite("Adhesives", "Araldite Standard", "Araldite",
+         [("180 g", 24, 440), ("450 g", 12, 940), ("800 g", 6, 1490), ("1 kg", 6, 1910)])
+pidilite("Adhesives", "Araldite Klear", "Araldite", [("10 g", 960, 75), ("90 g", 208, 470), ("180 g", 96, 745)])
+pidilite("Adhesives", "Fevibond Tube", "Pidilite", [("50 ml", 200, 65)])
+pidilite("Adhesives", "Fevikwik", "Pidilite", [("450 mg", 1680, 10)])
+pidilite("Adhesives", "Fevitite Rapid", "Pidilite", [("7 g", 192, 75), ("13 g", 200, 110)])
+pidilite("Adhesives", "Pidilite Flexkwik", "Pidilite", [("20 g", 120, 95), ("50 g", 60, 225)])
+pidilite("Cleaners", "Pidilite Motomax Protectant Spray", "Pidilite", [("200 ml", 24, 550)])
+
+page(5)
+pidilite("Adhesives", "Fevicol MR", "Fevicol", list(zip(
+    ["20 g", "50 g", "120 g", "200 g", "500 g", "1 kg"], [480, 120, 120, 40, 40, 20], [30, 60, 130, 195, 410, 720])))
+pidilite("Art & Craft Colours", "Fevicryl Acrylic Colour", "Fevicryl",
+         [("15 ml", 180, 50), ("100 ml", 60, 260), ("200 ml", 60, 350), ("500 ml", 15, 745)])
+for name, size, qty, mrp in [("Sunflower Kit", "150 ml", 20, 480), ("Lilac Kit", "60 ml", 60, 200),
+                             ("Pastel Acrylic", "90 ml", 20, 385), ("Fabric Glue", "80 g", 120, 95)]:
+    pidilite("Art & Craft Colours", f"Fevicryl {name}", "Fevicryl", [(size, qty, mrp)])
+pidilite("Art & Craft Colours", "Acron Poster Colour Gulliver Kit", "Pidilite", [("120 ml", 30, 345)])
+pidilite("Art & Craft Colours", "Acron Students Water Colour 12-NP", "Pidilite", [("60 ml", 100, 205)])
+
+# ---------------- Asian Paints (Landing Only.pdf), Ashad 2083 ----------------
+# Three prices per size: DPL (dealer price), Landing (what the shop pays) and MRP. Loaded
+# with MRP as the selling price and Landing as the cost price. Pack sizes are printed
+# without a unit: litres, except putty, texture, Dam Block, Crack Seal and distemper (kg).
+# Sizes printed rounded: where "1" is printed twice, the second (about half the price) is
+# the 500 ml tin; Touch Wood's "0" is left out (size cannot be read). Spelling fixed:
+# Tactor -> Tractor, Royal -> Royale, Luxaruy -> Luxury, Apcolote -> Apcolite. Bases printed
+# together (HQ 13/15/20) are one product each, at the group's price (bases()).
+ASIAN = "Asian Paints"
+
+
+def bases(base):
+    """
+    A base group printed with one price is one product per base (the owner's choice):
+    "HQ 13/15/20" -> HQ 13, HQ 15, HQ 20; "PS13/PS15/PS20" -> PS13, PS15, PS20. Colour
+    groups and plain names stay as they are.
+    """
+    if re.fullmatch(r"[A-Z]+\d+(/[A-Z]+\d+)+", base):
+        return base.split("/")
+    grouped = re.fullmatch(r"([A-Z]+)( ?)(\d+(?:/\d+)+)", base)
+    if grouped:
+        code, space, numbers = grouped.groups()
+        return [f"{code}{space}{n}" for n in numbers.split("/")]
+    return [base]
+
+
+def asian(cat, name, sizes, rows):
+    """rows: [(base, [(DPL, landing, MRP) per size, or None])]; one product block per base."""
+    for group, prices in rows:
+        assert len(prices) == len(sizes), (name, group)
+        for base in bases(group):
+            add(cat, " ".join(f"Asian Paints {name} {base}".split()), ASIAN, "pcs", "", ASIAN,
+                [(size, None, None) if price is None else (size, price[2], None, price[1])
+                 for size, price in zip(sizes, prices)])
+
+
+def asian_cost_only(cat, items, size):
+    """No MRP on the list: the landing price is loaded as cost and, until the owner sets one, selling price."""
+    for name, (_dpl, landing) in items:
+        block = f"Asian Paints {name}"
+        add(cat, block, ASIAN, "pcs", "", ASIAN, [(size, landing, None)])
+        COST_FROM_LIST.add(block)
+
+
+L20 = ["20 L", "10 L", "4 L", "1 L"]
+TINS = ["20 L", "4 L", "1 L", "500 ml"]
+source_file(ASIAN_PDF)
+page(1)
+asian("Exterior Emulsion", "Ultima Protek Shyne", L20, [
+    ("PS1", [(22323, 27748, 36223), (11500, 14295, 18815), (4739, 5891, 7679), (1233, 1533, 1994)]),
+    ("PS10", [(22113, 27487, 36223), (11390, 14158, 18815), (4634, 5760, 7679), (1211, 1505, 1994)]),
+    ("PS13/PS15/PS20", [(17584, 21857, 36223), (9056, 11257, 18815), (3791, 4712, 7679), (1002, 1245, 1994)]),
+])
+asian("Exterior Emulsion", "Ultima", L20, [
+    ("HQ 2/6/16/17", [(15653, 19457, 27304), (8065, 10025, 14094), (3321, 4128, 5820), (863, 1072, 1511)]),
+    ("HQ 10", [(15443, 19195, 27304), (7955, 9888, 14094), (3271, 4066, 5820), (845, 1050, 1511)]),
+    ("HQ 13/15/20", [(12997, 16155, 27304), (6695, 8322, 14094), (2732, 3396, 5820), (723, 899, 1511)]),
+])
+asian("Exterior Emulsion", "Apex", L20, [
+    ("AB 2/6/10/17/18", [(12835, 15954, 22343), (6610, 8216, 11523), (2760, 3431, 4825), (723, 899, 1268)]),
+    ("AB 13/15/20", [(9937, 12352, 22343), (5092, 6329, 11523), (2156, 2679, 4825), (575, 714, 1268)]),
+])
+asian("Exterior Emulsion", "Ace", L20, [
+    ("AC 1/6/10/17/18", [(6796, 8447, 10955), (3516, 4370, 5680), (1515, 1883, 2462), (420, 522, 685)]),
+    ("AC 13/15/20", [(6154, 7649, 10955), (3275, 4071, 5680), (1418, 1763, 2462), (375, 466, 685)]),
+])
+asian("Exterior Emulsion", "Apex Ultima Clear", ["20 L", "4 L"], [("", [(13102, 16285, 23821), (2730, 3393, 4962)])])
+asian("Exterior Emulsion", "Ultima Essence", ["20 L", "4 L"], [
+    ("ES 1", [(13102, 16285, 23821), (2730, 3393, 4962)]), ("ES 20", [(11464, 14250, 23821), (2402, 2986, 4962)]),
+])
+asian("Texture Finishes", "Apex Duracast Pebbletex", ["30 kg", "5 kg"], [("", [(3804, 4728, 4844), (747, 929, 951)])])
+asian("Texture Finishes", "Ultima Createx Crosstex", ["30 kg", "10 kg"], [("", [(5186, 6446, 7260), (1769, 2198, 2478)])])
+asian("Designer Finishes", "Ultima Gold", ["1 L", "200 ml", "100 ml"],
+      [("", [(2893, 3596, 5787), (600, 746, 1310), (311, 387, 688)])])
+asian("Interior Emulsion", "Royale Bling", L20, [
+    ("BL 1", [(20781, 25831, 40729), (10779, 13398, 21198), (4539, 5642, 8932), (1194, 1484, 2382)]),
+    ("BL 10/13", [(18703, 23248, 40729), (9698, 12055, 21198), (4085, 5078, 8932), (1075, 1336, 2382)]),
+])
+asian("Interior Emulsion", "Royale Luxury Emulsion", L20, [
+    ("RB 1/2/6", [(15993, 19879, 28880), (8240, 10242, 14904), (3320, 4127, 6306), (835, 1038, 1602)]),
+    ("RB 10/11", [(14972, 18610, 28880), (7715, 9590, 14904), (3120, 3878, 6306), (791, 983, 1602)]),
+    ("RB 22/21", [(14499, 18022, 28880), (7470, 9285, 14904), (3020, 3754, 6306), (765, 951, 1602)]),
+])
+asian("Interior Emulsion", "Premium Emulsion", L20, [
+    ("BW 1/6", [(10782, 13402, 17980), (5553, 6902, 9327), (2282, 2837, 3821), (608, 756, 1022)]),
+    ("BW 10", [(9941, 12357, 17980), (5081, 6316, 9327), (2110, 2623, 3821), (562, 699, 1022)]),
+    ("BW 13/15", [(10336, 12848, 17980), (5325, 6619, 9327), (2206, 2742, 3821), (589, 732, 1022)]),
+    ("BW 22", [(9410, 11697, 17980), (4812, 5981, 9327), (1971, 2450, 3821), (517, 643, 1022)]),
+])
+asian("Interior Emulsion", "Tractor Emulsion", L20, [
+    ("TE 1/6", [(6061, 7534, 9671), (3138, 3901, 5023), (1315, 1635, 2105), (377, 469, 609)]),
+    ("TE 13/15", [(5804, 7214, 9671), (3010, 3741, 5023), (1263, 1570, 2105), (364, 452, 609)]),
+    ("TE 22", [(5789, 7196, 9671), (3003, 3733, 5023), (1223, 1520, 2105), (347, 431, 609)]),
+])
+
+page(2)
+asian("Enamel Paint", "Premium Gloss Enamel", TINS, [
+    ("BLZ White", [(12899, 16033, 22743), (2663, 3310, 4707), (687, 854, 1215), (355, 441, 630)]),
+    ("GR-I (Black, Brown, Lf. Brown, Smoke Grey, Lt. Grey, Ox Blue, Ch. Ad. Grey)",
+     [(11971, 14880, 20870), (2498, 3105, 4375), (646, 803, 1136), (339, 421, 598)]),
+    ("GR-II (Gd. Yellow, Lemon Yellow, P.O. Red, Signal Red, Bus Green, Mint Green, Off White)",
+     [(13156, 16353, 23143), (2712, 3371, 4783), (711, 884, 1258), (365, 454, 645)]),
+])
+asian("Enamel Paint", "Premium Gloss Enamel", ["20 L", "4 L", "1 L"], [
+    ("EB1", [(11717, 14564, 24354), (2422, 3011, 5101), (640, 796, 1316)]),
+    ("EB6", [(11340, 14096, 24354), (2357, 2930, 5101), (623, 774, 1316)]),
+    ("EB10/15/16", [(10541, 13102, 24354), (2181, 2711, 5101), (575, 715, 1316)]),
+    ("EB20", [(9552, 11873, 24354), (1926, 2394, 5101), (687, 854, 1316)]),
+])
+# "Tractor Enamel" is printed between GR1 and GR2; both are Tractor Enamel (cheaper than Premium Gloss).
+asian("Enamel Paint", "Tractor Enamel", TINS, [
+    ("GR1 (White, Deep Orange, Gd. Yellow, Bus Green, P.O. Red, Signal Red, Mint Green)",
+     [(12047, 14974, 17032), (2510, 3120, 3640), (647, 804, 956), (334, 415, 503)]),
+    ("GR2", [(10773, 13391, 15875), (2248, 2794, 3387), (582, 723, 897), (306, 380, 503)]),
+])
+asian("Enamel Paint", "Industrial AD/Stoving Enamel", ["20 L", "4 L"], [("", [(11711, 14557, 16976), (2549, 3168, 3718)])])
+asian("Specialty Paint", "3 Mangoes Aluminium Paint", TINS,
+      [("", [(12877, 16006, 18010), (2827, 3514, 3923), (737, 916, 1027), (394, 490, 551)])])
+asian("Specialty Paint", "3 Mangoes Blackboard Paint", TINS,
+      [("", [(7949, 9881, 11207), (1682, 2091, 2377), (431, 536, 607), (232, 288, 330)])])
+asian("Waterproofing", "SmartCare Damp Proof", L20,
+      [("", [(14706, 18280, 23459), (7575, 9416, 12127), (3050, 3791, 4877), (769, 956, 1256)])])
+asian("Waterproofing", "SmartCare Dam Block 2K", ["15 kg", "3 kg"], [("", [(4811, 5980, 6957), (997, 1239, 1444)])])
+asian("Cleaners", "SmartCare Salt Clean", ["5 L", "1 L"], [("", [(872, 1084, 1200), (217, 270, 294)])])
+asian("Waterproofing", "SmartCare Latex Xtreme+", ["10 L", "5 L", "1 L"],
+      [("", [(3860, 4798, 5212), (2049, 2547, 2766), (456, 567, 616)])])
+asian("Waterproofing", "SmartCare Crack Seal", ["1 kg"], [("", [(217, 270, 863)])])
+asian("Waterproofing", "SmartCare Vitalla Neo", ["20 L", "10 L", "5 L", "1 L"],
+      [("", [(3113, 3869, 4304), (1622, 2016, 2252), (940, 1168, 1309), (225, 280, 295)])])
+asian("Waterproofing", "SmartCare Bio Block", ["1 L"], [("", [(741, 921, 999)])])
+asian("Waterproofing", "SmartCare Silicon Shield Shyne", ["4 L", "1 L"], [("", [(5120, 6364, 6912), (1391, 1729, 1879)])])
+asian("Varnish & Wood Finish", "Melamine", ["20 L", "4 L", "1 L"], [
+    ("Sealer (SPL)", [(11995, 14910, 16931), (2526, 3140, 4257), (652, 810, 1192)]),
+    ("Glossy (SPL)", [(13720, 17054, 19772), (2888, 3590, 4768), (749, 931, 1329)]),
+    ("Matt (SPL)", [(15013, 18661, 21582), (3161, 3929, 4542), (818, 1017, 1175)]),
+])
+asian("Varnish & Wood Finish", "Touch Wood", ["4 L", "1 L", "500 ml", "size printed 0"],
+      [("", [(2574, 3199, 3602), (675, 839, 946), (361, 449, 508), None])])
+asian("Varnish & Wood Finish", "Clear Varnish", ["4 L", "1 L", "500 ml", "200 ml"],
+      [("", [(1889, 2348, 2646), (500, 622, 703), (266, 331, 373), (124, 154, 176)])])
+asian("Enamel Paint", "Apcolite PSE Colour (Black/Brown/Lf. Brown)", ["4 L", "1 L", "500 ml"],
+      [("", [(4008, 4982, 5849), (1042, 1295, 1522), (546, 679, 802)])])
+asian("Enamel Paint", "Apcolite Premium Satin Enamel", ["4 L", "1 L"], [
+    ("SE 2", [(3433, 4267, 5849), (889, 1105, 1522)]), ("SE 6", [(3351, 4165, 5849), (870, 1081, 1522)]),
+    ("SE 10", [(3029, 3765, 5849), (788, 979, 1522)]), ("SE 20", [(2863, 3559, 5849), (747, 929, 1522)]),
+])
+
+page(3)
+asian("Primer", "", L20, [
+    ("Exterior Primer", [(5648, 7020, 10168), (2914, 3622, 5368), (1193, 1483, 2248), (337, 419, 643)]),
+    ("Deco Primer (M)", [(4008, 4982, 6868), (2168, 2695, 3745), (937, 1165, 1623), (265, 329, 461)]),
+    ("Royale Base Coat", [(6769, 8414, 9138), (3627, 4508, 4902), (1671, 2077, 2255), (454, 564, 611)]),
+    ("Ultima Base Coat", [(7916, 9840, 10689), (4080, 5071, 5503), (1758, 2185, 2369), (479, 595, 644)]),
+    ("Tractor Primer", [(3474, 4318, 6030), (1825, 2268, 3169), (824, 1024, 1447), (248, 308, 432)]),
+])
+asian("Primer", "AMPRO (IND)", ["20 L", "4 L"], [("", [(7814, 9713, 10921), (1567, 1948, 2227)])])
+# The small AMPRO tin is printed at MRP 667, more than the 1 L (663): left out for the owner to check.
+asian("Primer", "AMPRO", TINS, [("", [(7937, 9866, 11222), (1732, 2153, 2448), (466, 579, 663), None])])
+asian("Primer", "", TINS, [
+    ("Tractor Metal Primer (TMPRO)", [(7237, 8996, 10064), (1561, 1940, 2197), (419, 521, 599), (225, 280, 321)]),
+    ("Wood Primer (White)", [(8335, 10360, 13094), (1813, 2254, 2873), (482, 599, 767), (266, 331, 426)]),
+    ("Wood Primer (Pink)", [(7516, 9342, 11675), (1649, 2050, 2587), (446, 554, 705), (238, 296, 387)]),
+])
+asian("Wall Putty", "Acrylic Putty", ["20 kg", "10 kg", "5 kg"],
+      [("", [(2835, 3524, 3606), (1485, 1846, 1870), (782, 972, 1002)])])
+asian("Wall Putty", "Exterior Wall Putty", ["40 kg"], [("", [(1256, 1490, 2211)])])
+asian_cost_only("Wall Putty", [("Exterior Wall Putty (K)", (1146, 1360))], "40 kg")
+asian("Thinners", "", ["20 L", "1 L"], [
+    ("Melamine Thinner (T-124)", [(11185, 13903, 16725), (624, 776, 933)]),
+    ("Thinner 101", [(6830, 8490, 9784), (460, 572, 659)]), ("Thinner 111", [(7020, 8726, 10053), (347, 431, 497)]),
+])
+asian("Exterior Emulsion", "Tractor UNO", L20, [("", [(2344, 2914, 3681), (1233, 1533, 1937), (648, 805, 1016), (159, 198, 248)])])
+asian("Exterior Emulsion", "Tractor Emulsion Advance", L20, [
+    ("TA 1/6", [(7833, 9736, 12498), (4056, 5042, 6491), (1699, 2112, 2720), (488, 607, 786)]),
+    ("TA 20", [(7089, 8812, 12498), (3683, 4578, 6491), (1509, 1876, 2720), (429, 533, 786)]),
+])
+# TA 13 prints 5 (not 4) for the third size, at the same price as the others' 4 L; kept as printed.
+asian("Exterior Emulsion", "Tractor Emulsion Advance", ["20 L", "10 L", "5 L", "1 L"],
+      [("TA 13", [(7501, 9324, 12498), (3892, 4838, 6491), (1632, 2029, 2720), (470, 584, 786)])])
+asian("Distemper", "Tractor Acrylic Distemper", ["20 kg", "10 kg", "5 kg", "1 kg"], [
+    ("AD 1/6", [(3623, 4503, 5262), (1895, 2356, 2724), (968, 1204, 1423), (234, 290, 336)]),
+    ("AD 10", [(3581, 4451, 5262), (1883, 2341, 2724), (952, 1183, 1423), (229, 285, 336)]),
+])
+# Machine colourants: no MRP on the list (used for tinting).
+asian_cost_only("Paint Colorants", [
+    (f"Apcolite Machine Colourant {name}", prices) for name, prices in [
+        ("Fast Blue", (1004, 1248)), ("Fast Green", (929, 1155)), ("Ext Red", (2559, 3181)),
+        ("Fast Black", (706, 878)), ("Fast Yellow", (1358, 1688)), ("HT Blue", (1303, 1620)),
+        ("HT Green", (1269, 1577)), ("HT Red Oxide", (1533, 1906)), ("HT Violet", (2104, 2615)),
+        ("HT White", (1424, 1770)), ("HT Yellow", (4363, 5423)), ("HD Red", (12162, 15117)),
+        ("Magenta", (2877, 3576)), ("Yellow", (1235, 1535)), ("Orange", (5387, 6696)),
+        ("Ext. Yellow", (10481, 13028)),
+    ]
+], "1 L")
+
+# ---------------- Astral Adhesives (Astral MRP Pricelist June 2026 - MNT(2).pdf, a scan) ----------------
+# MRP incl. VAT, WEF 15th June 2026. Packing (units per carton) becomes a "ctn" selling unit.
+ASTRAL = "Astral Adhesives"
+
+
+def astral(cat, name, unit, sizes):
+    """sizes: [(size, units per carton, MRP)]."""
+    add(cat, f"Astral {name}", "Astral", unit, "ctn", ASTRAL, [(size, mrp, qty) for size, qty, mrp in sizes])
+
+
+source_file(ASTRAL_PDF)
+page(1)
+astral("Adhesives", "Bondgrip (XR)", "pcs", [("30 ml", 240, 47), ("90 ml", 96, 110)])
+astral("Adhesives", "Bondset Fast Setting", "pcs", [("1 kg", 20, 528)])
+astral("Adhesives", "Bondset Sanitary Under Water", "pcs", [("25 g", 360, 40)])
+astral("Adhesives", "Bondset Two in One", "pcs", [("40 g", 360, 40), ("80 g", 240, 65)])
+astral("Adhesives", "Bondset White", "pcs", [("60 g", 136, 50)])
+astral("Adhesives", "Bondtite Fast & Clear", "pcs", [("13 g", 300, 105), ("36 g", 192, 305)])
+astral("Adhesives", "Bondtite High Gloss & Transparent", "set", [("1.5 kg", 20, 3400)])
+astral("Adhesives", "Bondtite Quick", "pcs", [("0.5 g", 1800, 10)])
+astral("Adhesives", "Bondtite Quick Professional", "pcs", [("1 g", 1800, 19)])
+astral("Adhesives", "Bondtite Rapid", "pcs", [("7 g", 400, 78), ("35 g", 192, 200), ("87.5 g", 120, 389)])
+astral("Adhesives", "Bondtite Super Strength", "pcs", [("13 g", 300, 62), ("36 g", 192, 152), ("180 g", 60, 457)])
+# The larger Super Strength packs are sold as sets (resin + hardener).
+astral("Adhesives", "Bondtite Super Strength", "set",
+       [("450 g", 30, 984), ("900 g", 20, 1754), ("1.8 kg", 10, 3071), ("9 kg", 4, 14991)])
+astral("Adhesives", "Bondtite Uniweld", "pcs", [("12 g", 300, 109), ("90 g", 120, 463), ("180 g", 60, 828)])
+astral("Adhesives", "Bondtite White Paste", "set", [("320 g", 32, 953), ("2 kg", 20, 2852)])
+astral("Cleaners", "Ezy Drain Cleaner", "pcs", [("40 g", 300, 51)])
+astral("Adhesives", "FillX SFEG Filler (All Colors)", "pcs", [("750 g", 8, 298), ("3.75 kg", 4, 1452)])
+astral("Adhesives", "FillX SFEG Resin Kit", "pcs", [("250 g", 8, 1220), ("1.25 kg", 4, 5048)])
+astral("Adhesives", "FillX Ultra 2K (All Colours)", "pcs", [("1 kg", 4, 1680)])
+astral("Solvent Cement", "New Solvobond COEX CPVC 707", "pcs", [("50 ml", 96, 231), ("100 ml", 48, 341)])
+astral("Sealants", "Resibond Doors & Windows White", "pcs", [("300 ml", 24, 272)])
+astral("Sealants", "Resibond GP-100 Black/Clear/White", "pcs", [("240 ml", 24, 294)])
+astral("Sealants", "Resibond Hybrid 2-in-1 White", "pcs", [("290 ml", 24, 650)])
+astral("Sealants", "Resibond Neutral 3010 Black/Clear/White", "pcs", [("280 ml", 24, 475)])
+astral("Adhesives", "Resibond Save Nails", "pcs", [("290 ml", 24, 850)])
+astral("Solvent Cement", "Resibond SL Black", "pcs", [("20 ml", 360, 82), ("50 ml", 168, 177)])
+astral("Solvent Cement", "Resibond SL Clear (HM)", "pcs", [("15 ml", 480, 64)])
+astral("Solvent Cement", "Resibond SL Clear", "pcs", [("20 ml", 360, 82), ("50 ml", 168, 177), ("100 ml", 50, 310)])
+# Resibond SL Grey is printed on both pages: 20 ml on page 1, 85 ml on page 2.
+astral("Solvent Cement", "Resibond SL Grey", "pcs", [("20 ml", 360, 82), ("85 ml", 100, 280)])
+page(2)
+astral("Solvent Cement", "Resibond SL Red", "pcs", [("20 ml", 360, 88), ("50 ml", 168, 185), ("100 ml", 50, 330)])
+astral("Sealants", "Resibond Weather 5010 Black/Clear/White", "pcs", [("280 ml", 24, 650)])
+astral("Adhesives", "Resimet TL (944)", "pcs", [("50 ml", 60, 354)])
+astral("Adhesives", "Resimet TL (944) High Strength", "pcs", [("5 ml", 240, 45)])
+astral("Tapes", "Resitape MT-313 Paper Tape", "pcs", [("18 mm x 15 m", 384, 35)])
+astral("Solvent Cement", "Solvobond (HM)", "pcs", [("50 ml", 160, 64)])
+astral("Solvent Cement", "Solvobond (PV)", "pcs", [("90 ml", 96, 120)])
+astral("Adhesives", "Truzo Tube", "pcs", [("15 ml", 480, 50), ("50 ml", 200, 155)])
+astral("Adhesives", "Vegaquick (Brush & Nozzle)", "pcs", [("20 g", 120, 105), ("50 g", 80, 240)])
+astral("Adhesives", "Vetra LV (401)", "pcs", [("20 g", 270, 130)])
+
+# ---------------- Nepatop PPR fittings (PPR fittings Dealer Price 20821215.pdf) ----------------
+# Dealer prices, VAT extra, like the pipes. Grey cells (size not made) are None. The PDF
+# also carries a hidden "14%" above every column; not used.
+source_file(NEPATOP_FITTINGS_PDF)
+page(1)
+for name, prices in [
+    ("Socket", [13.55, 19.09, 33.86, 64.65, 108.98, 184.71, 325.71, 526.43, 961.74]),
+    ("Elbow", [17.86, 33.86, 55.41, 116.37, 196.41, 346.03, 664.97, 1084.88, 2017.06]),
+    ("Tee", [24.01, 39.41, 69.58, 136.07, 225.96, 411.29, 778.26, 1304.69, 2265.81]),
+    ("Union", [76.96, 131.76, 207.49, 355.88, 557.22, 665.58, None, None, None]),
+    ("Cross Tee", [41.25, 57.26, 101.59, 197.03, 536.90, 552.38, None, None, None]),
+    ("45° Elbow", [22.78, 37.56, 57.26, 110.83, 187.79, 291.85, 689.59, 1118.13, 2060.16]),
+    ("Cross Over", [112.06, 160.08, 231.51, None, None, None, None, None, None]),
+    ("U Clamp", [10.47, 12.31, 24.01, 29.55, 46.18, 59.72, None, None, None]),
+    ("U Clamp Long", [24.01, 27.09, 36.33, 41.25, 54.80, 61.57, None, None, None]),
+    ("Cap", [24.63, 36.33, 54.80, 87.43, 147.77, 266.60, 405.75, 453.78, 932.18]),
+    ("Plastic Flange", [None, None, None, 207.49, 346.03, 444.54, 918.64, 1198.78, 1621.16]),
+    ("Plug", [10.47, 16.62, 20.32, None, None, None, None, None, None]),
+    ("Plug Nipple", [17.86, None, None, None, None, None, None, None, None]),
+]:
+    nepatop("PPR Fittings", f"PPR {name}", "pcs", prices)
+# The small table on the right: large sizes only.
+for name, prices in [("Reducer Tee", [900.08, 1511.40, 2569.73]), ("Reducer Elbow", [872.35, 1190.19, 2262.71]),
+                     ("Reducer Socket", [412.51, 639.05, 1083.34]), ("Male Socket", [5195.58, 7121.52, 13388.94]),
+                     ("Female Socket", [4541.65, 6247.81, 11792.33])]:
+    nepatop("PPR Fittings", f"PPR {name}", "pcs", prices, [75, 90, 110])
+# Threaded (brass insert) fittings: pipe size x thread, as printed (5/4" = 1-1/4", 6/4" = 1-1/2").
+THREAD = ['20 mm x 1/2"', '20 mm x 3/4"', '25 mm x 1/2"', '25 mm x 3/4"', '32 mm x 1/2"', '32 mm x 3/4"',
+          '32 mm x 1"', '40 mm x 1/2"', '40 mm x 5/4"', '50 mm x 6/4"', '63 mm x 1"', '63 mm x 2"']
+_ = None
+for name, prices in [
+    ("Male Socket", [217.75, 261.03, 230.60, 264.41, 293.49, 308.37, 586.30, _, 969.73, 1564.83, _, 2083.51]),
+    ("Female Socket", [164.33, 187.32, 202.87, 205.58, 196.79, 210.99, 457.14, _, 851.39, 1181.40, _, 1598.64]),
+    ("Male Elbow", [246.83, _, 254.27, 306.34, 461.87, 329.33, 699.91, _, 1025.86, _, _, _]),
+    ("Female Elbow", [185.97, _, 262.38, 240.07, 323.24, 367.88, 497.04, _, 1005.57, 1157.73, _, 1331.52]),
+    ("Male Seated Elbow", [236.01, _, 271.17, 301.60, _, _, _, _, _, _, _, _]),
+    ("Female Seated Elbow Heavy", [255.62, _, 320.54, 335.04, _, _, _, _, _, _, _, _]),
+    ("Double Female Elbow", [442.94, _, 509.21, _, _, _, _, _, _, _, _, _]),
+    ("Female Tee", [188.00, 189.35, 215.72, 281.99, 290.78, 320.54, 562.63, 1020.45, 1003.55, 1520.87, 1910.39, 2017.91]),
+    ("Male Tee", [256.97, 246.15, 250.89, 311.07, 351.65, 359.76, 706.00, 1144.20, 1112.42, 1762.97, 2097.71, 2277.59]),
+    ("Female Union", [411.16, _, _, 600.50, _, _, 859.51, _, 1317.32, 2366.85, _, 4112.91]),
+    ("Male Union", [424.68, _, _, 610.65, _, _, 894.67, _, 1726.45, 2535.91, _, 6042.91]),
+]:
+    nepatop("PPR Fittings", f"PPR {name}", "pcs", prices, THREAD)
+nepatop("PPR Fittings", "PPR Reducer Socket", "pcs",
+        [22.80, 29.08, 33.07, 46.18, 55.87, 64.99, 85.52, 93.50, 101.48, 122.00, 155.64, 171.60, 175.02, 180.72, 194.40],
+        [f"{a}x{b} mm" for a, b in [(20, 25), (32, 20), (32, 25), (40, 20), (40, 25), (40, 32), (50, 20), (50, 25),
+                                    (50, 32), (50, 40), (63, 20), (63, 25), (63, 32), (63, 40), (63, 50)]])
+nepatop("PPR Fittings", "PPR Reducer Elbow", "pcs", [33.07, 48.46, 60.43, 110.03, 119.72, 148.23],
+        [f"{a}x{b} mm" for a, b in [(20, 25), (32, 20), (32, 25), (40, 20), (40, 25), (40, 32)]])
+# Reducer tees: the second row's first size is printed "25*20*20" again, at 221.20 (the
+# first row has 25*20*20 at 31.93). Not loaded; the owner checks the size.
+nepatop("PPR Fittings", "PPR Reducer Tee", "pcs",
+        [31.93, 40.48, 71.83, 65.81, 76.96, 68.78, 99.20, 101.48, 114.02,
+         MISPRINT, 225.76, 230.32, 244.57, 287.90, 297.02, 305.57, 310.13, 314.70],
+        [f"{s.replace('*', 'x')} mm" for s in ["25*20*20", "25*20*25", "32*20*20", "32*20*32", "32*25*20", "32*25*32",
+                                              "40*20*40", "40*25*40", "40*32*40"]]
+        + ["second row 1st size (printed 25x20x20)"]
+        + [f"{s.replace('*', 'x')} mm" for s in ["50*25*50", "50*32*50", "50*40*50", "63*20*63", "63*25*63",
+                                                "63*32*63", "63*40*63", "63*50*63"]])
+
+# ---------------- Evoke bath fittings (EVOKE BATH FITTING PRICE LIST123.pdf) ----------------
+# MRP; VAT not stated. Page 1: the Fusion, Florentine, Jass and Prime ranges and some Cube /
+# Alive items. Page 2 is the Evoke Lite list, already entered from the photo at the same
+# prices: not entered again. Spelling fixed: Swain -> Swan, Daivator -> Diverter,
+# Consheld -> Concealed, "Diverter Cub" -> Cube.
+source_file(EVOKE_PDF)
+page(1)
+EVOKE_RANGES = "Evoke bath fitting"
+
+
+def evoke(range_name, items):
+    for name, price in items:
+        cat = "Valves" if "Concealed" in name else "Taps & Mixers"
+        add(cat, f"Evoke {range_name} {name}", "Evoke", "pcs", "", EVOKE_RANGES, [("", price, None)])
+
+
+COMMON = ["Angle Valve", "Bib Cock", "Long Body", "Pillar Cock", "2 in 1 Angle Valve", "2 in 1 Bib Valve", "Sink Cock",
+          "Swan Neck", "Center Hole Mixer", "Sink Mixer", "Wall Mixer with Bend"]
+evoke("Fusion", list(zip(COMMON, [2172, 2960, 3335, 2929, 3489, 4208, 4529, 4382, 7845, 9192, 10500])) + [
+    ("High Flow Diverter", 13345), ("Spout Plain", 4253), ("S/L Basin Mixer", 12705), ("Wall Mixer 3 in 1", 11845),
+    ("Concealed Valve 15 mm", 3463), ("Concealed Valve 20 mm", 3463), ('S/L Basin Mixer 6"', 8814),
+    ('S/L Basin Mixer 12"', 17735), ("S/L Sink Mixer T/M", 17735), ("S/L Basin Mixer T/M", 17735),
+])
+evoke("Florentine", list(zip(COMMON, [2693, 3286, 3642, 3677, 4700, 5365, 4935, 4935, 8067, 9223, 13445])) + [
+    ("High Flow Diverter", 15806), ("Spout Plain", 4744), ("Wall Mixer 3 in 1", 15265), ("S/L Basin Mixer", 14674),
+])
+evoke("Jass", list(zip(COMMON, [2219, 2586, 3013, 3013, 3575, 4022, 4380, 4380, 8012, 8747, 10789])) + [
+    ("Wall Mixer 3 in 1", 14548), ("Spout Plain", 4252), ("S/L Basin Mixer", 12048),
+])
+evoke("Prime", list(zip(COMMON, [1945, 2292, 2420, 2680, 3150, 3530, 3870, 3870, 7315, 7986, 9851])) + [
+    ("Wall Mixer 3 in 1", 12650), ("Spout Plain", 3697), ("Sink Mixer DF", 8420), ("Swan Neck DF", 4390),
+    ("Sink Cock DF", 4390), ("S/L Basin Mixer", 11048),
+])
+# "S/L Basin Mixer Cube" is printed twice (rows 6 and 7) at the same price: entered once.
+evoke("Cube", [("Diverter", 1104), ("Plain Spout", 3697), ("S/L Basin Mixer", 12112)])
+evoke("Alive", [("Diverter 4 Way", 14054), ("Plain Spout", 3697), ("S/L Basin Mixer", 12112)])

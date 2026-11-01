@@ -23,6 +23,11 @@ media/
 *.sql.gz
 backups/
 
+# --- Supplier price lists (the owner's documents; only the typed data is committed) ---
+price-list/
+price-lists/
+*.pdf
+
 # --- Testing ---
 .pytest_cache/
 .coverage

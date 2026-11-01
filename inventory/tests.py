@@ -265,7 +265,7 @@ class ProductSearchTests(TestCase):
 class LoadPriceListsTests(TestCase):
     def test_loads_every_size_once_with_its_pack(self):
         call_command("load_price_lists", stdout=StringIO())
-        self.assertEqual(Product.objects.count(), 960)  # 961 sizes, one has no readable price
+        self.assertEqual(Product.objects.count(), 1918)  # 1922 sizes, four have no readable price
         tee = Product.objects.get(name="Rijalco Single Y 75 mm")
         self.assertEqual((tee.selling_price, tee.cost_price, tee.current_stock, tee.brand),
                          (Decimal("483.00"), Decimal("0.00"), Decimal("0.000"), "Rijalco"))
@@ -274,10 +274,20 @@ class LoadPriceListsTests(TestCase):
         self.assertEqual((paint.cost_price, paint.selling_price, paint.category.name),
                          (Decimal("1233.00"), Decimal("1233.00"), "Exterior Emulsion"))  # dealer price = cost
         self.assertFalse(Product.objects.filter(name="Berger Weathercoat Champ Yellow 0.9/1 L").exists())  # "-" on the list
+        royale = Product.objects.get(name="Asian Paints Royale Luxury Emulsion RB 6 4 L")
+        self.assertEqual((royale.selling_price, royale.cost_price), (Decimal("6306.00"), Decimal("4127.00")))  # MRP, landing
+        # Bases printed together (HQ 13/15/20) are one product each, at the same price.
+        hq = [f"Asian Paints Ultima HQ {base} 20 L" for base in (13, 15, 20)]
+        self.assertEqual(set(Product.objects.filter(name__in=hq).values_list("selling_price", flat=True)),
+                         {Decimal("27304.00")})
+        self.assertEqual(Product.objects.filter(name__in=hq).count(), 3)
+        self.assertFalse(Product.objects.filter(name__contains="HQ 13/15/20").exists())
+        ppr = Product.objects.get(name="Nepatop PPR Pipe SDR 11 (NS 552) 20 mm")
+        self.assertEqual((ppr.unit, ppr.cost_price), ("m", Decimal("91.95")))  # dealer price per metre
         self.assertFalse(StockMovement.objects.exists())
         out = StringIO()
         call_command("load_price_lists", stdout=out)
-        self.assertEqual(Product.objects.count(), 960)
+        self.assertEqual(Product.objects.count(), 1918)
         self.assertIn("0 products created", out.getvalue())
 
     def test_update_prices_from_a_new_list(self):
@@ -288,6 +298,8 @@ class LoadPriceListsTests(TestCase):
         Product.objects.filter(pk=tee.pk).update(selling_price=Decimal("460.00"))
         tee.packs.update(selling_price=Decimal("11500.00"))
         Product.objects.filter(pk=paint.pk).update(cost_price=Decimal("1100.00"), selling_price=Decimal("1320.00"))
+        royale = Product.objects.get(name="Asian Paints Royale Luxury Emulsion RB 6 4 L")  # MRP 6306, landing 4127
+        Product.objects.filter(pk=royale.pk).update(cost_price=Decimal("4000.00"), selling_price=Decimal("6000.00"))
 
         out = StringIO()
         call_command("load_price_lists", "--update-prices", "--dry-run", stdout=out)
@@ -301,6 +313,8 @@ class LoadPriceListsTests(TestCase):
         self.assertEqual(tee.selling_price, Decimal("483.00"))
         self.assertEqual(tee.packs.get().selling_price, Decimal("12075.00"))  # carton moves with it
         self.assertEqual((paint.cost_price, paint.selling_price), (Decimal("1233.00"), Decimal("1479.60")))  # +20% kept
+        royale.refresh_from_db()
+        self.assertEqual((royale.cost_price, royale.selling_price), (Decimal("4127.00"), Decimal("6306.00")))  # both as listed
         self.assertEqual(tee.sku, Product.objects.get(pk=tee.pk).sku)
         self.assertFalse(StockMovement.objects.exists())
 
@@ -317,9 +331,11 @@ class LoadPriceListsTests(TestCase):
             wb = load_workbook(out)
         self.assertEqual(wb.sheetnames, [
             "Index", *[f"Page {n:02d}" for n in range(1, 14)], *[f"Berger {n:02d}" for n in range(2, 8)],
-            "Berger Popular 01", "Evoke 01", "All Products",
+            "Berger Popular 01", "Evoke 01", "Nepatop 01", *[f"Pidilite {n:02d}" for n in (1, 3, 4, 5)],
+            *[f"Asian Paints {n:02d}" for n in (1, 2, 3)], "Astral 01", "Astral 02", "Nepatop Fittings 01",
+            "Evoke Ranges 01", "All Products",
         ])
-        self.assertEqual(wb["All Products"].max_row, 962)  # header + 961 sizes
+        self.assertEqual(wb["All Products"].max_row, 1923)  # header + 1922 sizes
         row = [c.value for c in wb["Page 01"][7]]
         self.assertEqual(row[:4], [1, "Rijalco Single Y", "75 mm", 483])
         self.assertEqual(row[8], Product.objects.get(name="Rijalco Single Y 75 mm").sku)
