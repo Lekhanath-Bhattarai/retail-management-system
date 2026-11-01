@@ -50,15 +50,17 @@ class Command(BaseCommand):
                             name=cat_name, description=descriptions.get(cat_name, "")
                         )
                         categories[cat_name.lower()] = category
-                    for size, price, qty in sizes:
+                    for size, price, qty, *cost in sizes:
                         full_name = " ".join(f"{name} {size}".split())
                         if price is None:
                             no_price.append(full_name)
                             continue
+                        # A size may give its own cost price (a list with both landing price and MRP).
+                        cost = Decimal(str(cost[0])) if cost else Decimal(str(price)) if name in COST_FROM_LIST else None
                         existing = Product.objects.filter(name__iexact=full_name).first()
                         if existing:
                             skipped += 1
-                            if update_prices and self.reprice(existing, Decimal(str(price)), name in COST_FROM_LIST):
+                            if update_prices and self.reprice(existing, Decimal(str(price)), name in COST_FROM_LIST, cost):
                                 repriced.append(existing)
                             continue
                         product = create_product(
@@ -70,7 +72,7 @@ class Command(BaseCommand):
                                 unit=unit,
                                 selling_price=Decimal(str(price)),
                                 # A dealer price list gives what the shop pays; the owner sets the selling price.
-                                cost_price=Decimal(str(price)) if name in COST_FROM_LIST else Decimal("0.00"),
+                                cost_price=cost if cost is not None else Decimal("0.00"),
                             ),
                             created_by=owner,
                         )
@@ -94,10 +96,15 @@ class Command(BaseCommand):
         if no_price:
             self.stdout.write(self.style.WARNING(f"Skipped, no readable price on the list: {', '.join(no_price)}"))
 
-    def reprice(self, product: Product, list_price: Decimal, dealer_list: bool) -> bool:
+    def reprice(self, product: Product, list_price: Decimal, dealer_list: bool, cost: Decimal | None = None) -> bool:
         """Give an existing product the price on the new list; True if anything changed."""
         old_selling, old_cost = product.selling_price, product.cost_price
-        if dealer_list:
+        if cost is not None and not dealer_list:  # the list gives both: take both as printed
+            if (old_selling, old_cost) == (list_price, cost):
+                return False
+            product.cost_price, product.selling_price = cost, list_price
+            dealer_list = True  # show the cost change too
+        elif dealer_list:
             if old_cost == list_price:
                 return False
             selling = list_price if not old_cost else (old_selling * list_price / old_cost).quantize(MONEY_PLACES)
