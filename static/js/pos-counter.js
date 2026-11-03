@@ -24,6 +24,7 @@
     return field ? field.value : "";
   };
   var money = function (n) { return "NPR " + (Math.round(n * 100) / 100).toFixed(2); };
+  var tell = function (text) { (window.rmsTell || alert)(text); };  // the app's popup (popup-form.js)
   var panel = function () { return document.getElementById("cart-panel"); };
 
   // Put a freshly rendered panel in place, keeping the cursor where it was.
@@ -78,7 +79,7 @@
     })
       .then(function (r) { return r.redirected ? null : r.text(); })
       .then(function (html) { if (html) showPanel(html); else location.reload(); })
-      .catch(function () { alert("Could not reach the shop computer. Check the Wi-Fi and try again."); })
+      .catch(function () { tell("Could not reach the shop computer. Check the Wi-Fi and try again."); })
       .then(function () { busy = false; });
   }
   document.addEventListener("change", function (event) {
@@ -106,8 +107,6 @@
       event.preventDefault();
       var by = event.submitter;
       saveLine(form, by && by.getAttribute("formaction"));
-    } else if (form.dataset.confirm && !confirm(form.dataset.confirm)) {
-      event.preventDefault();
     }
   });
 
@@ -462,7 +461,7 @@
       fetch(p.add_url, { method: "POST", body: body, credentials: "same-origin", headers: { "X-CSRFToken": csrfToken(), "X-Requested-With": "pos-counter" } })
         .then(function (r) { return r.redirected ? null : r.text(); })
         .then(function (html) { if (html) showPanel(html); else location.reload(); })
-        .catch(function () { alert("Could not reach the shop computer. Check the Wi-Fi and try again."); });
+        .catch(function () { tell("Could not reach the shop computer. Check the Wi-Fi and try again."); });
       q.value = "";
       asked = "";
       close();

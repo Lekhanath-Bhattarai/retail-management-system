@@ -41,7 +41,7 @@
                 </nav>
             </div>
             <div class="flex items-center gap-3 text-sm">
-                <a data-popup="go" href="{% url 'inventory:product_create' %}" class="rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-500">
+                <a data-popup="go" data-popup-wide href="{% url 'inventory:product_create' %}" class="rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-500">
                     + <span class="ph-hide">Add </span>Product
                 </a>
                 <span class="hidden text-slate-300 sm:inline">{{ user.username }}</span>

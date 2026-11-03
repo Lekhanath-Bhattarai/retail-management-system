@@ -1,30 +1,40 @@
 /* Popups for small changes (static/js/popup-form.js), in the look of the POS checkout:
-   a narrow card, the title and Cancel on top, one column of fields, one big green button. */
+   a card, the title and Cancel on top, compact fields, one big green button.
+   Narrow with one column; .pp-wide (product form, Adjust Stock) keeps short fields side by side. */
 dialog.pp-dialog { width: min(36rem, calc(100vw - 1rem)); max-height: calc(100vh - 1rem); max-height: calc(100dvh - 1rem); padding: 0; border: 0; border-radius: .875rem; background: #fff; color: #0f172a; box-shadow: 0 24px 48px rgb(15 23 42 / .32); overflow: hidden; }
 dialog.pp-dialog[open] { display: flex; flex-direction: column; }
+dialog.pp-dialog.pp-wide { width: min(56rem, calc(100vw - 1rem)); }
 dialog.pp-dialog.pp-ask { width: min(26rem, calc(100vw - 1rem)); }
 dialog.pp-dialog::backdrop { background: rgb(15 23 42 / .6); }
-.pp-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: 1.125rem 1.25rem .5rem; }
+.pp-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: 1rem 1.5rem .75rem; border-bottom: 1px solid #f1f5f9; }
 .pp-title { margin: 0; font-size: 1.0625rem; font-weight: 700; letter-spacing: -.01em; color: #0f172a; }
 .pp-back { flex: none; border: 0; padding: 0; background: none; color: #2563eb; font: inherit; font-size: .8125rem; font-weight: 500; cursor: pointer; }
 .pp-back:hover { text-decoration: underline; }
-.pp-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: .5rem 1.25rem 1.25rem; }
+.pp-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 1rem 1.5rem 1.25rem; }
 
-/* The form inside: its heading is now the title, Cancel is on top, one column. */
+/* The form inside: its heading is now the title, Cancel is on top. */
 .pp-body .pp-moved, .pp-body [data-popup-close] { display: none !important; }
 .pp-body [data-popup-section], .pp-body [data-popup-section] > form { margin: 0; padding: 0; border: 0; box-shadow: none; background: transparent; }
-.pp-body .mb-6 { margin-bottom: 1rem; }
+.pp-body .mb-6 { margin-bottom: .875rem; }
+.pp-body .mb-6 p { margin-top: .125rem; font-size: .8125rem; color: #64748b; }
+.pp-body .space-y-4 > :not([hidden]) ~ :not([hidden]) { margin-top: .75rem; }
+.pp-body .pt-4 { padding-top: .25rem; }
 .pp-body .rounded-lg.shadow-sm { padding: 0; border: 0; box-shadow: none; }
 .pp-body .rounded-lg.shadow-sm + .rounded-lg.shadow-sm { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid #e2e8f0; }
 .pp-body .items-end > label { flex: 1 1 12rem; }
 .pp-body label > input:not([type=checkbox]):not([type=radio]), .pp-body label > select { width: 100%; }
-.pp-body .grid { grid-template-columns: minmax(0, 1fr) !important; gap: .875rem; }
-.pp-body .grid > * { grid-column: auto !important; }
-.pp-body label { font-size: .8125rem; font-weight: 500; color: #334155; }
+.pp-body .grid { gap: .75rem; }
+.pp-dialog:not(.pp-wide) .pp-body .grid { grid-template-columns: minmax(0, 1fr) !important; }
+.pp-dialog:not(.pp-wide) .pp-body .grid > * { grid-column: auto !important; }
+.pp-body label, .pp-body span.block.text-sm { font-size: .75rem; font-weight: 600; color: #475569; }
+.pp-body label.block, .pp-body span.block.text-sm { margin-bottom: .25rem; }
+.pp-body input.mt-1, .pp-body select.mt-1, .pp-body textarea.mt-1, .pp-body div.mt-1.flex, .pp-body p.mt-1.rounded-md { margin-top: 0; }
+.pp-body .text-xs { font-size: .6875rem; line-height: 1.35; }
 .pp-body input:not([type=checkbox]):not([type=radio]):not([type=hidden]), .pp-body select, .pp-body textarea {
-  min-height: 2.5rem; padding: .5rem .75rem; border: 1px solid #cbd5e1; border-radius: .5rem; font-size: .9375rem; background: #fff; }
+  min-height: 2.25rem; padding: .375rem .625rem; border: 1px solid #cbd5e1; border-radius: .5rem; font-size: .875rem; background: #fff; }
+.pp-body textarea { min-height: 3.25rem; height: 3.25rem; }
 .pp-body input:focus, .pp-body select:focus, .pp-body textarea:focus { border-color: #2563eb; outline: none; box-shadow: 0 0 0 3px rgb(37 99 235 / .18); }
-.pp-body button[type=submit] { width: 100%; margin-top: .5rem; padding: .875rem; border: 1px solid #059669; border-radius: .5rem; background: #059669; color: #fff; font-size: 1rem; font-weight: 600; box-shadow: none; cursor: pointer; }
+.pp-body button[type=submit] { width: 100%; margin-top: .25rem; padding: .75rem; border: 1px solid #059669; border-radius: .5rem; background: #059669; color: #fff; font-size: 1rem; font-weight: 600; box-shadow: none; cursor: pointer; }
 .pp-body button[type=submit]:hover { background: #10b981; }
 .pp-body button[type=submit]:disabled { background: #cbd5e1; border-color: #cbd5e1; }
 .pp-body [data-popup-danger] button[type=submit] { padding: .625rem; border-color: #dc2626; background: #fff; color: #dc2626; font-size: .875rem; }

@@ -19,29 +19,31 @@
         </div>
         {% endif %}
 
-        <div>
-            <label class="block text-sm font-medium text-slate-700">{{ form.action.label }} *</label>
-            {{ form.action }}
-            {{ form.action.errors }}
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+                <label class="block text-sm font-medium text-slate-700">{{ form.action.label }} *</label>
+                {{ form.action }}
+                {{ form.action.errors }}
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-slate-700">{{ form.quantity.label }} *</label>
+                {{ form.quantity }}
+                {{ form.quantity.errors }}
+            </div>
         </div>
+        <p class="text-xs text-slate-500">{{ form.quantity.help_text }}</p>
 
-        <div>
-            <label class="block text-sm font-medium text-slate-700">{{ form.quantity.label }} *</label>
-            {{ form.quantity }}
-            <p class="mt-1 text-xs text-slate-500">{{ form.quantity.help_text }}</p>
-            {{ form.quantity.errors }}
-        </div>
-
-        <div>
-            <label class="block text-sm font-medium text-slate-700">{{ form.reason.label }} *</label>
-            {{ form.reason }}
-            {{ form.reason.errors }}
-        </div>
-
-        <div>
-            <label class="block text-sm font-medium text-slate-700">{{ form.reference.label }}</label>
-            {{ form.reference }}
-            {{ form.reference.errors }}
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+                <label class="block text-sm font-medium text-slate-700">{{ form.reason.label }} *</label>
+                {{ form.reason }}
+                {{ form.reason.errors }}
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-slate-700">{{ form.reference.label }}</label>
+                {{ form.reference }}
+                {{ form.reference.errors }}
+            </div>
         </div>
 
         <div>

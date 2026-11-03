@@ -39,7 +39,7 @@
         fetch(url, { credentials: "same-origin", cache: "no-store" })
             .then(function (r) { return r.json(); })
             .then(function (data) {
-                if (data.error) { alert(data.error); return; }
+                if (data.error) { (window.rmsTell || alert)(data.error); return; }
                 list.textContent = "";
                 parent = data.path ? data.parent : null;
                 up.disabled = !data.path;
