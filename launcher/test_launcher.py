@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from launcher.rms_launcher import (
-    WINDOWS, Config, Launcher, LauncherError, _clip, apply_retention, backup_drive_present, backup_stamp, backups_to_keep,
+    WINDOWS, Config, Launcher, LauncherError, _clip, app_privileges, apply_retention, backup_drive_present, backup_stamp, backups_to_keep,
     command_error, load_config, pick_port, rotate_log,
 )
 
@@ -275,6 +275,12 @@ class EncryptedBackupFileTests(unittest.TestCase):
                 f.write_text("x")
             apply_retention(Path(folder), 30, 730)
             self.assertEqual([f.exists() for f in old], [True, False, True])  # first of the year, and the newest
+
+    def test_backup_from_another_computer_gets_this_computers_roles(self):
+        sql = app_privileges("rms_owner", "rms_app")
+        self.assertIn('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "rms_app"', sql)
+        self.assertIn('ALTER DEFAULT PRIVILEGES FOR ROLE "rms_owner"', sql)
+        self.assertTrue(sql.endswith("SELECT core_apply_app_privileges('rms_app');"))  # then narrowed, as on a fresh install
 
     def test_error_line_of_a_failed_command(self):
         result = mock.Mock(stderr="Traceback...\nCommandError: This backup was encrypted with a different recovery key.\n")
