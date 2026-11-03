@@ -7,6 +7,10 @@ In-house only (shop LAN), single shop, Windows. Also runs on a Mac (see
 **Status:** Ready for use. The shop runs the production copy in `C:\RMS` (see
 [Production](#production-crms)); this folder is for development.
 
+**Installing on a Windows PC** (shop or test laptop, no developer tools): see
+[INSTALL-WINDOWS.md](INSTALL-WINDOWS.md). Download the ZIP from GitHub, extract it,
+double-click **Install Retail Management**.
+
 ## Technology
 
 - Python 3.12
@@ -153,19 +157,18 @@ Differences from Windows:
 
 ## Production (C:\RMS)
 
-Install, or update after code changes (close the shop system first):
+Install, or update after code changes (close the shop system first): double-click
+**Install Retail Management** in this folder, or
 
 ```powershell
-.\scripts\build_css.ps1
-.\scripts\build_launcher.ps1
 .\scripts\install_production.ps1
 ```
 
-The first run creates a new database with random passwords and prints the owner
-login (also saved in `C:\RMS\secrets\owner-login.txt`; change the password at
-`http://protocool.local/admin/password_change/`, then delete that file). Later runs
-update the code only; the database and backups are never touched. Details: D15
-in [PROJECT_NOTES.md](PROJECT_NOTES.md).
+It downloads Python 3.12, PostgreSQL 18 and the Visual C++ runtime when missing (D35).
+The first run creates a new database with random passwords, loads the price lists and
+makes the `samrachana` (owner) and `cashier` accounts, whose passwords are chosen at the
+first sign-in on that PC (D33). Later runs update the code only; the database and
+backups are never touched. Details: D15, D35 in [PROJECT_NOTES.md](PROJECT_NOTES.md).
 
 ### Shipping an update (checklist)
 
@@ -193,13 +196,8 @@ Run these in the development folder on the shop PC. The shop PC never uses Docke
 4. **Close the shop system** at a quiet time: close the Retail Management window and wait
    until it is gone (it runs the integrity check and a backup). Check that today's backup
    is in `C:\RMS\backups` and on the USB drive.
-5. **Install:**
-
-   ```powershell
-   .\scripts\build_css.ps1
-   .\scripts\build_launcher.ps1
-   .\scripts\install_production.ps1
-   ```
+5. **Install:** `.\scripts\build_css.ps1` if styles changed, then
+   `.\scripts\install_production.ps1`.
 
 6. **Check it:** open **Retail Management** (new migrations run now).
    `C:\RMS\app\RELEASE.txt` shows the commit that was installed. Log in, search a product
@@ -214,7 +212,7 @@ Run these in the development folder on the shop PC. The shop PC never uses Docke
    ```
 
 **Going back** if the new version misbehaves: close the system, `git checkout <previous
-shop tag>`, and run the three install commands again. If the update had **migrations**,
+shop tag>`, and run the installer again. If the update had **migrations**,
 the old code may not work with the new database. Then also restore the backup taken in
 step 4 (`restore_backup.ps1 ... -Replace`, below), which **loses every sale made since the
 update**, so write those down first. Afterwards `git checkout main`.
@@ -225,15 +223,16 @@ system is open.
 
 | What | Where |
 |------|-------|
-| Open the system | Desktop: **Retail Management** (`C:\RMS\RetailManagement.exe`) |
+| Open the system | Desktop or Start menu: **Retail Management** (`C:\RMS\Retail Management.pyw`) |
 | Admin panel (staff, roles) | `http://protocool.local/admin/` (on this PC also `http://127.0.0.1/admin/`) |
-| Backups | `C:\RMS\backups`, plus `E:\RMS-backups` when a USB drive is at E: |
+| Backups | `C:\RMS\backups`, plus the USB and cloud folders added on the **Backups** page (D32) |
 | Settings | `C:\RMS\rms_launcher.json` |
 | Logs | `C:\RMS\app\logs` |
 | Price lists behind the products | `C:\RMS\documents\price-lists`: the PDF and `Price_List_Sources.xlsx` (a sheet per PDF page) |
 
-**Backups on the same disk do not survive a dead disk or a stolen PC.** Keep a
-USB drive at E: (or change `extra_backup_dirs`) and keep a second one at home.
+**Backups on the same disk do not survive a dead disk or a stolen PC.** Add a USB drive
+or a Google Drive / OneDrive folder on the **Backups** page, and keep the recovery sheet at
+home.
 
 Restore drill (monthly), or restore after a disaster:
 
@@ -242,9 +241,8 @@ Restore drill (monthly), or restore after a disaster:
 .\scripts\restore_backup.ps1 -Dump E:\RMS-backups\<file>.dump -Replace   # make it live
 ```
 
-On a new PC: install Python 3.12, copy this folder, unzip PostgreSQL 18, run the three
-commands above (the last with `-PgSource <unzipped pgsql folder>`), then restore the
-newest backup with `-Replace`. Backups hold the database only: copy
+On a new PC: run the installer (INSTALL-WINDOWS.md), then restore the newest backup on
+the **Backups** page (or with `restore_backup.ps1 ... -Replace`). Backups hold the database only: copy
 `C:\RMS\documents` to the backup drive as well, and back again on the new PC.
 
 `Price_List_Sources.xlsx` lists every product typed from the price lists, one sheet per page of

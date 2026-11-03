@@ -1,2 +1,5 @@
 # Shell scripts run on Mac and inside Docker (Linux): always LF, even on a Windows checkout.
 *.sh text eol=lf
+
+# Windows batch files need CRLF; stored as-is so the GitHub ZIP has them right.
+*.cmd -text
