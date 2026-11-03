@@ -42,6 +42,22 @@
             Print Label
         </a>
         {% endif %}
+        {# Delete only what was never used; with stock or bills it is turned off instead (D41). #}
+        {% if not history and perms.inventory.delete_product %}
+        <form method="post" action="{% url 'inventory:product_delete' product.pk %}"
+            onsubmit="return confirm('Delete {{ product.name|escapejs }} ({{ product.sku|escapejs }}) for good? It has no stock and is on no bill.');">
+            {% csrf_token %}
+            <button type="submit" class="rounded-md border border-red-300 bg-red-50 px-3.5 py-2 text-sm font-medium text-red-700 hover:bg-red-100">Delete</button>
+        </form>
+        {% elif perms.inventory.change_product %}
+        <form method="post" action="{% url 'inventory:product_status' product.pk %}"
+            {% if product.is_active %}onsubmit="return confirm('Turn off {{ product.name|escapejs }}?{% if history %} It cannot be deleted because {{ history|escapejs }}.{% endif %} Turned off, it is no longer sold or found by search and scans; its bills and stock history stay. You can turn it on again.');"{% endif %}>
+            {% csrf_token %}
+            <input type="hidden" name="active" value="{% if product.is_active %}0{% else %}1{% endif %}">
+            <button type="submit" class="rounded-md border border-red-300 bg-red-50 px-3.5 py-2 text-sm font-medium text-red-700 hover:bg-red-100"
+                {% if history %}title="Cannot be deleted: {{ history }}"{% endif %}>{% if product.is_active %}Turn Off{% else %}Turn On{% endif %}</button>
+        </form>
+        {% endif %}
         <a href="{% url 'inventory:product_list' %}" class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
             &larr; Catalogue
         </a>

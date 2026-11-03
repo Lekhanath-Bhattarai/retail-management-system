@@ -561,7 +561,11 @@ def price_changes(request):
         item.difference = (item.bill_price - item.list_price) * item.bill_quantity
         item.changed_by = item.price_changed_by or item.sale.cashier
     people = (
-        get_user_model().objects.filter(
+        get_user_model().objects.filter(is_superuser=False) if not request.user.is_superuser
+        else get_user_model().objects.all()
+    )
+    people = (
+        people.filter(
             Q(pk__in=SaleLineItem.objects.filter(price_changed_by__isnull=False).values("price_changed_by"))
             | Q(pk__in=Sale.objects.values("cashier"))
         ).order_by("username")

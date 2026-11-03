@@ -14,13 +14,19 @@ from .roles import GRANTABLE, ROLES, SUPER_ADMIN, permission_required, role_of
 ROLE_HELP = {
     "Cashier": "POS and bills, receives udharo payments, sees stock, prints barcode labels.",
     "Manager": "Also voids, returns, reports and profit, products, prices, categories, stock adjustments, audit log.",
-    "Owner": "Everything in the shop, plus this Users page and Back Up Now. Not restore or maintenance.",
+    "Owner": "Everything in the shop, plus this Users page and Back Up Now.",
     SUPER_ADMIN: "The developer: everything, plus restoring backups, Maintenance and the admin panel.",
 }
 
 
+def visible_people(actor):
+    """Everyone the actor may know of: only a Super Admin sees that Super Admin accounts exist (D36)."""
+    people = get_user_model().objects.all()
+    return people if actor.is_superuser else people.filter(is_superuser=False)
+
+
 def _people(actor):
-    people = get_user_model().objects.prefetch_related("groups").order_by("-is_active", "username")
+    people = visible_people(actor).prefetch_related("groups").order_by("-is_active", "username")
     rows = []
     for person in people:
         rows.append({
@@ -63,7 +69,7 @@ def staff_list(request):
 @login_required
 @permission_required("core.manage_staff")
 def staff_detail(request, pk):
-    person = get_object_or_404(get_user_model(), pk=pk)
+    person = get_object_or_404(visible_people(request.user), pk=pk)
     if request.method == "POST":
         try:
             staff.save_access(
@@ -98,7 +104,7 @@ def staff_detail(request, pk):
 @require_POST
 @permission_required("core.manage_staff")
 def staff_reset_password(request, pk):
-    person = get_object_or_404(get_user_model(), pk=pk)
+    person = get_object_or_404(visible_people(request.user), pk=pk)
     try:
         staff.reset_password(request.user, person)
     except ValidationError as exc:

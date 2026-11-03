@@ -41,6 +41,7 @@ MANAGER_PERMISSIONS = CASHIER_PERMISSIONS + [
 
 OWNER_PERMISSIONS = MANAGER_PERMISSIONS + [
     "inventory.delete_category",
+    "inventory.delete_product",  # only products never used (D41)
     "core.manage_staff",  # the Users page
     "core.manage_backups",  # Back Up Now, backup folders, recovery sheet; not restore
 ]
@@ -63,6 +64,7 @@ GRANTABLE = {
     "sales.change_customer": "Edit customers",
     "inventory.add_product": "Add products",
     "inventory.change_product": "Edit products and prices",
+    "inventory.delete_product": "Delete products never used",
     "inventory.adjust_stock": "Stock adjustments and purchases",
     "inventory.add_category": "Add categories",
     "inventory.change_category": "Edit categories",

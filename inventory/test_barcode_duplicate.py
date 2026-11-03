@@ -92,25 +92,65 @@ class DuplicateTests(TestCase):
         page = self.client.get(reverse("inventory:product_detail", args=[self.tee.pk])).content.decode()
         self.assertIn(f'{reverse("inventory:product_create")}?copy={self.tee.pk}', page)
         form = self.client.get(reverse("inventory:product_create"), {"copy": self.tee.pk}).content.decode()
-        self.assertIn('value="CPVC Tee 1/2 (copy)"', form)
+        self.assertIn('value="CPVC Tee 1/2"', form)  # the same name, to be changed
         self.assertIn('value="AS-T12"', form)
         self.assertIn(f'name="copy_units_from" value="{self.tee.pk}"', form)
 
-    def test_copy_names_never_clash(self):
-        self.assertEqual(services.copy_name("CPVC Tee 1/2"), "CPVC Tee 1/2 (copy)")
-        make_product(name="CPVC Tee 1/2 (copy)")
-        self.assertEqual(services.copy_name("CPVC Tee 1/2"), "CPVC Tee 1/2 (copy 2)")
-        self.assertEqual(services.copy_name("CPVC Tee 1/2 (copy)"), "CPVC Tee 1/2 (copy 2)")
-
-    def test_saving_copies_the_selling_units_at_the_new_price(self):
-        self.client.post(reverse("inventory:product_create"), {
-            "copy_units_from": self.tee.pk, "name": "CPVC Tee 3/4", "sku_name": "CPVC", "category": self.tee.category_id,
+    def form_data(self, name):
+        return {
+            "copy_units_from": self.tee.pk, "name": name, "sku_name": "CPVC", "category": self.tee.category_id,
             "unit": self.tee.unit, "cost_price": "22.50", "selling_price": "30.00", "reorder_threshold": "0",
             "opening_stock": "0", "is_active": "on",
-        })
+        }
+
+    def test_same_name_is_refused_until_changed(self):
+        response = self.client.post(reverse("inventory:product_create"), self.form_data("CPVC Tee 1/2"))
+        self.assertContains(response, "already exists. Change the name to create the new product")
+        self.assertEqual(Product.objects.filter(name__iexact="CPVC Tee 1/2").count(), 1)
+
+    def test_saving_copies_the_selling_units_at_the_new_price(self):
+        self.client.post(reverse("inventory:product_create"), self.form_data("CPVC Tee 3/4"))
         copy = Product.objects.get(name="CPVC Tee 3/4")
         self.assertNotEqual(copy.sku, self.tee.sku)
         self.assertEqual(copy.barcode, services.shop_barcode(copy))  # its own, never the original's
         self.assertEqual(copy.current_stock, Decimal("0"))
         box = copy.packs.get()
         self.assertEqual((box.name, box.contains, box.selling_price), ("box", Decimal("50.000"), Decimal("1350.00")))
+
+
+class ProductDeleteTests(TestCase):
+    """Delete a product never used; one with stock or bills is turned off instead (D41)."""
+
+    def setUp(self):
+        self.owner = make_user("Owner")
+        self.unused = make_product(name="Typo Product")
+        services.save_pack(self.unused, name="box", contains="10", selling_price="900")
+        self.stocked = make_product(stock="5", name="Stocked Product")
+        self.client.force_login(self.owner)
+
+    def test_unused_product_is_deleted_with_its_units(self):
+        page = self.client.get(reverse("inventory:product_detail", args=[self.unused.pk])).content.decode()
+        self.assertIn(reverse("inventory:product_delete", args=[self.unused.pk]), page)
+        self.client.post(reverse("inventory:product_delete", args=[self.unused.pk]))
+        self.assertFalse(Product.objects.filter(pk=self.unused.pk).exists())
+        self.assertTrue(verify_all().ok)
+
+    def test_product_with_history_is_turned_off_not_deleted(self):
+        page = self.client.get(reverse("inventory:product_detail", args=[self.stocked.pk])).content.decode()
+        self.assertNotIn(reverse("inventory:product_delete", args=[self.stocked.pk]), page)
+        self.assertIn("Turn Off", page)
+        self.client.post(reverse("inventory:product_delete", args=[self.stocked.pk]))
+        self.assertTrue(Product.objects.filter(pk=self.stocked.pk).exists())
+        self.client.post(reverse("inventory:product_status", args=[self.stocked.pk]), {"active": "0"})
+        self.stocked.refresh_from_db()
+        self.assertFalse(self.stocked.is_active)
+        self.assertIsNone(find_product(self.stocked.barcode))
+        self.client.post(reverse("inventory:product_status", args=[self.stocked.pk]), {"active": "1"})
+        self.stocked.refresh_from_db()
+        self.assertTrue(self.stocked.is_active)
+
+    def test_manager_and_cashier_cannot_delete(self):
+        for role in ("Manager", "Cashier"):
+            self.client.force_login(make_user(role))
+            self.client.post(reverse("inventory:product_delete", args=[self.unused.pk]))
+            self.assertTrue(Product.objects.filter(pk=self.unused.pk).exists(), role)

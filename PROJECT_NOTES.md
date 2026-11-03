@@ -540,9 +540,10 @@ control over what each user may do. Replaces the "Owner = Django superuser" part
 
 ### D38 — Duplicate a product (2026-11-03)
 *+ Add Similar Product* (D30) is now **Duplicate** on every product page: the add form filled
-from the product (also vendor code), name + " (copy)" (" (copy 2)" … if taken, so the one-name
-rule of D30 still holds), and on save the product's **selling units** (box, carton…) are copied,
-their prices scaled to the new selling price. SKU, barcode and stock start empty.
+from the product, the same name included (also vendor code), only to save typing. The form
+refuses the unchanged name ("already exists. Change the name to create the new product",
+D30), so what is saved is a completely new product with its own name, SKU, barcode and no
+stock. Its **selling units** (box, carton…) are copied, prices scaled to the new selling price.
 
 ### D39 — Price changes: the bill shows the rate, the log shows the change (2026-11-03)
 The POS always starts at the normal price (D23). Whoever types another rate is recorded:
@@ -569,6 +570,17 @@ column now shows who changed the rate (older bills: the cashier).
   the statement always agree. Also shown for a cash bill of a customer who owes.
 - **Receive Payment** on a bill now takes an amount (empty = all due); customer and sales
   lists say "Part paid"; Reports shows what is still due on credit bills.
+
+### D41 — Delete a product; Super Admin hidden (2026-11-04)
+- **Delete** on the product page (`inventory.delete_product`: Owner, or given on the Users
+  page) only for a product never used: no stock movement, bill line, old code or SKU change
+  (`services.product_history`); its selling units and any cart line go with it, audited. The
+  database refuses the rest anyway (PROTECT foreign keys), because bills and the stock ledger
+  must stay complete (D3, D8). Such a product shows **Turn Off** instead (no longer sold,
+  searched or scanned; bills and history stay) and **Turn On** to bring it back.
+- **Owners do not see that a Super Admin exists** (owner's request): Super Admin accounts are
+  left out of the Users page and the Price Changes people list for everyone but a Super Admin,
+  their pages answer 404, and the Backups/Maintenance messages speak of "the developer".
 
 ## Requirements status
 

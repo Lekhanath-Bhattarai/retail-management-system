@@ -12,7 +12,9 @@ urlpatterns = [
     path("products/add/", views.product_create, name="product_create"),
     path("products/<int:pk>/", views.product_detail, name="product_detail"),
     path("products/<int:pk>/edit/", views.product_edit, name="product_edit"),
-    path("products/<int:pk>/adjust/", views.stock_adjust, name="stock_adjust"),    path(
+    path("products/<int:pk>/adjust/", views.stock_adjust, name="stock_adjust"),
+    path("products/<int:pk>/delete/", views.product_delete, name="product_delete"),
+    path("products/<int:pk>/status/", views.product_status, name="product_status"),    path(
         "products/<int:pk>/old-codes/<int:code_pk>/remove/",
         views.old_code_remove,
         name="old_code_remove",

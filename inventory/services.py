@@ -212,16 +212,6 @@ def record_movement(
     return movement
 
 
-def copy_name(name: str) -> str:
-    """'Tee 110mm' -> 'Tee 110mm (copy)', 'Tee 110mm (copy)' -> 'Tee 110mm (copy 2)', ... (D38)."""
-    base = re.sub(r"\s*\(copy(?: \d+)?\)$", "", name).strip()
-    taken = {n.lower() for n in Product.objects.filter(name__istartswith=base).values_list("name", flat=True)}
-    candidate, number = f"{base} (copy)", 2
-    while candidate.lower() in taken:
-        candidate, number = f"{base} (copy {number})", number + 1
-    return candidate
-
-
 def create_product(
     product: Product, *, opening_stock: Decimal = ZERO_QTY, created_by=None, sku_name: str = "",
     units_from: Product | None = None,
@@ -263,6 +253,44 @@ def create_product(
             )
             product.refresh_from_db(fields=["current_stock"])
     return product
+
+
+def product_history(product: Product) -> str:
+    """Why the product can never be deleted ("" if it can): bills, stock or codes point at it (D41)."""
+    if product.stock_movements.exists():
+        return "it has stock history"
+    if product.sale_items.exists():
+        return "it is on bills"
+    if product.old_codes.exists() or product.sku_history.exists():
+        return "labels with its old codes are in use"
+    return ""
+
+
+def delete_product(product: Product, *, deleted_by=None) -> None:
+    """
+    Delete a product that was never used: no stock, bills or old codes (D41). One with
+    history is turned off instead, so old bills and the stock ledger stay complete;
+    the database refuses the delete anyway (PROTECT foreign keys). Audited.
+    """
+    with ledger_transaction():
+        set_audit_user(getattr(deleted_by, "pk", None))
+        locked = Product.objects.select_for_update().get(pk=product.pk)
+        reason = product_history(locked)
+        if reason:
+            raise ValidationError(f"{locked.name} cannot be deleted because {reason}. Turn it off instead.")
+        locked.packs.all().delete()
+        from sales.models import CounterCartLine  # the cart may hold it; nothing else does
+
+        CounterCartLine.objects.filter(product=locked).delete()
+        locked.delete()
+
+
+def set_active(product: Product, active: bool, *, changed_by=None) -> None:
+    """Turn a product off (gone from the POS and searches; bills keep it) or back on."""
+    with ledger_transaction():
+        set_audit_user(getattr(changed_by, "pk", None))
+        product.is_active = active
+        product.save(update_fields=["is_active", "updated_at"])
 
 
 def update_product(product: Product, *, changed_by=None) -> Product:

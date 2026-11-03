@@ -182,7 +182,7 @@
     </p>
 
     {% if not user.is_superuser %}
-    <p class="mt-4 text-sm font-medium text-amber-800">A restore is done by the Super Admin (the developer). Call them; the backups above are safe meanwhile.</p>
+    <p class="mt-4 text-sm font-medium text-amber-800">Restoring a backup is done by the developer. Call them; the backups above are safe meanwhile.</p>
     {% elif not local %}
     <p class="mt-4 text-sm font-medium text-amber-800">A restore can only be done on the shop computer itself.</p>
     {% elif checked %}

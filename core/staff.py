@@ -36,7 +36,7 @@ def _check(actor, person) -> None:
     if actor.pk == person.pk:
         raise ValidationError("You cannot change your own account here. Ask the owner or the Super Admin.")
     if not may_manage(actor, person):
-        raise ValidationError("Only the Super Admin can change a Super Admin account.")
+        raise ValidationError("That account cannot be changed here.")
 
 
 def _last_super_admin(person) -> bool:

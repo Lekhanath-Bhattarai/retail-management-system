@@ -34,7 +34,7 @@ def super_admin_required(view):
     @wraps(view)
     def wrapper(request, *args, **kwargs):
         if not request.user.is_superuser:
-            messages.error(request, "Only the Super Admin (developer) can restore a backup.")
+            messages.error(request, "Restoring a backup is done by the developer. Call them; the backups are safe meanwhile.")
             return redirect("backups")
         return view(request, *args, **kwargs)
 

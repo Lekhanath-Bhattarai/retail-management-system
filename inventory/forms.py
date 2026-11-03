@@ -155,7 +155,7 @@ class ProductForm(forms.ModelForm):
         if clash:
             hidden = " It is turned off: find it with Status: Inactive and turn it back on." if not clash.is_active else ""
             raise ValidationError(
-                f"{clash.name} ({clash.sku}) already exists. Change the size, angle or brand in the name.{hidden}"
+                f"A product named {clash.name} ({clash.sku}) already exists. Change the name to create the new product, e.g. the size, angle or brand.{hidden}"
             )
         return name
 

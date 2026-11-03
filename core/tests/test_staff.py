@@ -96,6 +96,16 @@ class StaffPageTests(TestCase):
         self.client.force_login(dev)  # now an Owner: the remaining Super Admin is out of reach
         self.assertNotContains(self.client.get(reverse("staff_list")), f'href="{reverse("staff_detail", args=[other.pk])}"')
 
+    def test_owner_never_sees_that_a_super_admin_exists(self):
+        page = self.client.get(reverse("staff_list")).content.decode()
+        self.assertNotIn(self.dev.username, page)
+        self.assertNotIn("Super Admin", page)
+        self.assertEqual(self.client.get(reverse("staff_detail", args=[self.dev.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("staff_reset_password", args=[self.dev.pk])).status_code, 404)
+        self.assertNotIn("Super Admin", self.client.get(reverse("backups")).content.decode())
+        self.client.force_login(self.dev)
+        self.assertIn(self.dev.username, self.client.get(reverse("staff_list")).content.decode())
+
     def test_clear_password(self):
         self.client.post(reverse("staff_reset_password", args=[self.cashier.pk]))
         self.assertEqual(get_user_model().objects.get(pk=self.cashier.pk).password, FIRST_LOGIN)
@@ -118,6 +128,6 @@ class SystemPageAccessTests(TestCase):
         self.client.force_login(self.owner)
         self.assertEqual(self.client.get(reverse("backups")).status_code, 200)
         response = self.client.post(reverse("backup_restore_check"), {"file": "x.dump"}, follow=True)
-        self.assertContains(response, "Only the Super Admin")
+        self.assertContains(response, "Restoring a backup is done by the developer")
         self.client.force_login(make_user("Manager"))
         self.assertRedirects(self.client.get(reverse("backups")), reverse("inventory:dashboard"), fetch_redirect_response=False)

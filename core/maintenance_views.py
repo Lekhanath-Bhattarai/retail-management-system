@@ -39,7 +39,7 @@ def _database() -> dict:
 @login_required
 def maintenance(request):
     if not request.user.is_superuser:
-        messages.error(request, "Maintenance is for the Super Admin (developer) only.")
+        messages.error(request, "You do not have permission to do that. Ask a manager.")
         return redirect("inventory:dashboard")
     report = verify_all() if request.method == "POST" else None
     if report is not None:

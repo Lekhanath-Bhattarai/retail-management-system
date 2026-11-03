@@ -13,7 +13,7 @@
 
 {% if not can_manage %}
 <div class="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">
-    {% if person.pk == user.pk %}You cannot change your own account here. Ask the owner or the Super Admin.{% else %}Only the Super Admin can change a Super Admin account.{% endif %}
+    {% if person.pk == user.pk %}You cannot change your own account here.{% else %}That account cannot be changed here.{% endif %}
 </div>
 {% else %}
 <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
