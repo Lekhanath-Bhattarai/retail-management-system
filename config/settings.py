@@ -90,6 +90,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "core.middleware.AuditContextMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "core.middleware.PopupMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 

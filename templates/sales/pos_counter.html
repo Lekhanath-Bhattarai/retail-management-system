@@ -22,7 +22,7 @@
         <div class="mt-1 flex gap-2">
             {# Matches pop up while typing (pos-counter.js, sales:pos_search) #}
             <div class="pos-q-wrap">
-                <input id="pos-q" type="text" name="q" value="{{ q }}" placeholder="Barcode, SKU, name or brand"
+                <input id="pos-q" type="text" name="q" value="{{ q }}" placeholder="Barcode, code, name or brand"
                     class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none" autofocus
                     autocomplete="off" spellcheck="false" data-barcode-scan="submit" data-photo-target="#pos-photo-matches"
                     role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pos-suggest">
@@ -90,61 +90,105 @@
 <section id="checkout" class="pos-card pos-checkout" aria-labelledby="checkout-title">
     <form method="post" action="{% url 'sales:pos_checkout' %}" id="checkout-form" novalidate>
         {% csrf_token %}
-        <div class="pos-card-head">
-            <h2 id="checkout-title">Complete Sale</h2>
-            <button type="button" class="pos-link" data-close-checkout hidden>Back to cart</button>
+        <header class="pos-co-head">
+            <div>
+                <h2 id="checkout-title">Complete Sale</h2>
+                <p class="pos-muted" data-item-count>Review the bill, take the payment, print.</p>
+            </div>
+            <button type="button" class="pos-co-back" data-close-checkout hidden>&larr; Back to cart</button>
+        </header>
+
+        <div class="pos-co-body">
+            <ul class="pos-review" data-review></ul>
+
+            <fieldset class="pos-fields">
+                <legend>Customer</legend>
+                <label>Name<input type="text" name="customer_name" value="Walk-in Customer" maxlength="150" required class="pos-input"></label>
+                <div class="pos-fields-row">
+                    <label>Phone <span class="pos-muted" data-phone-hint>(optional)</span>
+                        <input type="tel" name="customer_phone" placeholder="98XXXXXXXX" maxlength="30" inputmode="tel" class="pos-input"
+                            data-customer-url="{% url 'sales:pos_customer' %}"></label>
+                    <label>Address <span class="pos-muted">(on the bill)</span>
+                        <input type="text" name="customer_address" placeholder="e.g. Kadaghari-5" maxlength="200" class="pos-input"></label>
+                </div>
+                <p class="pos-customer" data-customer-hint hidden></p>
+            </fieldset>
+
+            <fieldset class="pos-fields">
+                <legend>Payment method</legend>
+                <div class="pos-pay">
+                    <label><input type="radio" name="payment_method" value="CASH" checked><span>Cash</span></label>
+                    <label><input type="radio" name="payment_method" value="ESEWA"><span>Wallet</span></label>
+                    <label><input type="radio" name="payment_method" value="BANK"><span>Bank / Card</span></label>
+                    <label><input type="radio" name="payment_method" value="CREDIT"><span>Credit (udharo)</span></label>
+                </div>
+            </fieldset>
+
+            <fieldset class="pos-fields pos-fields-row">
+                <legend>Discount on the whole bill</legend>
+                <label>Amount (NPR)<input type="number" name="discount_amount" value="0" step="0.01" min="0" inputmode="decimal" class="pos-input pos-num" data-discount></label>
+                <label>or %<input type="number" step="0.01" min="0" max="100" inputmode="decimal" class="pos-input pos-num" data-discount-percent placeholder="%"></label>
+            </fieldset>
+
+            <fieldset class="pos-fields pos-fields-row" data-cash-box>
+                <legend>Cash</legend>
+                <label>Cash received (NPR)<input type="number" step="0.01" min="0" inputmode="decimal" class="pos-input pos-num" data-cash-received placeholder="0"></label>
+                <div class="pos-readout"><span>Change to give</span><strong data-change>&mdash;</strong></div>
+                {# Cash short: the rest on udharo, or let it go as a discount #}
+                <div class="pos-short" data-short hidden>
+                    <button type="button" class="pos-btn pos-short-credit" data-make-credit></button>
+                    <button type="button" class="pos-btn pos-short-discount" data-make-discount></button>
+                </div>
+            </fieldset>
+
+            {# Udharo (D40): what is received now, by method; the rest goes on the customer's account. #}
+            <fieldset class="pos-fields" data-credit-box>
+                <legend>Received now <span class="pos-muted">(leave 0 if nothing is paid)</span></legend>
+                <div class="pos-fields-row pos-fields-row-3">
+                    <label>Cash<input type="number" name="paid_now_CASH" value="0" step="0.01" min="0" inputmode="decimal" class="pos-input pos-num" data-paid-now></label>
+                    <label>Wallet<input type="number" name="paid_now_ESEWA" value="0" step="0.01" min="0" inputmode="decimal" class="pos-input pos-num" data-paid-now></label>
+                    <label>Bank / Card<input type="number" name="paid_now_BANK" value="0" step="0.01" min="0" inputmode="decimal" class="pos-input pos-num" data-paid-now></label>
+                </div>
+                <dl class="pos-credit-sum">
+                    <div><dt>Grand total</dt><dd data-show-credit-total>NPR 0.00</dd></div>
+                    <div><dt>Received now</dt><dd data-show-paid>NPR 0.00</dd></div>
+                    <div class="pos-credit-due"><dt>Remaining on udharo</dt><dd data-show-due>NPR 0.00</dd></div>
+                    <div data-previous-row hidden><dt>Udharo before this bill</dt><dd data-show-previous>NPR 0.00</dd></div>
+                    <div class="pos-credit-total" data-after-row hidden><dt>Total udharo after this bill</dt><dd data-show-after>NPR 0.00</dd></div>
+                </dl>
+            </fieldset>
+
+            <fieldset class="pos-fields">
+                <legend>Note on the bill <span class="pos-muted">(optional)</span></legend>
+                <input type="text" name="notes" maxlength="500" placeholder="e.g. delivery tomorrow" class="pos-input" aria-label="Note on the bill">
+            </fieldset>
         </div>
 
-        <ul class="pos-review" data-review></ul>
+        <footer class="pos-co-foot">
+            <dl class="pos-bill-totals">
+                <div><dt>Subtotal</dt><dd data-show-subtotal>NPR {{ subtotal|floatformat:2 }}</dd></div>
+                <div><dt>Discount</dt><dd data-show-discount>NPR 0.00</dd></div>
+                <div class="pos-grand"><dt>Grand Total</dt><dd data-show-total>NPR {{ grand_total|floatformat:2 }}</dd></div>
+            </dl>
+            <p class="pos-note" data-checkout-note hidden role="status"></p>
+            <p class="pos-error" data-checkout-error hidden role="alert"></p>
+            <button type="submit" data-checkout class="pos-btn pos-btn-go pos-btn-big"{% if not cart_items %} disabled{% endif %}>
+                Confirm Sale &amp; Print Bill
+            </button>
+        </footer>
 
-        <fieldset class="pos-fields">
-            <legend>Customer</legend>
-            <label>Name<input type="text" name="customer_name" value="Walk-in Customer" maxlength="150" required class="pos-input"></label>
-            <label>Phone <span class="pos-muted" data-phone-hint>(optional)</span>
-                <input type="tel" name="customer_phone" placeholder="98XXXXXXXX" maxlength="30" inputmode="tel" class="pos-input"
-                    data-customer-url="{% url 'sales:pos_customer' %}"></label>
-            <p class="pos-customer" data-customer-hint hidden></p>
-            <label>Address <span class="pos-muted">(optional, printed on the bill)</span>
-                <input type="text" name="customer_address" placeholder="e.g. Kadaghari-5, Kathmandu" maxlength="200" class="pos-input"></label>
-        </fieldset>
-
-        <fieldset class="pos-fields">
-            <legend>Payment</legend>
-            <div class="pos-pay">
-                <label><input type="radio" name="payment_method" value="CASH" checked><span>Cash</span></label>
-                <label><input type="radio" name="payment_method" value="ESEWA"><span>eSewa</span></label>
-                <label><input type="radio" name="payment_method" value="BANK"><span>Bank / Card</span></label>
-                <label><input type="radio" name="payment_method" value="CREDIT"><span>Credit (udharo)</span></label>
+        {# Asked before billing: has the money really been received? (pos-counter.js) #}
+        <dialog class="pos-confirm" data-pay-confirm aria-labelledby="pay-confirm-title">
+            <div class="pos-confirm-icon" aria-hidden="true">&#8360;</div>
+            <h3 id="pay-confirm-title" data-confirm-title>Has the payment been received?</h3>
+            <p class="pos-confirm-lead" data-confirm-lead></p>
+            <dl class="pos-confirm-sum" data-confirm-sum></dl>
+            <div class="pos-confirm-actions">
+                <button type="button" class="pos-btn pos-btn-no" data-confirm-no>No, not received</button>
+                <button type="button" class="pos-btn pos-btn-go" data-confirm-yes>Yes, received &middot; Print bill</button>
             </div>
-        </fieldset>
-
-        <fieldset class="pos-fields pos-fields-row">
-            <legend>Discount on the whole bill</legend>
-            <label>Amount (NPR)<input type="number" name="discount_amount" value="0" step="0.01" min="0" inputmode="decimal" class="pos-input pos-num" data-discount></label>
-            <label>or %<input type="number" step="0.01" min="0" max="100" inputmode="decimal" class="pos-input pos-num" data-discount-percent placeholder="%"></label>
-        </fieldset>
-
-        <fieldset class="pos-fields">
-            <legend>Note on the bill <span class="pos-muted">(optional)</span></legend>
-            <input type="text" name="notes" maxlength="500" placeholder="e.g. delivery tomorrow" class="pos-input" aria-label="Note on the bill">
-        </fieldset>
-
-        <dl class="pos-bill-totals">
-            <div><dt>Subtotal</dt><dd data-show-subtotal>NPR {{ subtotal|floatformat:2 }}</dd></div>
-            <div><dt>Discount</dt><dd data-show-discount>NPR 0.00</dd></div>
-            <div class="pos-grand"><dt>Grand Total</dt><dd data-show-total>NPR {{ grand_total|floatformat:2 }}</dd></div>
-        </dl>
-
-        <fieldset class="pos-fields pos-fields-row" data-cash-box>
-            <legend>Cash</legend>
-            <label>Received (NPR)<input type="number" step="0.01" min="0" inputmode="decimal" class="pos-input pos-num" data-cash-received></label>
-            <p class="pos-change">Change to give: <strong data-change>—</strong></p>
-        </fieldset>
-
-        <p class="pos-error" data-checkout-error hidden role="alert"></p>
-        <button type="submit" data-checkout class="pos-btn pos-btn-go pos-btn-big"{% if not cart_items %} disabled{% endif %}>
-            Confirm Sale &amp; Print Bill
-        </button>
+            <button type="button" class="pos-link pos-confirm-back" data-confirm-back>Back to the bill</button>
+        </dialog>
     </form>
 </section>
 

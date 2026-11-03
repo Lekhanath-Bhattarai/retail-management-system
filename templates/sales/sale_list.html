@@ -78,9 +78,10 @@
                 </td>
                 <td class="whitespace-nowrap px-4 py-3 text-xs font-medium">
                     {% if sale.payment_method == 'CREDIT' %}
-                    <span class="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-800">Credit / Due</span>
+                    <span class="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-800">{% if sale.amount_paid > 0 %}Part paid · {% endif %}Credit / Due</span>
+                    {% if not sale.is_voided %}<div class="mt-1 text-xs text-amber-700">Due NPR {{ sale.amount_due|floatformat:2 }}</div>{% endif %}
                     {% elif sale.payment_method == 'ESEWA' %}
-                    <span class="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 font-semibold text-emerald-800">eSewa</span>
+                    <span class="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 font-semibold text-emerald-800">Wallet</span>
                     {% else %}
                     <span class="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-700">{{ sale.get_payment_method_display }}</span>
                     {% endif %}

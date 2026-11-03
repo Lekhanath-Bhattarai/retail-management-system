@@ -46,6 +46,12 @@
 .ch-grand th, .ch-grand td { font-weight: 700; font-size: 1rem; border-top: 1.5px solid #111111; border-bottom: 1.5px solid #111111; padding: 0.35rem 0; }
 .ch-grand th { padding-right: 1.5rem; }
 .ch-due th, .ch-due td { font-weight: 700; }
+/* The customer's udharo account as it stood when the bill was made (D40). */
+.ch-account { width: 100%; margin-top: 0.75rem; border-collapse: collapse; border: 1px solid #111111; }
+.ch-account th, .ch-account td { padding: 0.35rem 0.6rem; border-left: 1px solid #bbbbbb; white-space: nowrap; }
+.ch-account th { text-align: left; font-weight: 700; border-left: 0; }
+.ch-account td { text-align: right; }
+.ch-account-total { font-weight: 700; }
 
 .ch-note { margin-top: 0.75rem; }
 

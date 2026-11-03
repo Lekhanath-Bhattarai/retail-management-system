@@ -4,11 +4,10 @@ from decimal import Decimal
 from django import forms
 from django.core.exceptions import ValidationError
 
-from core.numbers import is_whole
 
 from .models import Category, Product, StockMovement
 from .search import same_name
-from .services import code_owner, sku_name_part
+from .services import code_owner, is_shop_barcode, sku_name_part
 
 # Same rule as inv_prod_barcode_printable: printable ASCII, no spaces.
 BARCODE_PATTERN = re.compile(r"^[!-~]*$")
@@ -57,9 +56,9 @@ class ProductForm(forms.ModelForm):
     sku_name = forms.CharField(
         max_length=40,
         required=False,
-        label="SKU name (optional)",
+        label="System code name (optional)",
         help_text="e.g. RIJALCO. Empty = first word of the product name. A running number is added "
-                  "(RIJALCO-1021) and never used twice. The SKU cannot be changed later.",
+                  "(RIJALCO-1021) and never used twice. The system code cannot be changed later.",
         widget=forms.TextInput(attrs={"class": INPUT_CLASSES, "placeholder": "e.g. RIJALCO", "autocomplete": "off"}),
     )
 
@@ -127,13 +126,17 @@ class ProductForm(forms.ModelForm):
         if self.instance and self.instance.pk:
             del self.fields["opening_stock"]
             del self.fields["sku_name"]
-            if self.instance.barcode:  # fixed once filled in (D28); an empty one may be filled once
+            if is_shop_barcode(self.instance.barcode, self.instance):
+                # The shop's own barcode (D37): the maker's may replace it once; old labels keep scanning.
+                barcode.help_text = ("This is the shop's own barcode. If the box has a maker's barcode, scan it in here "
+                                     "instead; labels already printed keep working. Once replaced it is fixed.")
+            elif self.instance.barcode:  # fixed once filled in (D28); an empty one may be filled once
                 barcode.disabled = True
                 barcode.help_text = "Fixed: a barcode cannot be changed once saved."
             else:
                 barcode.help_text = "Scan it in if the item has one. Once saved it cannot be changed."
         else:
-            barcode.help_text = "Optional. Once saved it cannot be changed."
+            barcode.help_text = "Scan the maker's barcode if the box has one; otherwise the shop's own barcode is given."
 
     def clean_sku_name(self):
         typed = self.cleaned_data.get("sku_name") or ""
@@ -151,7 +154,7 @@ class ProductForm(forms.ModelForm):
         if clash:
             hidden = " It is turned off: find it with Status: Inactive and turn it back on." if not clash.is_active else ""
             raise ValidationError(
-                f"{clash.name} ({clash.sku}) already exists. Change the size, angle or brand in the name.{hidden}"
+                f"A product named {clash.name} ({clash.sku}) already exists. Change the name to create the new product, e.g. the size, angle or brand.{hidden}"
             )
         return name
 
@@ -163,7 +166,7 @@ class ProductForm(forms.ModelForm):
         if self.fields["barcode"].disabled:
             return self.instance.barcode
         if not barcode:
-            return ""
+            return self.instance.barcode if self.instance.pk else ""  # a shop barcode is never emptied
         if not BARCODE_PATTERN.match(barcode):
             raise ValidationError("A barcode may contain only letters, digits and symbols (no spaces).")
         self._refuse_code_of_other_product(barcode)
@@ -185,10 +188,6 @@ class ProductForm(forms.ModelForm):
     def clean(self):
         cleaned = super().clean()
         unit = cleaned.get("unit")
-        if unit and unit not in Product.FRACTIONAL_UNITS:
-            opening = cleaned.get("opening_stock")
-            if opening and not is_whole(opening):
-                self.add_error("opening_stock", "This unit is counted in whole numbers.")
         if self.instance.pk and unit and unit != self.initial.get("unit"):
             if self.instance.stock_movements.exists():
                 self.add_error(
@@ -228,7 +227,7 @@ class StockAdjustmentForm(forms.Form):
         decimal_places=3,
         min_value=Decimal("0.001"),
         label="Quantity",
-        help_text="Enter a positive quantity (supports decimals such as 12.500 for metres).",
+        help_text="Any unit takes decimals, up to 3 places: 10, 2.5 or 12.125.",
         widget=forms.NumberInput(
             attrs={"class": INPUT_CLASSES, "step": "0.001", "min": "0.001", "placeholder": "e.g., 10 or 15.5"}
         ),

@@ -233,6 +233,8 @@ def product_detail(request, pk):
 
     context = {
         "product": product,
+        "shop_barcode": services.is_shop_barcode(product.barcode, product),
+        "history": services.product_history(product),  # "" = it may be deleted (D41)
         "page_obj": page_obj,
         "movement_types": StockMovement.MovementType.choices,
         "selected_type": movement_type,
@@ -243,10 +245,13 @@ def product_detail(request, pk):
 @login_required
 @permission_required("inventory.add_product")
 def product_create(request):
-    # "Add similar product": ?copy=<id> fills the form from that product (D28, D30).
+    # Duplicate: ?copy=<id> fills the form from that product, its selling units come
+    # along on save (D28, D30, D38). The name is filled in as it is; the form refuses it
+    # until it is changed, so the result is a new product with its own name.
     source = None
-    if request.GET.get("copy", "").isdigit():
-        source = Product.objects.filter(pk=request.GET["copy"]).first()
+    copy_id = request.POST.get("copy_units_from", "") if request.method == "POST" else request.GET.get("copy", "")
+    if copy_id.isdigit():
+        source = Product.objects.filter(pk=copy_id).first()
     if request.method == "POST":
         form = ProductForm(request.POST)
         if form.is_valid():
@@ -255,6 +260,7 @@ def product_create(request):
                 opening_stock=form.cleaned_data.get("opening_stock") or Decimal("0.000"),
                 created_by=request.user,
                 sku_name=form.cleaned_data.get("sku_name", ""),
+                units_from=source,
             )
             messages.success(
                 request,
@@ -263,8 +269,9 @@ def product_create(request):
             return redirect("inventory:product_detail", pk=product.pk)
     elif source:
         form = ProductForm(initial={
-            "name": source.name, "sku_name": services.sku_name_of(source.sku), "category": source.category_id,
-            "brand": source.brand, "model_number": source.model_number, "unit": source.unit,
+            "name": source.name, "sku_name": services.sku_name_of(source.sku),
+            "category": source.category_id, "brand": source.brand, "model_number": source.model_number,
+            "vendor_code": source.vendor_code, "unit": source.unit,
             "cost_price": source.cost_price, "selling_price": source.selling_price,
             "reorder_threshold": source.reorder_threshold, "description": source.description, "is_active": True,
         })
@@ -276,6 +283,34 @@ def product_create(request):
         "inventory/product_form.html",
         {"form": form, "is_edit": False, "source": source},
     )
+
+
+@login_required
+@require_POST
+@permission_required("inventory.delete_product")
+def product_delete(request, pk):
+    """Delete a product that was never used (D41); the page offers Turn Off for the others."""
+    product = get_object_or_404(Product, pk=pk)
+    try:
+        services.delete_product(product, deleted_by=request.user)
+    except ValidationError as exc:
+        for message in exc.messages:
+            messages.error(request, message)
+        return redirect("inventory:product_detail", pk=pk)
+    messages.success(request, f"Product '{product.name}' ({product.sku}) deleted.")
+    return redirect("inventory:product_list")
+
+
+@login_required
+@require_POST
+@permission_required("inventory.change_product")
+def product_status(request, pk):
+    """Turn a product off or on. Off: not sold, not found by search or scan; its bills stay."""
+    product = get_object_or_404(Product, pk=pk)
+    active = request.POST.get("active") == "1"
+    services.set_active(product, active, changed_by=request.user)
+    messages.success(request, f"'{product.name}' is turned {'on' if active else 'off'}.")
+    return redirect("inventory:product_detail", pk=pk)
 
 
 @login_required

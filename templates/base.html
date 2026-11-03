@@ -35,11 +35,13 @@
                     <a href="{% url 'inventory:category_list' %}" class="rounded-md px-2.5 py-1.5 hover:bg-slate-800">Categories</a>
                     <a href="{% url 'inventory:movement_list' %}" class="rounded-md px-2.5 py-1.5 hover:bg-slate-800">Stock Ledger</a>
                     <a href="{% url 'sales:sales_report' %}" class="rounded-md px-2.5 py-1.5 hover:bg-slate-800">Reports</a>
-                    {% if user.is_superuser %}<a href="{% url 'backups' %}" class="rounded-md px-2.5 py-1.5 hover:bg-slate-800{% if backup_overdue %} text-red-500{% endif %}">Backups{% if backup_overdue %} !{% endif %}</a>{% endif %}
+                    {% if perms.core.manage_backups %}<a href="{% url 'backups' %}" class="rounded-md px-2.5 py-1.5 hover:bg-slate-800{% if backup_overdue %} text-red-500{% endif %}">Backups{% if backup_overdue %} !{% endif %}</a>{% endif %}
+                    {% if perms.core.manage_staff %}<a href="{% url 'staff_list' %}" class="rounded-md px-2.5 py-1.5 hover:bg-slate-800">Users</a>{% endif %}
+                    {% if user.is_superuser %}<a href="{% url 'maintenance' %}" class="rounded-md px-2.5 py-1.5 hover:bg-slate-800">Maintenance</a>{% endif %}
                 </nav>
             </div>
             <div class="flex items-center gap-3 text-sm">
-                <a href="{% url 'inventory:product_create' %}" class="rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-500">
+                <a data-popup="go" href="{% url 'inventory:product_create' %}" class="rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-500">
                     + <span class="ph-hide">Add </span>Product
                 </a>
                 <span class="hidden text-slate-300 sm:inline">{{ user.username }}</span>
@@ -66,7 +68,7 @@
         </div>
         {% endif %}
         {% if messages %}
-        <div class="no-print mb-6 space-y-2">
+        <div class="no-print mb-6 space-y-2" data-popup-messages>
             {% for message in messages %}
             <div class="rounded-md border px-4 py-3 text-sm font-medium {% if message.tags == 'error' %}border-red-300 bg-red-50 text-red-800{% elif message.tags == 'warning' %}border-amber-300 bg-amber-50 text-amber-800{% else %}border-emerald-300 bg-emerald-50 text-emerald-800{% endif %}">
                 {{ message }}
@@ -81,6 +83,9 @@
     {% include "barcodes/_assets.html" %}
     <link rel="stylesheet" href="{% static 'css/searchable-select.css' %}">
     <script src="{% static 'js/searchable-select.js' %}" defer></script>
+    <link rel="stylesheet" href="{% static 'css/popup.css' %}">
+    <script src="{% static 'js/popup-form.js' %}" defer></script>
+    <script src="{% static 'js/number-input.js' %}" defer></script>
     {% if perms.inventory.view_product %}
     <link rel="stylesheet" href="{% static 'css/product-search.css' %}">
     <script src="{% static 'js/product-search.js' %}" defer data-search-url="{% url 'inventory:product_search' %}"></script>

@@ -24,7 +24,7 @@ from core.db import advisory_lock, ledger_transaction, set_audit_user
 from core.models import FiscalYear
 from core.numbers import ZERO_MONEY, money, parse_money, parse_quantity
 from inventory.models import StockMovement
-from inventory.services import insert_movement, lock_products, validate_quantity_for_unit
+from inventory.services import insert_movement, lock_products
 
 from .models import Customer, Payment, Sale, SaleLineItem, SaleReturn, SaleReturnLine, SaleVoid
 
@@ -55,14 +55,19 @@ class CartLine:
     unit_name: str = ""
     unit_contains: Decimal = Decimal("1")
     description: str = ""
+    price_set_by_id: int | None = None  # who typed a changed rate (D39); default: the cashier
 
 
 QTY_STEP = Decimal("0.001")
 
 
-def _parse_lines(lines: list[CartLine]) -> dict[tuple, Decimal]:
-    """{(product id, unit name, contains, price, description): quantity}; identical lines merge."""
+def _parse_lines(lines: list[CartLine]) -> tuple[dict[tuple, Decimal], dict[tuple, int | None]]:
+    """
+    {(product id, unit name, contains, price, description): quantity}; identical lines
+    merge. Also who set each line's price, if anyone did.
+    """
     merged: dict[tuple, Decimal] = defaultdict(Decimal)
+    set_by: dict[tuple, int | None] = {}
     for line in lines:
         unit_name = (line.unit_name or "").strip()
         contains = Decimal(str(line.unit_contains or 1)) if unit_name else Decimal("1")
@@ -70,8 +75,10 @@ def _parse_lines(lines: list[CartLine]) -> dict[tuple, Decimal]:
             raise ValidationError(f"The size of '{unit_name}' must be more than 0.")
         price = None if line.unit_price is None else parse_money(line.unit_price, label="Price")
         description = (line.description or "").strip()[:200]
-        merged[(int(line.product_id), unit_name, contains, price, description)] += parse_quantity(line.quantity)
-    return merged
+        key = (int(line.product_id), unit_name, contains, price, description)
+        merged[key] += parse_quantity(line.quantity)
+        set_by[key] = set_by.get(key) or line.price_set_by_id
+    return merged, set_by
 
 
 def normal_price(product, unit_name: str, contains: Decimal) -> Decimal:
@@ -124,7 +131,17 @@ def checkout(
     customer_phone: str = "",
     customer_address: str = "",
     notes: str = "",
+    paid_now="",
+    paid_now_method: str = Payment.Method.CASH,
+    paid_now_split: dict | None = None,
 ) -> Sale:
+    """
+    Bill the lines. A credit (udharo) bill may be partly paid at the counter
+    (D40): `paid_now` by `paid_now_method`, or split over several methods with
+    `paid_now_split` ({"CASH": 200, "ESEWA": 300}); the rest stays due on the
+    customer's account. Paid in full, it is a paid bill under the method that
+    paid the most, with one payment per method.
+    """
     if not lines:
         raise ValidationError("Cannot checkout an empty cart.")
     if payment_method not in Sale.PaymentMethod.values:
@@ -133,10 +150,21 @@ def checkout(
     customer_name = (customer_name or "").strip() or DEFAULT_CUSTOMER_NAME
     phone = normalize_phone(customer_phone)
     address = " ".join((customer_address or "").split())[:200]
+    paid: dict[str, Decimal] = {}  # paid at the counter, by method
+    if payment_method == Sale.PaymentMethod.CREDIT:
+        split = paid_now_split if paid_now_split is not None else {paid_now_method: paid_now}
+        for method, amount in split.items():
+            amount = parse_money(amount if str(amount).strip() else "0", label="Paid now")
+            if amount == ZERO_MONEY:
+                continue
+            if method not in Payment.Method.values:
+                raise ValidationError("Choose how the amount paid now was paid: Cash, Wallet or Bank.")
+            paid[method] = paid.get(method, ZERO_MONEY) + amount
+    paid_now = sum(paid.values(), ZERO_MONEY)  # a cash, wallet or bank bill is paid in full below
     if payment_method == Sale.PaymentMethod.CREDIT and not phone:
         raise ValidationError("A credit (udharo) bill needs the customer's phone number.")
 
-    merged = _parse_lines(lines)
+    merged, price_set_by = _parse_lines(lines)
     quantities: dict[int, Decimal] = defaultdict(Decimal)  # per product, in its own unit
     for (product_id, _, contains, _, _), qty in merged.items():
         base = qty * contains
@@ -155,19 +183,20 @@ def checkout(
                 product = products.get(product_id)
                 if product is None or not product.is_active:
                     raise ValidationError("A product in the cart is no longer available. Remove it and try again.")
-                validate_quantity_for_unit(product, qty)
                 if product.current_stock < qty:
                     raise ValidationError(
                         f"Insufficient stock for '{product.name}'. Available: "
-                        f"{product.current_stock.normalize()} {product.unit}, requested: {qty.normalize()}."
+                        f"{product.current_stock.normalize():f} {product.unit}, requested: {qty.normalize():f}."
                     )
 
             priced = []
             subtotal = ZERO_MONEY
-            for (product_id, unit_name, contains, price, description), qty in merged.items():
+            for key, qty in merged.items():
+                product_id, unit_name, contains, price, description = key
                 product = products[product_id]
                 normal = normal_price(product, unit_name, contains)
                 unit_price = price if price is not None else normal
+                changed = abs(unit_price - normal) >= Decimal("0.01")
                 line_total = money(qty * unit_price)
                 if _below_cost(cashier, product, unit_price / contains):
                     raise ValidationError(
@@ -186,6 +215,7 @@ def checkout(
                     "sold_quantity": qty if unit_name else None,
                     "sold_unit_price": unit_price if unit_name else None,
                     "description": description or None,
+                    "price_changed_by_id": (price_set_by.get(key) or cashier.pk) if changed else None,
                 })
 
             if discount > subtotal:
@@ -193,6 +223,15 @@ def checkout(
                     f"Discount (NPR {discount}) cannot be more than the bill subtotal (NPR {subtotal})."
                 )
             total = subtotal - discount
+            if paid_now > total:
+                raise ValidationError(
+                    f"Paid now (NPR {paid_now}) is more than the bill total (NPR {total}). "
+                    "Enter only what the shop keeps, and give the change."
+                )
+            if payment_method == Sale.PaymentMethod.CREDIT and total > ZERO_MONEY and paid_now == total:
+                payment_method = max(paid, key=paid.get)  # paid in full: not udharo
+            elif payment_method != Sale.PaymentMethod.CREDIT:
+                paid = {payment_method: total} if total > ZERO_MONEY else {}
 
             customer = _get_or_create_customer(customer_name, phone, address) if phone else None
 
@@ -226,14 +265,20 @@ def checkout(
                     sale=sale, stock_movement=movement, unit_cost_price=product.cost_price, **line
                 )
 
-            if payment_method != Sale.PaymentMethod.CREDIT and total > ZERO_MONEY:
-                Payment.objects.create(
-                    sale=sale,
-                    kind=Payment.Kind.SALE,
-                    method=payment_method,
-                    amount=total,
-                    received_by=cashier,
-                )
+            if payment_method == Sale.PaymentMethod.CREDIT:  # udharo, part paid at the counter (D40)
+                note = "Paid at the counter; the rest is udharo"
+            else:
+                note = "Split payment" if len(paid) > 1 else ""
+            for method in Payment.Method.values:  # one payment per method, in a fixed order
+                if method in paid:
+                    Payment.objects.create(
+                        sale=sale,
+                        kind=Payment.Kind.SALE,
+                        method=method,
+                        amount=paid[method],
+                        received_by=cashier,
+                        notes=note,
+                    )
     except IntegrityError:
         existing = Sale.objects.filter(checkout_token=checkout_token).first()
         if existing:
@@ -294,7 +339,7 @@ def settle_credit(*, sale: Sale, received_by, method: str, amount=None, notes: s
     if sale.payment_method_at_sale != Sale.PaymentMethod.CREDIT:
         raise ValidationError(f"Bill #{sale.bill_number} is not a credit bill.")
     if method not in Payment.Method.values:
-        raise ValidationError("Choose Cash, eSewa or Bank for the settlement.")
+        raise ValidationError("Choose Cash, Wallet or Bank for the settlement.")
     with ledger_transaction():
         set_audit_user(received_by.pk)
         advisory_lock("sale", sale.pk)
@@ -335,7 +380,7 @@ def receive_customer_payment(*, customer: Customer, received_by, method: str, am
     first: one settlement per bill, the last one possibly partial. All or nothing.
     """
     if method not in Payment.Method.values:
-        raise ValidationError("Choose Cash, eSewa or Bank for the payment.")
+        raise ValidationError("Choose Cash, Wallet or Bank for the payment.")
     amount = parse_money(amount, label="Amount received", allow_zero=False)
     with ledger_transaction():
         set_audit_user(received_by.pk)
@@ -451,7 +496,6 @@ def process_return(
             quantity = bill_quantity * (item.sold_unit_contains if item.sold_unit else 1)
             if quantity != quantity.quantize(QTY_STEP):
                 raise ValidationError(f"{item.product.name}: the quantity has more than 3 decimals. Round it.")
-            validate_quantity_for_unit(item.product, quantity)
             left = item.quantity - done[item.pk]
             if quantity > left:
                 raise ValidationError(
@@ -471,7 +515,7 @@ def process_return(
         _forget_money(sale)
         refund = max(sale.amount_paid - (sale.net_total - value), ZERO_MONEY)
         if refund > ZERO_MONEY and refund_method not in Payment.Method.values:
-            raise ValidationError(f"Choose how the NPR {refund} is refunded: Cash, eSewa or Bank.")
+            raise ValidationError(f"Choose how the NPR {refund} is refunded: Cash, Wallet or Bank.")
 
         products = lock_products(item.product_id for item, *_ in planned)
         sale_return = SaleReturn.objects.create(

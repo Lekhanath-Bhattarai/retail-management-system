@@ -44,8 +44,8 @@
                     <div class="no-print ch-muted">Code {{ item.sku_at_sale }}</div>
                 </td>
                 <td class="ch-num">{{ item.bill_quantity|floatformat:-3 }} {{ item.bill_unit }}</td>
-                <td class="ch-num">{{ item.bill_price|floatformat:"2g" }}
-                    {% if item.price_changed %}<div class="no-print ch-muted">normal {{ item.list_price|floatformat:"2g" }}</div>{% endif %}</td>
+                {# Only the rate sold at; a changed rate is in the Price Changes log, not on the bill (D39). #}
+                <td class="ch-num">{{ item.bill_price|floatformat:"2g" }}</td>
                 <td class="ch-num">{{ item.line_total|floatformat:"2g" }}</td>
             </tr>
             {% endfor %}
@@ -59,12 +59,29 @@
             {% if sale.discount_amount > 0 %}<tr><th>Discount</th><td>- {{ sale.discount_amount|floatformat:"2g" }}</td></tr>{% endif %}
             <tr class="ch-grand"><th>Grand Total</th><td>Rs. {{ sale.total_amount|floatformat:"2g" }}</td></tr>
             {% if sale.payment_method_at_sale == 'CREDIT' and not sale.is_voided %}
-            {% if sale.amount_returned > 0 %}<tr><th>Returned</th><td>- {{ sale.amount_returned|floatformat:"2g" }}</td></tr>{% endif %}
-            <tr><th>Paid</th><td>{{ sale.amount_paid|floatformat:"2g" }}</td></tr>
-            <tr class="ch-due"><th>Due (udharo)</th><td>{{ sale.amount_due|floatformat:"2g" }}</td></tr>
+            {# Udharo, as it stood when the bill was made (D40); later payments and returns below. #}
+            <tr><th>Paid now{% if account.paid_now_method %} ({{ account.paid_now_method }}){% endif %}</th><td>{{ account.paid_now|floatformat:"2g" }}</td></tr>
+            <tr class="ch-due"><th>Due on this bill</th><td>{{ account.due_on_bill|floatformat:"2g" }}</td></tr>
+            {% if account.changed_since %}
+            {% if account.returned_since %}<tr><th>Returned since</th><td>- {{ account.returned_since|floatformat:"2g" }}</td></tr>{% endif %}
+            {% if account.refunded_since %}<tr><th>Refunded</th><td>+ {{ account.refunded_since|floatformat:"2g" }}</td></tr>{% endif %}
+            {% if account.paid_since %}<tr><th>Paid since</th><td>- {{ account.paid_since|floatformat:"2g" }}</td></tr>{% endif %}
+            <tr class="ch-due"><th>Due now</th><td>{{ account.due_now|floatformat:"2g" }}</td></tr>
+            {% endif %}
             {% endif %}
         </table>
     </div>
+
+    {% if account.show %}
+    <table class="ch-account">
+        <tr>
+            <th>Customer account (udharo)</th>
+            <td><span class="ch-label">Before this bill</span> {{ account.before|floatformat:"2g" }}</td>
+            <td><span class="ch-label">This bill</span> {{ account.due_on_bill|floatformat:"2g" }}</td>
+            <td class="ch-account-total"><span class="ch-label">Total due</span> Rs. {{ account.after|floatformat:"2g" }}</td>
+        </tr>
+    </table>
+    {% endif %}
 
     {% if sale.notes %}<p class="ch-note"><span class="ch-label">Note:</span> {{ sale.notes }}</p>{% endif %}
     {% if sale.is_voided %}<p class="ch-note ch-void-text">This bill was voided{% if sale.void.reason %}: {{ sale.void.reason }}{% endif %}. The goods were returned to stock.</p>{% endif %}

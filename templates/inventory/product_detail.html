@@ -25,22 +25,38 @@
             </button>
         </form>
 
-        <a href="{% url 'inventory:stock_adjust' product.pk %}" class="rounded-md bg-blue-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-blue-500">
+        <a data-popup href="{% url 'inventory:stock_adjust' product.pk %}" class="rounded-md bg-blue-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-blue-500">
             Adjust / Restock
         </a>
-        <a href="{% url 'inventory:product_edit' product.pk %}" class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+        <a data-popup href="{% url 'inventory:product_edit' product.pk %}" class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
             Edit
         </a>
         {% if perms.inventory.add_product %}
-        <a href="{% url 'inventory:product_create' %}?copy={{ product.pk }}" class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            title="A new product filled in from this one: change the size, angle or brand, and the prices">
-            + Add Similar Product
+        <a data-popup="go" href="{% url 'inventory:product_create' %}?copy={{ product.pk }}" class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            title="A new product copied from this one, with its selling units: change the size, angle or brand, and the prices">
+            &#10697; Duplicate
         </a>
         {% endif %}
-        {% if perms.inventory.add_product %}
+        {% if perms.inventory.print_labels %}
         <a href="{% url 'barcodes:labels' %}?ids={{ product.pk }}" class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
             Print Label
         </a>
+        {% endif %}
+        {# Delete only what was never used; with stock or bills it is turned off instead (D41). #}
+        {% if not history and perms.inventory.delete_product %}
+        <form method="post" action="{% url 'inventory:product_delete' product.pk %}" data-popup-danger data-popup-yes="Delete"
+            data-popup-confirm="Delete {{ product.name }} ({{ product.sku }}) for good? It has no stock and is on no bill.">
+            {% csrf_token %}
+            <button type="submit" class="rounded-md border border-red-300 bg-red-50 px-3.5 py-2 text-sm font-medium text-red-700 hover:bg-red-100">Delete</button>
+        </form>
+        {% elif perms.inventory.change_product %}
+        <form method="post" action="{% url 'inventory:product_status' product.pk %}"
+            {% if product.is_active %}data-popup-danger data-popup-yes="Turn Off" data-popup-confirm="Turn off {{ product.name }}?{% if history %} It cannot be deleted because {{ history }}.{% endif %} Turned off, it is no longer sold or found by search and scans; its bills and stock history stay. You can turn it on again."{% endif %}>
+            {% csrf_token %}
+            <input type="hidden" name="active" value="{% if product.is_active %}0{% else %}1{% endif %}">
+            <button type="submit" class="rounded-md border border-red-300 bg-red-50 px-3.5 py-2 text-sm font-medium text-red-700 hover:bg-red-100"
+                {% if history %}title="Cannot be deleted: {{ history }}"{% endif %}>{% if product.is_active %}Turn Off{% else %}Turn On{% endif %}</button>
+        </form>
         {% endif %}
         <a href="{% url 'inventory:product_list' %}" class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
             &larr; Catalogue
@@ -54,12 +70,12 @@
         <h2 class="text-base font-semibold text-slate-900">Product Information</h2>
         <dl class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 text-sm">
             <div>
-                <dt class="text-xs font-semibold uppercase text-slate-500">Product Code (SKU)</dt>
+                <dt class="text-xs font-semibold uppercase text-slate-500">System Code</dt>
                 <dd class="mt-1 font-mono font-semibold text-slate-900">{{ product.sku }}</dd>
             </div>
             {% if product.vendor_code %}
             <div>
-                <dt class="text-xs font-semibold uppercase text-slate-500">Vendor Code</dt>
+                <dt class="text-xs font-semibold uppercase text-slate-500">SKU Code</dt>
                 <dd class="mt-1 font-mono font-semibold text-slate-900">{{ product.vendor_code }}</dd>
             </div>
             {% endif %}
@@ -85,8 +101,17 @@
             <div>
                 <dt class="text-xs font-semibold uppercase text-slate-500">Barcode</dt>
                 <dd class="mt-1 font-medium text-slate-900">
-                    {% if product.barcode %}{{ product.barcode }}{% else %}— <span class="text-xs text-slate-500">(labels use the SKU)</span>{% endif %}
-                    <div class="bc-barcode">{% barcode_svg product.barcode|default:product.sku %}</div>
+                    {% with code=product.barcode|default:product.sku %}
+                    <div class="bc-barcode">{% barcode_screen code %}<span class="bc-barcode-text">{{ code }}</span></div>
+                    {% endwith %}
+                    <p class="mt-1 text-xs text-slate-500">
+                        {% if shop_barcode %}The shop's own barcode. Scan it off the screen or print the label. If the box has a maker's barcode, Edit and scan it in instead; printed labels keep working.
+                        {% elif product.barcode %}The maker's barcode. Scan it off the screen or print the label.
+                        {% else %}No barcode: the system code above scans and prints instead.{% endif %}
+                    </p>
+                    {% if perms.inventory.print_labels %}
+                    <a href="{% url 'barcodes:labels' %}?ids={{ product.pk }}" class="mt-2 inline-flex rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500">Print Label</a>
+                    {% endif %}
                 </dd>
             </div>
             <div>
@@ -117,7 +142,7 @@
         <div>
             <div class="flex items-center justify-between">
                 <h2 class="text-base font-semibold text-slate-900">Current Stock Balance</h2>
-                <a href="{% url 'inventory:stock_adjust' product.pk %}" class="text-xs font-semibold text-blue-600 hover:underline">
+                <a data-popup href="{% url 'inventory:stock_adjust' product.pk %}" class="text-xs font-semibold text-blue-600 hover:underline">
                     Adjust Stock &rarr;
                 </a>
             </div>
@@ -128,7 +153,7 @@
                 <p class="text-sm font-medium text-slate-500 mt-1">{{ product.get_unit_display }}</p>
             </div>
             <div class="mt-4">
-                <a href="{% url 'inventory:stock_adjust' product.pk %}" class="inline-flex w-full items-center justify-center rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100">
+                <a data-popup href="{% url 'inventory:stock_adjust' product.pk %}" class="inline-flex w-full items-center justify-center rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100">
                     &#9881; Adjust Stock (Restock / Return / Damage)
                 </a>
             </div>
@@ -155,54 +180,86 @@
             <span class="text-xs text-slate-500">(the product's own unit)</span>
         </div>
         {% for pack in product.packs.all %}{% if pack.is_active %}
-        {% if perms.inventory.change_product %}
         <div class="flex flex-wrap items-center gap-2">
-            <form method="post" action="{% url 'inventory:pack_edit' product.pk pack.pk %}" class="flex flex-wrap items-center gap-2 text-sm">
-                {% csrf_token %}
-                <span class="text-slate-500">1</span>
-                <input type="text" name="name" value="{{ pack.name }}" maxlength="20" aria-label="Unit name" class="w-20 rounded-md border border-slate-300 px-2 py-1">
-                <span class="text-slate-500">=</span>
-                <input type="number" name="contains" value="{{ pack.contains|floatformat:-3 }}" step="0.001" min="0.001" aria-label="How many {{ product.unit }}" class="w-20 rounded-md border border-slate-300 px-2 py-1 text-right">
-                <span class="text-slate-500">{{ product.unit }} &middot; NPR</span>
-                <input type="number" name="selling_price" value="{{ pack.selling_price|floatformat:2 }}" step="0.01" min="0" aria-label="Price" class="w-20 rounded-md border border-slate-300 px-2 py-1 text-right">
-                <button type="submit" class="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">Save</button>
-            </form>
-            <form method="post" action="{% url 'inventory:pack_remove' product.pk pack.pk %}" onsubmit="return confirm('Stop selling {{ product.name|escapejs }} by the {{ pack.name|escapejs }}?');">
+            <span class="rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-700">1 {{ pack.name }} = {{ pack.contains|floatformat:-3 }} {{ product.unit }} &middot; NPR {{ pack.selling_price|floatformat:2 }}</span>
+            {% if perms.inventory.change_product %}
+            <button type="button" data-popup-open="pack-{{ pack.pk }}" hidden class="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">Edit</button>
+            <form method="post" action="{% url 'inventory:pack_remove' product.pk pack.pk %}" data-popup-danger data-popup-yes="Remove"
+                data-popup-confirm="Stop selling {{ product.name }} by the {{ pack.name }}?">
                 {% csrf_token %}
                 <button type="submit" class="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-red-600 hover:bg-slate-50">Remove</button>
             </form>
+            {% endif %}
         </div>
-        {% else %}
-        <p class="text-sm text-slate-700">1 {{ pack.name }} = {{ pack.contains|floatformat:-3 }} {{ product.unit }} &middot; NPR {{ pack.selling_price|floatformat:2 }}</p>
+        {% if perms.inventory.change_product %}
+        <div id="pack-{{ pack.pk }}" data-popup-section="Edit the {{ pack.name }}" class="rounded-md border border-slate-200 p-4">
+            <h2 class="mb-4 text-base font-semibold text-slate-900">Edit the {{ pack.name }}: {{ product.name }}</h2>
+            <form method="post" action="{% url 'inventory:pack_edit' product.pk pack.pk %}" class="space-y-4">
+                {% csrf_token %}
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700" for="pack-{{ pack.pk }}-name">Unit name *</label>
+                        <input id="pack-{{ pack.pk }}-name" type="text" name="name" value="{{ pack.name }}" list="pack-names" maxlength="20" required placeholder="box" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700" for="pack-{{ pack.pk }}-contains">How many {{ product.unit }} in 1 *</label>
+                        <input id="pack-{{ pack.pk }}-contains" type="number" name="contains" value="{{ pack.contains|floatformat:-3 }}" step="0.001" min="0.001" required placeholder="100" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700" for="pack-{{ pack.pk }}-price">Selling price (NPR) *</label>
+                        <input id="pack-{{ pack.pk }}-price" type="number" name="selling_price" value="{{ pack.selling_price|floatformat:2 }}" step="0.01" min="0" required placeholder="price" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+                    </div>
+                </div>
+                <div class="flex gap-3">
+                    <button type="submit" class="rounded-md bg-blue-600 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500">Save</button>
+                    <button type="button" data-popup-close class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel</button>
+                </div>
+            </form>
+        </div>
         {% endif %}
         {% endif %}{% endfor %}
     </div>
     {% if perms.inventory.change_product %}
-    <form method="post" action="{% url 'inventory:pack_add' product.pk %}" class="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-4 text-sm">
-        {% csrf_token %}
-        <span class="font-medium text-slate-700">Add:</span>
-        <span class="text-slate-500">1</span>
-        <input type="text" name="name" list="pack-names" maxlength="20" required placeholder="box" aria-label="Unit name" class="w-20 rounded-md border border-slate-300 px-2 py-1">
-        <datalist id="pack-names"><option value="box"><option value="carton"><option value="packet"><option value="roll"><option value="coil"><option value="dozen"><option value="bundle"><option value="set"></datalist>
-        <span class="text-slate-500">=</span>
-        <input type="number" name="contains" step="0.001" min="0.001" required placeholder="100" aria-label="How many {{ product.unit }}" class="w-20 rounded-md border border-slate-300 px-2 py-1 text-right">
-        <span class="text-slate-500">{{ product.unit }} &middot; NPR</span>
-        <input type="number" name="selling_price" step="0.01" min="0" required placeholder="price" aria-label="Price" class="w-20 rounded-md border border-slate-300 px-2 py-1 text-right">
-        <button type="submit" class="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500">Add Unit</button>
-    </form>
+    <datalist id="pack-names"><option value="box"><option value="carton"><option value="packet"><option value="roll"><option value="coil"><option value="dozen"><option value="bundle"><option value="set"></datalist>
+    <button type="button" data-popup-open="pack-add" hidden class="mt-4 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500">+ Add Selling Unit</button>
+    <div id="pack-add" data-popup-section="Add a selling unit" class="mt-4 border-t border-slate-200 pt-4">
+        <h2 class="text-base font-semibold text-slate-900">Add a Selling Unit: {{ product.name }}</h2>
+        <p class="mb-4 mt-1 text-xs text-slate-500">E.g. a box of 100 {{ product.unit }}: selling 1 box takes 100 {{ product.unit }} out of stock.</p>
+        <form method="post" action="{% url 'inventory:pack_add' product.pk %}" class="space-y-4">
+            {% csrf_token %}
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700" for="pack-add-name">Unit name *</label>
+                    <input id="pack-add-name" type="text" name="name" list="pack-names" maxlength="20" required placeholder="box" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700" for="pack-add-contains">How many {{ product.unit }} in 1 *</label>
+                    <input id="pack-add-contains" type="number" name="contains" step="0.001" min="0.001" required placeholder="100" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700" for="pack-add-price">Selling price (NPR) *</label>
+                    <input id="pack-add-price" type="number" name="selling_price" step="0.01" min="0" required placeholder="price" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+                </div>
+            </div>
+            <div class="flex gap-3">
+                <button type="submit" class="rounded-md bg-blue-600 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500">Add Unit</button>
+                <button type="button" data-popup-close class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel</button>
+            </div>
+        </form>
+    </div>
     {% endif %}
 </div>
 
-{% with sku_changes=product.sku_history.all %}
-{% if sku_changes %}
+{% with sku_changes=product.sku_history.all old_codes=product.old_codes.all %}
+{% if sku_changes or old_codes %}
 <!-- Product codes: old codes still scanning + permanent SKU log (recorded by the database, D17) -->
 <div class="mb-8 rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-    <h2 class="text-base font-semibold text-slate-900">Old Codes &amp; SKU History</h2>
+    <h2 class="text-base font-semibold text-slate-900">Old Codes &amp; System Code History</h2>
     <p class="mt-1 text-xs text-slate-500">Old codes on printed labels still find this product. Remove one only to give the code to another product; labels with it then stop scanning.</p>
     <div class="mt-4 flex flex-wrap items-center gap-2">
-        {% for old in product.old_codes.all %}{% if old.is_active %}
+        {% for old in old_codes %}{% if old.is_active %}
         <form method="post" action="{% url 'inventory:old_code_remove' product.pk old.pk %}" class="flex items-center gap-2 rounded-md border border-slate-300 bg-white p-1 shadow-sm"
-            onsubmit="return confirm('Remove old code {{ old.code }}? Labels with it will stop scanning.');">
+            data-popup-danger data-popup-yes="Remove" data-popup-confirm="Remove old code {{ old.code }}? Labels with it will stop scanning.">
             {% csrf_token %}
             <span class="px-2 font-mono text-xs font-semibold text-slate-800">{{ old.code }}</span>
             {% if perms.inventory.change_product %}
@@ -211,12 +268,13 @@
         </form>
         {% endif %}{% empty %}{% endfor %}
     </div>
+    {% if sku_changes %}
     <table class="mt-4 min-w-full text-sm">
         <thead>
             <tr class="text-left text-xs font-semibold uppercase text-slate-500">
                 <th class="py-2">Date / Time</th>
-                <th class="py-2">Old SKU</th>
-                <th class="py-2">New SKU</th>
+                <th class="py-2">Old System Code</th>
+                <th class="py-2">New System Code</th>
                 <th class="py-2">Changed By</th>
             </tr>
         </thead>
@@ -231,6 +289,7 @@
             {% endfor %}
         </tbody>
     </table>
+    {% endif %}
 </div>
 {% endif %}
 {% endwith %}
@@ -240,7 +299,7 @@
     <div class="flex flex-wrap items-center justify-between border-b border-slate-200 px-5 py-4 gap-4">
         <div class="flex items-center gap-3">
             <h2 class="text-base font-semibold text-slate-900">Stock Movement Audit Trail</h2>
-            <a href="{% url 'inventory:stock_adjust' product.pk %}" class="rounded border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100">
+            <a data-popup href="{% url 'inventory:stock_adjust' product.pk %}" class="rounded border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100">
                 + Record Adjustment
             </a>
         </div>

@@ -29,8 +29,9 @@ Everything is in `C:\RMS`. The downloaded folder can be deleted afterwards.
    minute. If Windows Firewall asks about **Python**, click **Allow**.
 2. Sign in for the first time **on this computer**: type the username, leave the password
    **empty**, click **Sign In**, then choose a password (type it twice).
-   - `samrachana`: the owner (everything, including Backups).
-   - `cashier`: billing.
+   - `samrachana`: the owner (all shop work, Users and Backups; restoring a backup is for the
+     developer's Super Admin account, made with `-Developer <name>` when installing).
+   - `cashier`: billing, labels and shop barcodes.
 
    Whoever signs in first chooses the password, so the owner and the cashier should each
    do this soon after installing.

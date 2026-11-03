@@ -1,9 +1,8 @@
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Group
 from django.core.management.base import BaseCommand, CommandError
 
 from core.accounts import FIRST_LOGIN
-from core.roles import ROLES
+from core.roles import ROLE_CHOICES, SUPER_ADMIN, set_role
 
 
 class Command(BaseCommand):
@@ -14,7 +13,11 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("username")
-        parser.add_argument("--role", required=True, choices=[*ROLES, "Owner"], help="Owner = full access (superuser).")
+        parser.add_argument(
+            "--role", required=True, choices=ROLE_CHOICES,
+            help=f"Cashier, Manager, Owner (all shop work and the Users page), or {SUPER_ADMIN!r} "
+                 "(the developer: also restore, Maintenance and the admin panel).",
+        )
         parser.add_argument(
             "--skip-existing", action="store_true",
             help="An existing account is left as it is (the installer, run again after stopping part-way).",
@@ -28,10 +31,6 @@ class Command(BaseCommand):
                 return
             raise CommandError(f"There is already an account named {username}.")
         user = User(username=username, is_active=True)
-        if role == "Owner":
-            user.is_staff = user.is_superuser = True
         user.password = FIRST_LOGIN
-        user.save()
-        if role != "Owner":
-            user.groups.add(Group.objects.get(name=role))
+        set_role(user, role)
         self.stdout.write(f"Added {username} ({role}). They choose their password at the first sign-in on the shop computer.")

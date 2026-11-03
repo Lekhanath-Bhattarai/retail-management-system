@@ -501,6 +501,151 @@ The owner installs on a Windows laptop first, then the shop PC, with no develope
   new ZIP, same double-click; data and backups untouched.
 - Not tested on Windows from this Mac (no PowerShell here): first run on the test laptop.
 
+### D36 — Roles: Owner group, Super Admin, Users page, Maintenance (2026-11-03)
+Owner asked for a super admin role for the developer, with backup and maintenance, and for
+control over what each user may do. Replaces the "Owner = Django superuser" part of D11.
+- **Cashier, Manager, Owner** are groups (`core/roles.py`, reset on every migrate). Owner =
+  Manager + delete categories + `core.manage_staff` (Users page) + `core.manage_backups`
+  (Backups page: Back Up Now, folders, recovery sheet). The permissions live on `core.Access`,
+  a model without a table.
+- **Super Admin** = superuser: the developer. Everything, plus what only it may do: restore a
+  backup, **Maintenance** (`/maintenance/`: what is installed, database size, the full
+  integrity check on demand, the end of `rms.log`) and the admin panel (`is_staff`).
+- **Users** (`/users/`, `core/staff.py`): add a person (no password typed: they choose it at
+  the first sign-in on the shop PC, D33), change the role, tick **extra permissions** on top of
+  the role (`GRANTABLE`, e.g. returns for one cashier), turn an account off (bills and history
+  stay), **Clear Password** (choose a new one at the next sign-in). An Owner cannot see into,
+  make or change a Super Admin; nobody changes their own account; the last active Super Admin
+  is never demoted. Users, groups and permissions were already audited by `core_audit_row()`.
+- `add_staff --role Owner` now makes an Owner (group), `--role "Super Admin"` a superuser. The
+  installer takes `-Developer <name>` to add a Super Admin on a first install.
+- **Existing installs**: an owner made before this is still a superuser, i.e. Super Admin. To
+  give them the Owner role, the developer signs in as Super Admin and sets it on the Users page.
+
+### D37 — Every product has a barcode; a scannable barcode on screen (2026-11-03)
+- **Shop barcode, given automatically** (owner: "already set up, no button to press"): a
+  product without the maker's barcode gets EAN-13 `20` + its fixed id in 10 digits + check
+  digit, when it is saved (`services.shop_barcode`, `create_product`); products that existed
+  got theirs in migration inventory 0010 (`inventory_shop_barcode()` in SQL, the same number).
+  GS1 prefixes 20–29 are for in-store use only, so a maker's barcode never clashes; the id never
+  changes, so the number is unique and needs no counter. A code already in use is skipped.
+- **The maker's barcode may replace the shop one, once** (Edit, scan it in): otherwise D28's
+  "barcode fixed once filled in" would lock out the box's own barcode. `inventory_product_fixed_codes()`
+  allows exactly that change; the trigger `c_shop_barcode_replaced` keeps the shop barcode as an
+  old code (D17), so labels already printed keep scanning. A maker's barcode stays fixed.
+- **Printing labels**: now `inventory.print_labels`, Cashier and up (was Manager).
+- **Product page barcode**: drawn at 2 px per bar module and 80 px tall (`{% barcode_screen %}`),
+  never stretched, white quiet zone, the digits underneath; it was squeezed into 220 px, so bars
+  fell on fractions of a pixel and phones and scanners read it badly off the monitor.
+
+### D38 — Duplicate a product (2026-11-03)
+*+ Add Similar Product* (D30) is now **Duplicate** on every product page: the add form filled
+from the product, the same name included (also vendor code), only to save typing. The form
+refuses the unchanged name ("already exists. Change the name to create the new product",
+D30), so what is saved is a completely new product with its own name, SKU, barcode and no
+stock. Its **selling units** (box, carton…) are copied, prices scaled to the new selling price.
+
+### D39 — Price changes: the bill shows the rate, the log shows the change (2026-11-03)
+The POS always starts at the normal price (D23). Whoever types another rate is recorded:
+`CounterCartLine.price_set_by` while in the cart, then `SaleLineItem.price_changed_by` on the
+bill (nullable, no default: older rows keep their hash, D8); back at the normal price, nobody.
+The bill (printed and on screen) shows only the rate charged; the "normal" hint is gone.
+**Price Changes** (`/reports/price-changes/`, `sales.view_reports`): every changed line, date
+range, person and product filters, below/above-normal totals; Reports links to it and its "By"
+column now shows who changed the rate (older bills: the cashier).
+
+### D40 — Udharo part paid at the counter; the account on the bill (2026-11-03)
+"Bill 500, pays 300, 200 udharo" in one step:
+- **Checkout**: Credit shows *Paid now* and *Paid by* (Cash/eSewa/Bank), due on this bill, and
+  for a known phone the udharo before and after this bill. Cash received short of the total
+  offers *Rest as udharo*. `services.checkout(paid_now=, paid_now_method=)` writes a SALE
+  payment on the credit bill; paid in full it is simply a bill paid by that method.
+- **Database**: sales 0007 drops only the rule "credit bill has a counter payment" from
+  `sales_sale_problems()`; the counter payment must still be written with the bill and the
+  payments stay within 0..total less returns. Returns, voids and the khata already worked on
+  amounts paid, so a part-paid bill refunds and settles like any other.
+- **Bill**: Paid now (method), Due on this bill; *Returned since / Paid since / Due now* when
+  something happened later; and a box *Customer account (udharo)*: before this bill, this bill,
+  total due, from the khata's own running balance (`customers.bill_account`), so the paper and
+  the statement always agree. Also shown for a cash bill of a customer who owes.
+- **Receive Payment** on a bill now takes an amount (empty = all due); customer and sales
+  lists say "Part paid"; Reports shows what is still due on credit bills.
+
+### D41 — Delete a product; Super Admin hidden (2026-11-04)
+- **Delete** on the product page (`inventory.delete_product`: Owner, or given on the Users
+  page) only for a product never used: no stock movement, bill line, old code or SKU change
+  (`services.product_history`); its selling units and any cart line go with it, audited. The
+  database refuses the rest anyway (PROTECT foreign keys), because bills and the stock ledger
+  must stay complete (D3, D8). Such a product shows **Turn Off** instead (no longer sold,
+  searched or scanned; bills and history stay) and **Turn On** to bring it back.
+- **Owners do not see that a Super Admin exists** (owner's request): Super Admin accounts are
+  left out of the Users page and the Price Changes people list for everyone but a Super Admin,
+  their pages answer 404, and the Backups/Maintenance messages speak of "the developer".
+
+### D42 — Small changes in a popup, like the checkout (2026-11-04)
+- Owner's request: every small change opens in a popup over the page, in the look of the POS
+  checkout (narrow card, title and Cancel on top, one column, one big green button), instead
+  of going to another page. `static/js/popup-form.js` + `static/css/popup.css`, three kinds:
+- **A form page in a popup** (`<a data-popup>`): Edit, Adjust Stock / Restock, + Add Product
+  and Duplicate (`data-popup="go"`: afterwards the new product's page), a person's access on
+  the Users page. The page is fetched with `X-Popup: 1` and its `[data-popup-body]` shown;
+  saving posts the same way, mistakes come back into the popup. A redirect (saved, or no
+  permission) becomes 204 + `X-Popup-Go` (`core.middleware.PopupMiddleware`) and the page
+  reloads with the message; sign-in redirects are left alone, so the normal page opens.
+- **A form on the page in a popup** (`data-popup-section` + its `data-popup-open` button):
+  + Add Selling Unit and Edit for each unit, Receive Payment (bill and customer), + Add
+  Category, + Add Person. They post the normal way; a section with mistakes reopens.
+- **Asking first** (`data-popup-confirm`, instead of the browser's confirm box): Delete,
+  Turn Off, Remove unit / old code / category, Void, Receive Payment, Clear Password, Stop
+  copying backups, Save prices.
+- Kept as pages: Return / Replace (a full slip) and Change Prices (a preview of many products).
+- Without the script every form shows and works on its page as before. The searchable
+  Category box and the barcode camera button are set up in the popup too
+  (`rmsSearchableSelects`, `rmsBarcodeInputs`).
+
+### D43 — Checkout: udharo split over methods, "payment received?", Wallet (2026-11-04)
+- **Udharo received now, split**: the Credit box has Cash / Wallet / Bank amounts side by side
+  (`paid_now_CASH`, `paid_now_ESEWA`, `paid_now_BANK`) and sums up Grand total, Received now,
+  Remaining on udharo. `services.checkout(paid_now_split=)` writes one SALE payment per method
+  (D40's database rules already allow several). Paid in full over several methods, the bill
+  becomes a paid bill under the method that paid the most, still one payment per method, so
+  voids refund each method; the khata and the bill say "Cash + Wallet".
+- **Confirm asks "Has the payment been received?"** with the amounts by method, change to give,
+  and what goes on udharo. *No* turns a paid bill into udharo (nothing paid now), or sets an
+  udharo bill's received-now to 0; either way the cashier confirms again.
+- **eSewa is shown as "Wallet"** (eSewa, Khalti, any phone wallet). Labels only (sales 0008):
+  the stored value stays `ESEWA`, so old bills and hashes are unchanged.
+- The popup keeps its header and its footer (totals, Confirm) in view; the middle scrolls.
+
+### D44 — Sticker printing page: settings on the left, live preview (2026-11-04)
+Owner asked for a label page a non-technical person can use. `barcodes:labels` is now a
+settings panel in four numbered steps with the real pages beside it, redrawn as anything
+changes (`barcodes/static/barcodes/labels.js`; the view draws the same pages on first load).
+1. **Paper**: picture cards for the A4 sheets and label printer rolls, plus **My own sticker
+   size** (width and height in mm, on A4 or a label printer; A4 fits as many as the page allows,
+   centred).
+2. **How many**: same for all, one per item in stock, or a count for each product (0 leaves it out).
+3. **What shows**: switches for shop name, product name, price and the number under the
+   barcode; Normal or Bigger writing. A warning appears when the writing does not fit the sticker.
+4. **Partly used sheet**: tap the first empty sticker on a map of the sheet; the ones before it stay blank.
+The print button says how many stickers and sheets. Settings stay in the address bar, and the
+browser remembers the paper and what shows (not the counts). Older `per_stock=1` links still work.
+
+### D45 — Decimals for every unit; amount boxes made for typing (2026-11-04)
+- **Every unit takes decimals** (owner's choice): 2.5 box, 0.5 pcs, 1.25 roll, not only m and
+  kg. `Product.FRACTIONAL_UNITS`, `allows_fractional_quantity` and
+  `validate_quantity_for_unit` are gone; inventory 0013 drops only the whole-number check
+  from `inventory_movement_apply()`. Quantities still have at most 3 decimals: a manual stock
+  movement with more is refused, never rounded (D4).
+- **Amount boxes** (`static/js/number-input.js`, every page): each `<input type="number">`
+  becomes a text box with no up/down arrows and no mouse-wheel changes. It takes digits and
+  one point only, a minus only where `min` allows it, and the decimals its `step` allows (0.01
+  money, 0.001 quantity). An exact number shows without decimals (50.00 → 50, 12.500 →
+  12.5); min/max still stop the form with a plain message; focus selects the value. Boxes
+  arriving later (popups, the POS cart) are handled too. Templates keep `type="number"`, so
+  without the script they are ordinary number boxes.
+- Totals and bills keep two decimals (NPR 750.00). Stock messages no longer print 10 as `1E+1`.
+
 ## Requirements status
 
 **Confirmed:** Inventory management is needed (owner's original request).
@@ -525,5 +670,5 @@ Each product records its PDF page (`SOURCE_PAGE`); `manage.py price_list_workboo
 an Index, a sheet per PDF page and All Products (links open the PDF, no images), kept with it in `C:\RMS\documents\price-lists`), PostgreSQL as a Windows service (only needed for several counter PCs).
 
 **Needs a screen change (not done, screens frozen):** hide cost/profit from cashiers
-on product and dashboard pages; void reason input; partial settlement amount;
-instant in-place editing of product fields.
+on product and dashboard pages; void reason input; instant in-place editing of product
+fields. (Partial settlement amount: done, D40.)

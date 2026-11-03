@@ -16,17 +16,36 @@
         </a>
         {% endif %}
         {% if not sale.is_voided and sale.payment_method == 'CREDIT' %}
-        <form method="post" action="{% url 'sales:sale_settle_credit' sale.pk %}" class="flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 p-1">
-            {% csrf_token %}
-            <select name="payment_method" class="rounded border border-emerald-300 bg-white px-2 py-1 text-xs font-medium text-slate-800">
-                <option value="CASH">Cash</option>
-                <option value="ESEWA">eSewa</option>
-                <option value="BANK">Bank / Card</option>
-            </select>
-            <button type="submit" class="rounded bg-emerald-600 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-500">
-                ✓ Settle Credit Due
-            </button>
-        </form>
+        <button type="button" data-popup-open="receive-payment" hidden class="rounded-md bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500">
+            ✓ Receive Payment
+        </button>
+        <div id="receive-payment" data-popup-section="Receive payment" class="rounded-md border border-emerald-300 bg-emerald-50 p-3">
+            <h2 class="text-base font-semibold text-slate-900">Receive Payment: Bill #{{ sale.bill_number }}</h2>
+            <p class="mb-4 mt-1 text-sm text-slate-600">Due on this bill: <strong class="text-slate-900">NPR {{ sale.amount_due|floatformat:2 }}</strong>. Leave the amount empty to receive all of it.</p>
+            <form method="post" action="{% url 'sales:sale_settle_credit' sale.pk %}" class="space-y-4"
+                data-popup-confirm="Record NPR {amount} received for bill #{{ sale.bill_number }}?" data-popup-yes="Yes, received">
+                {% csrf_token %}
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700" for="settle-amount">Amount received (NPR)</label>
+                        <input id="settle-amount" type="number" name="amount" step="0.01" min="0.01" max="{{ sale.amount_due|stringformat:'.2f' }}" inputmode="decimal"
+                            placeholder="{{ sale.amount_due|floatformat:2 }}" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700" for="settle-method">Paid by</label>
+                        <select id="settle-method" name="payment_method" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none bg-white">
+                            <option value="CASH">Cash</option>
+                            <option value="ESEWA">Wallet</option>
+                            <option value="BANK">Bank / Card</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="flex gap-3">
+                    <button type="submit" class="rounded-md bg-blue-600 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500">✓ Receive Payment</button>
+                    <button type="button" data-popup-close class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel</button>
+                </div>
+            </form>
+        </div>
         {% endif %}
 
         {% if not sale.is_voided and perms.sales.add_salereturn %}
@@ -37,7 +56,8 @@
         {% endif %}
 
         {% if not sale.is_voided and not returns %}
-        <form method="post" action="{% url 'sales:sale_void' sale.pk %}" onsubmit="return confirm('Void this bill and restore all items to stock?');">
+        <form method="post" action="{% url 'sales:sale_void' sale.pk %}" data-popup-danger data-popup-yes="Void Bill"
+            data-popup-confirm="Void bill #{{ sale.bill_number }} (NPR {{ sale.total_amount|floatformat:2 }}) and put all its items back in stock?">
             {% csrf_token %}
             <button type="submit" class="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">
                 Void Bill &amp; Restore Stock

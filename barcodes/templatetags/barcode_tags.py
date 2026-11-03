@@ -20,6 +20,13 @@ def barcode_svg(value):
     return mark_safe(svg) if svg else ""
 
 
+@register.simple_tag
+def barcode_screen(value):
+    """A barcode to scan off the screen: 2 px per bar module, 80 px tall."""
+    svg = labels.barcode_svg(str(value or "").strip(), module_px=2, height_px=80) if value else None
+    return mark_safe(svg) if svg else ""
+
+
 @register.filter
 def money(value):
     try:

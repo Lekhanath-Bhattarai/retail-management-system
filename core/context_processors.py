@@ -21,6 +21,6 @@ def backups(request):
     from . import backups as bk
 
     user = getattr(request, "user", None)
-    if not (user and user.is_superuser and bk.enabled()):
+    if not (user and user.has_perm("core.manage_backups") and bk.enabled()):
         return {}
     return {"backup_overdue": bk.overdue(bk.newest_backup_age_hours())}

@@ -149,5 +149,9 @@
     });
   }
 
-  document.querySelectorAll("select[data-searchable]").forEach(enhance);
+  // Also for forms shown later, in a popup (popup-form.js).
+  window.rmsSearchableSelects = function (root) {
+    root.querySelectorAll("select[data-searchable]").forEach(enhance);
+  };
+  window.rmsSearchableSelects(document);
 })();

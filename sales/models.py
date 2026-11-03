@@ -42,7 +42,7 @@ class PaymentMethod(models.TextChoices):
     """Ways money can actually be received."""
 
     CASH = "CASH", "Cash"
-    ESEWA = "ESEWA", "eSewa"
+    ESEWA = "ESEWA", "Wallet"
     BANK = "BANK", "Bank Transfer / Card"
 
 
@@ -106,7 +106,7 @@ class Sale(ChainedRecord):
 
     class PaymentMethod(models.TextChoices):
         CASH = "CASH", "Cash"
-        ESEWA = "ESEWA", "eSewa"
+        ESEWA = "ESEWA", "Wallet"
         BANK = "BANK", "Bank Transfer / Card"
         CREDIT = "CREDIT", "Credit / Due"
 
@@ -270,6 +270,10 @@ class SaleLineItem(ChainedRecord):
     sold_quantity = models.DecimalField(**QTY, null=True, blank=True)
     sold_unit_price = models.DecimalField(**MONEY, null=True, blank=True)
     description = models.CharField(max_length=200, null=True, blank=True)
+    # Who typed the changed rate at the counter (D39); null when sold at the normal price.
+    price_changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
 
     class Meta:
         ordering = ["id"]
@@ -511,6 +515,10 @@ class CounterCartLine(models.Model):
     unit_name = models.CharField(max_length=20, blank=True)
     unit_contains = models.DecimalField(**QTY, default=Decimal("1"))
     unit_price = models.DecimalField(**MONEY, default=Decimal("0.00"))
+    # Who typed a rate other than the normal price (D39); goes onto the bill line.
+    price_set_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
     description = models.CharField(max_length=200, blank=True)
     added_at = models.DateTimeField(auto_now_add=True)
 

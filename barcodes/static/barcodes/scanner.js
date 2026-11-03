@@ -258,9 +258,10 @@
     });
   }
 
-  // 1. Camera button on every [data-barcode-scan] input.
-  if (urls.photoFind) {
-    document.querySelectorAll("[data-barcode-scan]").forEach(function (input) {
+  // 1. Camera button on every [data-barcode-scan] input, also in forms shown later (popup-form.js).
+  window.rmsBarcodeInputs = function (root) {
+    if (!urls.photoFind) return;
+    root.querySelectorAll("[data-barcode-scan]").forEach(function (input) {
       var picker = document.createElement("input");
       picker.type = "file";
       picker.accept = "image/*";
@@ -287,6 +288,7 @@
         });
       });
     });
-  }
+  };
+  window.rmsBarcodeInputs(document);
 
 })();

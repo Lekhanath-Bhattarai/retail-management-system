@@ -98,7 +98,7 @@
                     </form>
                     {% endif %}
                     <form method="post" action="{% url 'backup_folder_remove' %}" class="inline"
-                        onsubmit="return confirm('Stop copying backups to {{ f.path|escapejs }}? Copies already there stay.');">
+                        data-popup-danger data-popup-yes="Stop Copying" data-popup-confirm="Stop copying backups to {{ f.path }}? Copies already there stay.">
                         {% csrf_token %}
                         <input type="hidden" name="path" value="{{ f.path }}">
                         <button type="submit" class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100">Remove</button>
@@ -181,7 +181,9 @@
         The current data is never deleted: it is kept aside under another name.
     </p>
 
-    {% if not local %}
+    {% if not user.is_superuser %}
+    <p class="mt-4 text-sm font-medium text-amber-800">Restoring a backup is done by the developer. Call them; the backups above are safe meanwhile.</p>
+    {% elif not local %}
     <p class="mt-4 text-sm font-medium text-amber-800">A restore can only be done on the shop computer itself.</p>
     {% elif checked %}
     <div class="mt-4 rounded-md border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-900">

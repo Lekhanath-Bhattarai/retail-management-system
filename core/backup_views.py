@@ -15,14 +15,27 @@ from .backup_crypto import ENCRYPTED_SUFFIX
 
 
 def owner_required(view):
-    """Backups hold every record of the shop: the owner (superuser) only."""
+    """Backups hold every record of the shop: the owner (core.manage_backups) and Super Admin only."""
 
     @wraps(view)
     @login_required
     def wrapper(request, *args, **kwargs):
-        if not request.user.is_superuser:
+        if not request.user.has_perm("core.manage_backups"):
             messages.error(request, "Only the owner can manage backups.")
             return redirect("inventory:dashboard")
+        return view(request, *args, **kwargs)
+
+    return wrapper
+
+
+def super_admin_required(view):
+    """Restoring replaces every record of the shop: Super Admin (the developer) only (D36)."""
+
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        if not request.user.is_superuser:
+            messages.error(request, "Restoring a backup is done by the developer. Call them; the backups are safe meanwhile.")
+            return redirect("backups")
         return view(request, *args, **kwargs)
 
     return wrapper
@@ -246,6 +259,7 @@ def _save_upload(upload) -> Path | None:
 
 
 @owner_required
+@super_admin_required
 @needs_launcher
 @on_this_computer
 @require_POST
@@ -270,6 +284,7 @@ def restore_check(request):
 
 
 @owner_required
+@super_admin_required
 @needs_launcher
 @on_this_computer
 @require_POST
@@ -288,6 +303,7 @@ def restore_confirm(request):
 
 
 @owner_required
+@super_admin_required
 @needs_launcher
 @require_POST
 def restore_discard(request):

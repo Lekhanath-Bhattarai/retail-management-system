@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+
+{% block title %}{{ person.username }} — Users — {{ shop_name }}{% endblock %}
+
+{% block content %}
+<div data-popup-body>
+<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">{{ person.username }}</h1>
+        <p class="text-sm text-slate-600">{% if person.get_full_name %}{{ person.get_full_name }} · {% endif %}{{ role|default:"No role" }}{% if not person.is_active %} · turned off{% endif %} · last sign-in {{ person.last_login|date:"Y-m-d H:i"|default:"never" }}</p>
+    </div>
+    <a data-popup-close href="{% url 'staff_list' %}" class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">&larr; Users</a>
+</div>
+
+{% if not can_manage %}
+<div class="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">
+    {% if person.pk == user.pk %}You cannot change your own account here.{% else %}That account cannot be changed here.{% endif %}
+</div>
+{% else %}
+<div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+    <form method="post" class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
+        {% csrf_token %}
+        <h2 class="text-base font-semibold text-slate-900">Role and Permissions</h2>
+        <div class="mt-4 space-y-2">
+            {% for choice in roles %}
+            <label class="flex items-start gap-3 rounded-md border border-slate-200 px-3 py-2 text-sm hover:bg-slate-50">
+                <input type="radio" name="role" value="{{ choice }}" class="mt-1 h-4 w-4"{% if choice == role %} checked{% endif %}>
+                <span><span class="font-semibold text-slate-900">{{ choice }}</span>
+                    <span class="block text-xs text-slate-500">{% for key, text in role_help.items %}{% if key == choice %}{{ text }}{% endif %}{% endfor %}</span></span>
+            </label>
+            {% endfor %}
+        </div>
+
+        <h3 class="mt-6 text-sm font-semibold text-slate-900">Extra permissions</h3>
+        <p class="mt-1 text-xs text-slate-500">On top of the role, e.g. let one cashier do returns. Ticks shown grey come with the role already.</p>
+        <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {% for p in permissions %}
+            <label class="flex items-center gap-2 text-sm {% if p.from_role %}text-slate-500{% else %}text-slate-700{% endif %}">
+                <input type="checkbox" name="extra" value="{{ p.name }}" class="h-4 w-4"{% if p.from_role or p.given %} checked{% endif %}{% if p.from_role %} disabled{% endif %}>
+                {{ p.label }}
+            </label>
+            {% endfor %}
+        </div>
+
+        <label class="mt-6 flex items-center gap-2 text-sm font-medium text-slate-700">
+            <input type="checkbox" name="is_active" class="h-4 w-4"{% if person.is_active %} checked{% endif %}>
+            Can sign in (untick to turn the account off; their bills and history stay)
+        </label>
+
+        <button type="submit" class="mt-6 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500">Save</button>
+    </form>
+
+    <div class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 class="text-base font-semibold text-slate-900">Password</h2>
+        {% if waiting %}
+        <p class="mt-2 text-sm text-amber-800">Not chosen yet. On the shop computer {{ person.username }} types the username, leaves the password empty and chooses one.</p>
+        {% else %}
+        <p class="mt-2 text-sm text-slate-600">Forgot it? Clear it, and {{ person.username }} chooses a new one at the next sign-in on the shop computer. Nobody else ever sees it.</p>
+        <form method="post" action="{% url 'staff_reset_password' person.pk %}" class="mt-4" data-popup-danger data-popup-yes="Clear Password"
+            data-popup-confirm="Clear the password of {{ person.username }}? They choose a new one at the next sign-in.">
+            {% csrf_token %}
+            <button type="submit" class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-red-600 hover:bg-slate-50">Clear Password</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+</div>
+{% endblock %}

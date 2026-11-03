@@ -1,7 +1,10 @@
 """
-Staff roles. The code is the source of truth: every `migrate` resets the
-Cashier and Manager groups to exactly these permissions. The shop owner is a
-Django superuser and has every permission.
+Staff roles (D11, D36). The code is the source of truth: every `migrate` resets
+the Cashier, Manager and Owner groups to exactly these permissions. Super Admin
+is the developer: a Django superuser, so every permission, plus what only a
+superuser may do (restore a backup, Maintenance, the admin panel, Super Admin
+accounts). A person can also be given single extra permissions on the Users
+page (GRANTABLE), on top of their role.
 """
 
 from functools import wraps
@@ -18,6 +21,7 @@ CASHIER_PERMISSIONS = [
     "inventory.view_product",
     "inventory.view_category",
     "inventory.view_stockmovement",
+    "inventory.print_labels",
 ]
 
 MANAGER_PERMISSIONS = CASHIER_PERMISSIONS + [
@@ -35,10 +39,59 @@ MANAGER_PERMISSIONS = CASHIER_PERMISSIONS + [
     "core.view_auditlog",
 ]
 
+OWNER_PERMISSIONS = MANAGER_PERMISSIONS + [
+    "inventory.delete_category",
+    "inventory.delete_product",  # only products never used (D41)
+    "core.manage_staff",  # the Users page
+    "core.manage_backups",  # Back Up Now, backup folders, recovery sheet; not restore
+]
+
 ROLES = {
     "Cashier": CASHIER_PERMISSIONS,
     "Manager": MANAGER_PERMISSIONS,
+    "Owner": OWNER_PERMISSIONS,
 }
+SUPER_ADMIN = "Super Admin"
+ROLE_CHOICES = [*ROLES, SUPER_ADMIN]
+
+# Single permissions the Users page can give a person on top of their role.
+GRANTABLE = {
+    "sales.void_sale": "Void a whole bill",
+    "sales.add_salereturn": "Returns and warranty replacements",
+    "sales.view_reports": "Reports and profit",
+    "sales.sell_below_cost": "Sell below the cost price",
+    "sales.add_customer": "Add customers",
+    "sales.change_customer": "Edit customers",
+    "inventory.add_product": "Add products",
+    "inventory.change_product": "Edit products and prices",
+    "inventory.delete_product": "Delete products never used",
+    "inventory.adjust_stock": "Stock adjustments and purchases",
+    "inventory.add_category": "Add categories",
+    "inventory.change_category": "Edit categories",
+    "core.view_auditlog": "Audit log",
+    "core.manage_backups": "Back up now and backup folders",
+}
+
+
+def role_of(user) -> str:
+    """The person's role: Super Admin, Owner, Manager, Cashier, or "" (none)."""
+    if user.is_superuser:
+        return SUPER_ADMIN
+    names = {g.name for g in user.groups.all()}
+    return next((role for role in ("Owner", "Manager", "Cashier") if role in names), "")
+
+
+def set_role(user, role: str) -> None:
+    """Put the person in exactly one role. The caller saves `user` and checks who may do this."""
+    from django.contrib.auth.models import Group
+
+    if role not in ROLE_CHOICES:
+        raise ValueError(f"Unknown role {role!r}")
+    user.is_superuser = user.is_staff = role == SUPER_ADMIN
+    user.save()
+    user.groups.remove(*Group.objects.filter(name__in=ROLES))
+    if role != SUPER_ADMIN:
+        user.groups.add(Group.objects.get(name=role))
 
 
 def sync_roles():
@@ -66,8 +119,8 @@ def sync_roles_after_migrate(sender, using="default", **kwargs):
 
 
 def can_manage_barcodes(user) -> bool:
-    """Fill the product form from a photo and print labels (BARCODES["CAN_MANAGE"])."""
-    return user.is_active and user.has_perm("inventory.add_product")
+    """Print labels (BARCODES["CAN_MANAGE"]): cashiers too (D37)."""
+    return user.is_active and user.has_perm("inventory.print_labels")
 
 
 def permission_required(perm: str):

@@ -98,6 +98,18 @@ class DocumentSequence(models.Model):
         return f"{self.name} {self.fiscal_year.code}: {self.last_value}"
 
 
+class Access(models.Model):
+    """No table: only holds the permissions for the Users and Backups pages (D36)."""
+
+    class Meta:
+        managed = False
+        default_permissions = ()
+        permissions = [
+            ("manage_staff", "Can add staff and set their roles and permissions"),
+            ("manage_backups", "Can back up now and choose backup folders"),
+        ]
+
+
 class AuditLog(ChainedRecord):
     """
     Row-level change history written by the core_audit_row() trigger for

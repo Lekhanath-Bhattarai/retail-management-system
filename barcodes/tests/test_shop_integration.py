@@ -41,7 +41,7 @@ class BarcodeRulesTests(TestCase):
     def test_form_refuses_duplicates_and_sku_clashes(self):
         other = make_product(sku="CAB-1", barcode=EAN)
         self.assertIn("already the barcode of", self.form(barcode=EAN).errors["barcode"][0])
-        self.assertIn("SKU of", self.form(barcode="cab-1").errors["barcode"][0])
+        self.assertIn("system code of", self.form(barcode="cab-1").errors["barcode"][0])
         # Saving a product with its own barcode is not a clash.
         self.assertTrue(self.form(other, sku="CAB-1", barcode=EAN).is_valid())
 
@@ -133,8 +133,10 @@ class ManagerOnlyTests(TestCase):
     def setUp(self):
         self.product = make_product(stock="3", barcode=EAN)
 
-    def test_cashier_cannot_print_labels(self):
-        self.client.force_login(make_user("Cashier"))
+    def test_cashier_prints_labels_but_a_user_without_a_role_cannot(self):
+        self.client.force_login(make_user("Cashier"))  # cashiers print labels since D37
+        self.assertEqual(self.client.get(reverse("barcodes:labels"), {"ids": self.product.pk}).status_code, 200)
+        self.client.force_login(make_user())
         self.assertEqual(self.client.get(reverse("barcodes:labels"), {"ids": self.product.pk}).status_code, 403)
 
     def test_manager_prints_labels(self):
@@ -143,6 +145,29 @@ class ManagerOnlyTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.content.decode().count('class="label"'), 3)  # one per item in stock
         self.assertContains(response, "NPR 100.00")
+
+    def test_sticker_settings(self):
+        self.client.force_login(make_user("Manager"))
+        other = make_product(stock="5")
+        url = reverse("barcodes:labels")
+        ids = f"{self.product.pk},{other.pk}"
+
+        def page(**params):
+            return self.client.get(url, {"ids": ids, **params}).content.decode()
+
+        each = page(mode="each", **{f"q_{self.product.pk}": "2", f"q_{other.pk}": "0"})
+        self.assertEqual(each.count('class="label"'), 2)  # 0 leaves a product out
+        used = page(skip="4")  # 4 stickers already peeled off the sheet
+        self.assertEqual(used.count('class="label empty used"'), 4)
+        self.assertEqual(used.count('class="label empty"'), 24 - 4 - 2)
+        custom = page(layout="custom", cw="100", ch="50", ckind="sheet")
+        self.assertIn("--cols: 2; --rows: 5; --w: 100mm; --h: 50mm", custom)
+        roll = page(layout="custom", cw="40", ch="30", ckind="roll")
+        self.assertIn("size: 40mm 30mm", roll)
+        hidden = page(price="0", code="0", text="big")
+        self.assertIn("hide-price hide-code big-text", hidden)
+        self.assertEqual(page(skip="999").count("label empty used"), 23)  # at most the whole sheet but one
+        self.assertIn("--w: 50mm", page(layout="custom", cw="nan"))
 
     def test_fill_from_photo_is_gone(self):
         self.client.force_login(make_user("Manager"))
