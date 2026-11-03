@@ -1,0 +1,127 @@
+{# The form alone: the full page includes it, and the Edit / Adjust popup (popup-form.js) shows it by itself. #}
+<div class="mb-6">
+    <h1 class="text-xl font-bold text-slate-900">{% if is_edit %}Edit Product: {{ product.name }}{% elif source %}Duplicate Product{% else %}Add New Product{% endif %}</h1>
+    {% if source %}
+    <p class="mt-1 text-sm text-slate-600">A copy of <a href="{% url 'inventory:product_detail' source.pk %}" class="font-medium text-blue-600 hover:underline">{{ source.name }}</a> ({{ source.sku }}), with its selling units{% if source.packs.exists %} ({% for pack in source.packs.all %}{% if pack.is_active %}{{ pack.name }} {% endif %}{% endfor %}){% endif %}. Change the name (the size, angle or brand: two products cannot have the same name), then whatever else is different. Saving makes a completely new product with its own system code and barcode; stock starts at 0.</p>
+    {% else %}
+    <p class="mt-1 text-sm text-slate-600">Enter product details, pricing, and stock thresholds.</p>
+    {% endif %}
+</div>
+
+<form method="post" class="space-y-4">
+    {% csrf_token %}
+    {% if source and not is_edit %}<input type="hidden" name="copy_units_from" value="{{ source.pk }}">{% endif %}
+
+    {% if form.non_field_errors %}
+    <div class="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+        {{ form.non_field_errors }}
+    </div>
+    {% endif %}
+
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+            <label class="block text-sm font-medium text-slate-700">Product Name *</label>
+            {{ form.name }}
+            {{ form.name.errors }}
+        </div>
+        {% if is_edit %}
+        <div>
+            <span class="block text-sm font-medium text-slate-700">System Code</span>
+            <p class="mt-1 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm font-semibold text-slate-900">{{ product.sku }}</p>
+            <p class="mt-1 text-xs text-slate-500">Fixed: a system code cannot be changed once saved.</p>
+        </div>
+        {% else %}
+        <div>
+            <label class="block text-sm font-medium text-slate-700" for="{{ form.sku_name.id_for_label }}">{{ form.sku_name.label }}</label>
+            {{ form.sku_name }}
+            <p class="mt-1 text-xs text-slate-500">{{ form.sku_name.help_text }}</p>
+            {{ form.sku_name.errors }}
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+            <label class="block text-sm font-medium text-slate-700">Barcode</label>
+            <div class="mt-1 flex gap-2">{{ form.barcode }}</div>
+            <p class="mt-1 text-xs text-slate-500">{{ form.barcode.help_text }}</p>
+            {{ form.barcode.errors }}
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-slate-700" for="{{ form.vendor_code.id_for_label }}">SKU Code</label>
+            {{ form.vendor_code }}
+            <p class="mt-1 text-xs text-slate-500">Optional. The supplier's code; searching it finds this item.</p>
+            {{ form.vendor_code.errors }}
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div{% if perms.inventory.add_category %} data-add-url="{% url 'inventory:category_quick_add' %}" data-add-label="category"{% endif %}>
+            <label class="block text-sm font-medium text-slate-700">Category *</label>
+            {{ form.category }}
+            {{ form.category.errors }}
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-slate-700">Brand</label>
+            {{ form.brand }}
+            {{ form.brand.errors }}
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-slate-700">Model / Spec</label>
+            {{ form.model_number }}
+            {{ form.model_number.errors }}
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-4">
+        <div>
+            <label class="block text-sm font-medium text-slate-700">Unit *</label>
+            {{ form.unit }}
+            {{ form.unit.errors }}
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-slate-700">Cost (NPR) *</label>
+            {{ form.cost_price }}
+            {{ form.cost_price.errors }}
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-slate-700">Selling (NPR) *</label>
+            {{ form.selling_price }}
+            {{ form.selling_price.errors }}
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-slate-700">Reorder At *</label>
+            {{ form.reorder_threshold }}
+            {{ form.reorder_threshold.errors }}
+        </div>
+    </div>
+
+    {% if not is_edit %}
+    <div>
+        <label class="block text-sm font-medium text-slate-700">Opening Stock Quantity</label>
+        {{ form.opening_stock }}
+        <p class="mt-1 text-xs text-slate-500">{{ form.opening_stock.help_text }}</p>
+        {{ form.opening_stock.errors }}
+    </div>
+    {% endif %}
+
+    <div>
+        <label class="block text-sm font-medium text-slate-700">Description / Notes</label>
+        {{ form.description }}
+        {{ form.description.errors }}
+    </div>
+
+    <div class="flex items-center gap-2">
+        {{ form.is_active }}
+        <label class="text-sm font-medium text-slate-700">Product is active and available for sale</label>
+    </div>
+
+    <div class="flex gap-3 pt-4">
+        <button type="submit" class="rounded-md bg-blue-600 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500">
+            {% if is_edit %}Save Changes{% else %}Create Product{% endif %}
+        </button>
+        <a data-popup-close href="{% url 'inventory:product_list' %}" class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            Cancel
+        </a>
+    </div>
+</form>

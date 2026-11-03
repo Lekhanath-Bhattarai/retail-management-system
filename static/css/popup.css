@@ -1,0 +1,7 @@
+/* The Edit / Adjust Stock popup (static/js/popup-form.js). */
+dialog.pp-dialog { width: min(42rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); padding: 0; border: 0; border-radius: .75rem; background: #fff; box-shadow: 0 20px 40px rgb(15 23 42 / .3); overflow-y: auto; }
+dialog.pp-dialog::backdrop { background: rgb(15 23 42 / .55); }
+.pp-body { padding: 1.5rem; }
+.pp-close { position: sticky; top: 0; float: right; margin: .5rem .5rem 0 0; width: 2.25rem; height: 2.25rem; border: 0; border-radius: 9999px; background: #f1f5f9; color: #334155; font-size: 1.5rem; line-height: 1; cursor: pointer; z-index: 1; }
+.pp-close:hover { background: #e2e8f0; }
+@media (max-width: 640px) { .pp-body { padding: 1rem; } }

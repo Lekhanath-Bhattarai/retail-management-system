@@ -135,8 +135,8 @@
                         {% endif %}
                     </td>
                     <td class="whitespace-nowrap px-4 py-3 text-right space-x-2">
-                        <a href="{% url 'inventory:stock_adjust' product.pk %}" class="text-xs font-medium text-blue-600 hover:underline">Adjust Stock</a>
-                        <a href="{% url 'inventory:product_edit' product.pk %}" class="text-xs font-medium text-slate-600 hover:underline">Edit</a>
+                        <a data-popup href="{% url 'inventory:stock_adjust' product.pk %}" class="text-xs font-medium text-blue-600 hover:underline">Adjust Stock</a>
+                        <a data-popup href="{% url 'inventory:product_edit' product.pk %}" class="text-xs font-medium text-slate-600 hover:underline">Edit</a>
                     </td>
                 </tr>
                 {% empty %}

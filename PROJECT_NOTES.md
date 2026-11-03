@@ -582,6 +582,17 @@ column now shows who changed the rate (older bills: the cashier).
   left out of the Users page and the Price Changes people list for everyone but a Super Admin,
   their pages answer 404, and the Backups/Maintenance messages speak of "the developer".
 
+### D42 — Edit and Adjust Stock in a popup (2026-11-04)
+- Owner's request: **Edit** and **Adjust Stock / Restock** open over the page they were
+  clicked on (product list, product page, dashboard) instead of going to another page.
+- Links carry `data-popup`; `static/js/popup-form.js` fetches the page with `X-Popup: 1`,
+  and the view answers with the form alone (`inventory/_product_form.html`,
+  `_stock_adjust_form.html`, also included by the full pages). Saving posts the same way:
+  mistakes come back into the popup, success answers 204 and the page reloads with the
+  message and the new numbers. No permission, signed out or no connection: the normal page
+  opens, exactly as before. The searchable Category box and the barcode camera button are
+  set up on the popup's form too (`rmsSearchableSelects`, `rmsBarcodeInputs`).
+
 ## Requirements status
 
 **Confirmed:** Inventory management is needed (owner's original request).

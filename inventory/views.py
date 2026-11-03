@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Count, ExpressionWrapper, F, Q, Sum
 from django.db.models.fields import DecimalField
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import urlencode
@@ -362,6 +362,12 @@ def pack_remove(request, pk, pack_pk):
     return redirect(f"{reverse('inventory:product_detail', args=[pk])}#packs")
 
 
+def _popup(request) -> bool:
+    """Edit and Adjust Stock opened over the page (static/js/popup-form.js): the form alone,
+    and on success an empty reply; the page then reloads and shows the message."""
+    return request.headers.get("X-Popup") == "1"
+
+
 @login_required
 @permission_required("inventory.change_product")
 def product_edit(request, pk):
@@ -374,13 +380,15 @@ def product_edit(request, pk):
                 request,
                 f"Product '{product.name}' ({product.sku}) updated successfully.",
             )
+            if _popup(request):
+                return HttpResponse(status=204)
             return redirect("inventory:product_detail", pk=product.pk)
     else:
         form = ProductForm(instance=product)
 
     return render(
         request,
-        "inventory/product_form.html",
+        "inventory/_product_form.html" if _popup(request) else "inventory/product_form.html",
         {"form": form, "product": product, "is_edit": True},
     )
 
@@ -407,6 +415,8 @@ def stock_adjust(request, pk):
                     f"Stock updated for {product.sku}: {movement.previous_quantity} -> "
                     f"{movement.new_quantity} {product.unit}.",
                 )
+                if _popup(request):
+                    return HttpResponse(status=204)
                 return redirect("inventory:product_detail", pk=product.pk)
             except ValidationError as exc:
                 form.add_error(None, exc.message if hasattr(exc, "message") else "; ".join(exc.messages))
@@ -415,7 +425,7 @@ def stock_adjust(request, pk):
 
     return render(
         request,
-        "inventory/stock_adjust.html",
+        "inventory/_stock_adjust_form.html" if _popup(request) else "inventory/stock_adjust.html",
         {"product": product, "form": form},
     )
 
