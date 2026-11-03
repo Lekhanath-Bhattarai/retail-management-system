@@ -407,6 +407,46 @@ mistake, wrong when one item of several comes back. Now:
   add the cost of the item given).
 - **Not done**: serial numbers and warranty periods (the counter decides), tracking open
   supplier claims, the VAT credit note (handwritten with the VAT bill, if one was issued).
+
+### D32 — Backups page: back up now, extra folders, encrypted cloud copies, restore (2026-11-03)
+Owner asked for backups the shop can manage itself, off the PC in case it fails. A
+**Backups** menu item, owner (superuser) only:
+- **The launcher still does all the work.** It has the database owner's password and the
+  PostgreSQL tools; the running app (rms_app) must not. The page writes
+  `logs/backup_request.json`; the launcher takes it within a second (its window loop),
+  answers in `logs/backup_status.json` (job state and message, last backup and each copy's
+  result), and the page follows it. Without the launcher (dev server) the page says so.
+- **Back Up Now**: the same verified backup as on close, while billing goes on.
+- **Extra folders**: picked on the page (a folder browser of this PC's drives, USB drives
+  and cloud folders: a web page cannot get a real path from the browser's own picker),
+  saved in `backup_settings.json` next to `rms_launcher.json`, read at every backup,
+  with the same retention. `extra_backup_dirs` in `rms_launcher.json` still works.
+- **Google Drive / OneDrive** through their desktop apps' synced folders (found on Windows
+  and Mac and offered as one click), not their web APIs: no app registration, Google
+  review, tokens that expire, or upload code; the cloud app retries when the internet is
+  down.
+- **Encryption** (`core/backup_crypto.py`), on by default for every added folder: AES-256-GCM
+  in 1 MiB chunks with a per-file key (HKDF), chunk number and last-chunk flag in the nonce,
+  the header authenticated, so a changed, cut-off or reordered file is refused. The key is a
+  random 160-bit **recovery key** (32 base32 characters, printed on a recovery sheet), made
+  once when the first encrypted folder is added and never replaced from the page (old copies
+  need it); kept in `secrets/backup-recovery-key.txt`. The main copy on this PC stays plain
+  for a fast restore. The launcher encrypts with `manage.py backup_file` (it is standard
+  library only); a key typed for a restore reaches it in an environment variable, never a
+  command line (those are logged).
+- **Restore**, two steps. *Check*: a backup from any listed folder, or an uploaded file
+  (USB, downloaded from Drive), is decrypted if needed, restored into a separate database
+  and integrity-checked; the page shows its last bill and counts (`manage.py backup_summary`).
+  *Restore*: the owner's password and typing RESTORE; the launcher backs up the current
+  data, stops the server, renames the live database to `<db>_before_restore_<time>`
+  (never deleted), renames the checked one in, migrates, restarts. A failed rename puts the
+  live database back. Run as the database owner (CREATEDB), no superuser needed.
+- **Only on the shop PC**: folder picking, the recovery sheet and restores refuse
+  requests from phones on the Wi-Fi (D18).
+- **Warning**: the owner sees a red notice on every page when the newest backup is over
+  26 h old (the launcher backs up at start after 24 h).
+- Tested 2026-11-03 against PostgreSQL 17 on a throwaway database: backup, encrypted copy,
+  check, restore and a wrong key.
 ## Requirements status
 
 **Confirmed:** Inventory management is needed (owner's original request).
@@ -428,8 +468,7 @@ per counter, serial/warranty tracking, Nepali (BS) date display, data import as 
 feature (the owner's price lists are code instead: `manage.py load_price_lists`, loaded into
 production 2026-10-27; the owner's Excel copy is only their backup, never read by the app.
 Each product records its PDF page (`SOURCE_PAGE`); `manage.py price_list_workbook` writes
-an Index, a sheet per PDF page and All Products (links open the PDF, no images), kept with it in `C:\RMS\documents\price-lists`), PostgreSQL as a Windows service (only needed for several counter PCs),
-encrypted off-site backup copy.
+an Index, a sheet per PDF page and All Products (links open the PDF, no images), kept with it in `C:\RMS\documents\price-lists`), PostgreSQL as a Windows service (only needed for several counter PCs).
 
 **Needs a screen change (not done, screens frozen):** hide cost/profit from cashiers
 on product and dashboard pages; void reason input; partial settlement amount;

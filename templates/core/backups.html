@@ -1,0 +1,263 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Backups — {{ shop_name }}{% endblock %}
+
+{% block content %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Backups</h1>
+        <p class="text-sm text-slate-600">A full copy of every bill, product and customer. Made by itself when the app closes and every 2 hours while it is open.</p>
+    </div>
+    {% if enabled %}
+    <form method="post" action="{% url 'backup_now' %}">
+        {% csrf_token %}
+        <button type="submit" {% if busy %}disabled{% endif %}
+            class="rounded-md bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-300">
+            Back Up Now
+        </button>
+    </form>
+    {% endif %}
+</div>
+
+{% if not enabled %}
+<div class="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">
+    Backups are made by the desktop app (Retail Management). This copy of the system was started another way,
+    so nothing here would answer. Open the system with the desktop app to use this page.
+</div>
+{% else %}
+
+{% if job.state == 'running' or busy %}
+<div class="mb-6 rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-800" data-backup-job data-status-url="{% url 'backup_status' %}">
+    {% if job.state == 'running' %}
+        {% if job.action == 'backup' %}Making a backup…{% elif job.action == 'check' %}Checking the backup… (up to a minute){% elif job.action == 'restore' %}Restoring. The system restarts by itself; this page reloads when it is back.{% else %}Working…{% endif %}
+    {% else %}Waiting for the desktop app to start the job…{% endif %}
+</div>
+{% elif job.state == 'failed' %}
+<div class="mb-6 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
+    {{ job.message }}
+</div>
+{% elif job.state == 'done' and job.action != 'check' and job.message %}
+<div class="mb-6 rounded-md border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+    {{ job.message }}
+</div>
+{% endif %}
+
+{# --- Last backup --- #}
+<div class="mb-6 rounded-lg border {% if stale %}border-red-300 bg-red-50{% else %}border-slate-200 bg-white{% endif %} p-5 shadow-sm">
+    <h2 class="text-base font-semibold text-slate-900">Last backup</h2>
+    {% if age_hours is None %}
+    <p class="mt-1 text-sm font-semibold text-red-800">No backup has been made yet. Click Back Up Now.</p>
+    {% else %}
+    <p class="mt-1 text-sm {% if stale %}font-semibold text-red-800{% else %}text-slate-700{% endif %}">
+        {% if age_hours < 1 %}Less than an hour ago{% elif age_hours < 48 %}{{ age_hours|floatformat:0 }} hours ago{% else %}{{ age_hours|floatformat:0 }} hours ago: too long, click Back Up Now{% endif %}
+        {% if last_backup.file %}· <span class="font-mono text-xs">{{ last_backup.file }}</span> ({{ last_backup.size|filesizeformat }}){% endif %}
+    </p>
+    {% endif %}
+</div>
+
+{# --- Where backups are kept --- #}
+<div class="mb-6 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+    <h2 class="text-base font-semibold text-slate-900">Where backups are kept</h2>
+    <p class="mt-1 text-sm text-slate-600">Keep at least one copy away from this computer (cloud or a USB drive), in case the computer breaks or is stolen.</p>
+
+    <div class="mt-4 overflow-x-auto">
+    <table class="min-w-full divide-y divide-slate-200 text-sm">
+        <tbody class="divide-y divide-slate-200">
+            <tr>
+                <td class="px-3 py-3">
+                    <div class="font-medium text-slate-900">This computer</div>
+                    <div class="font-mono text-xs text-slate-500">{{ main_dir }}</div>
+                </td>
+                <td class="px-3 py-3 text-slate-600">Main copy, not encrypted (used for a fast restore)</td>
+                <td class="px-3 py-3"></td>
+            </tr>
+            {% for f in folders %}
+            <tr>
+                <td class="px-3 py-3">
+                    <div class="font-medium text-slate-900">
+                        {% if f.cloud %}Cloud{% else %}Folder{% endif %}
+                        {% if f.encrypt %}<span class="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold text-emerald-800">Encrypted</span>{% else %}<span class="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800">Not encrypted</span>{% endif %}
+                    </div>
+                    <div class="font-mono text-xs text-slate-500">{{ f.path }}</div>
+                </td>
+                <td class="px-3 py-3">
+                    {% if not f.present %}<span class="font-semibold text-amber-800">Drive not connected: plug it in, then click Back Up Now.</span>
+                    {% elif f.last_copy and not f.last_copy.ok %}<span class="font-semibold text-red-800">Last copy failed: {{ f.last_copy.message }}</span>
+                    {% elif f.last_copy %}<span class="text-emerald-700">Last backup copied here ✓</span>
+                    {% else %}<span class="text-slate-600">Copied at the next backup</span>{% endif %}
+                </td>
+                <td class="whitespace-nowrap px-3 py-3 text-right">
+                    {% if local %}
+                    <form method="post" action="{% url 'backup_folder_encrypt' %}" class="inline">
+                        {% csrf_token %}
+                        <input type="hidden" name="path" value="{{ f.path }}">
+                        {% if not f.encrypt %}<input type="hidden" name="encrypt" value="on">{% endif %}
+                        <button type="submit" class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                            {% if f.encrypt %}Stop encrypting{% else %}Encrypt{% endif %}
+                        </button>
+                    </form>
+                    {% endif %}
+                    <form method="post" action="{% url 'backup_folder_remove' %}" class="inline">
+                        {% csrf_token %}
+                        <input type="hidden" name="path" value="{{ f.path }}">
+                        <button type="submit" class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100"
+                            data-confirm="Stop copying backups to {{ f.path }}? Copies already there stay.">Remove</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+
+    {% if local %}
+    <div class="mt-4 flex flex-wrap items-center gap-2">
+        {% for s in suggestions %}
+        <form method="post" action="{% url 'backup_folder_add' %}" class="inline">
+            {% csrf_token %}
+            <input type="hidden" name="path" value="{{ s.path }}">
+            <input type="hidden" name="encrypt" value="on">
+            <button type="submit" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500">
+                + Also save to {{ s.label }} (encrypted)
+            </button>
+        </form>
+        {% endfor %}
+        <button type="button" data-open-picker class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            + Choose a folder or USB drive…
+        </button>
+    </div>
+    {% if not suggestions and not folders %}
+    <p class="mt-3 text-xs text-slate-500">
+        For Google Drive or OneDrive: install its desktop app and sign in. Its folder then shows here,
+        and the app uploads every backup put in it.
+    </p>
+    {% endif %}
+
+    <div class="mt-4 hidden rounded-md border border-slate-300 bg-slate-50 p-4" data-picker data-browse-url="{% url 'backup_browse' %}">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="font-mono text-sm font-semibold text-slate-900" data-picker-path>Choose where to start</p>
+            <button type="button" data-picker-up class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">&uarr; Up</button>
+        </div>
+        <div class="mt-3 max-h-64 overflow-y-auto rounded-md border border-slate-200 bg-white" data-picker-list></div>
+        <form method="post" action="{% url 'backup_folder_add' %}" class="mt-3 flex flex-wrap items-center gap-3">
+            {% csrf_token %}
+            <input type="hidden" name="path" data-picker-value>
+            <label class="flex items-center gap-2 text-sm text-slate-700">
+                <input type="checkbox" name="encrypt" checked class="h-4 w-4"> Encrypt copies here (recommended)
+            </label>
+            <button type="submit" disabled data-picker-choose class="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-300">
+                Use This Folder
+            </button>
+        </form>
+    </div>
+    {% else %}
+    <p class="mt-4 text-xs text-slate-500">Folders can be added on the shop computer itself.</p>
+    {% endif %}
+</div>
+
+{# --- Recovery key --- #}
+<div class="mb-6 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+    <h2 class="text-base font-semibold text-slate-900">Recovery key (for encrypted copies)</h2>
+    {% if has_key %}
+    <p class="mt-1 text-sm text-slate-700">
+        Encrypted copies can only be opened with the shop's recovery key. Keep the printed sheet somewhere safe outside the shop computer:
+        if the computer is lost, the cloud copies are useless without it.
+    </p>
+    {% if local %}
+    <a href="{% url 'backup_recovery_sheet' %}" class="mt-3 inline-block rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Print Recovery Sheet</a>
+    {% endif %}
+    {% else %}
+    <p class="mt-1 text-sm text-slate-700">
+        Not made yet. It is made the first time you add an encrypted folder, and you print it once.
+    </p>
+    {% endif %}
+</div>
+
+{# --- Restore --- #}
+<div class="mb-6 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+    <h2 class="text-base font-semibold text-slate-900">Restore a backup</h2>
+    <p class="mt-1 text-sm text-slate-600">
+        Only after data was lost or the computer was replaced. The backup is checked first and nothing changes until you confirm.
+        The current data is never deleted: it is kept aside under another name.
+    </p>
+
+    {% if not local %}
+    <p class="mt-4 text-sm font-medium text-amber-800">A restore can only be done on the shop computer itself.</p>
+    {% elif checked %}
+    <div class="mt-4 rounded-md border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-900">
+        <p class="font-semibold">Checked: {{ checked.file_name }} is complete and its records are consistent.</p>
+        <dl class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div><dt class="text-xs uppercase text-emerald-700">Last bill</dt><dd class="font-semibold">{{ checked.summary.last_bill|default:"none" }}</dd></div>
+            <div><dt class="text-xs uppercase text-emerald-700">Bill date</dt><dd class="font-semibold">{{ checked.summary.last_bill_at|slice:":16"|default:"–" }}</dd></div>
+            <div><dt class="text-xs uppercase text-emerald-700">Bills</dt><dd class="font-semibold">{{ checked.summary.bills }}</dd></div>
+            <div><dt class="text-xs uppercase text-emerald-700">Products</dt><dd class="font-semibold">{{ checked.summary.products }}</dd></div>
+            <div><dt class="text-xs uppercase text-emerald-700">Customers</dt><dd class="font-semibold">{{ checked.summary.customers }}</dd></div>
+            <div><dt class="text-xs uppercase text-emerald-700">Returns</dt><dd class="font-semibold">{{ checked.summary.returns }}</dd></div>
+        </dl>
+    </div>
+    <form method="post" action="{% url 'backup_restore_confirm' %}" class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        {% csrf_token %}
+        <input type="hidden" name="check_id" value="{{ checked.id }}">
+        <label class="block">
+            <span class="block text-xs font-semibold uppercase text-slate-600">Your password</span>
+            <input type="password" name="password" required autocomplete="current-password"
+                class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+        </label>
+        <label class="block">
+            <span class="block text-xs font-semibold uppercase text-slate-600">Type RESTORE</span>
+            <input type="text" name="confirm" required autocomplete="off"
+                class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+        </label>
+        <div class="flex items-end gap-2">
+            <button type="submit" class="rounded-md border border-red-300 bg-red-50 px-5 py-2.5 text-sm font-semibold text-red-800 hover:bg-red-100">
+                Restore This Backup
+            </button>
+        </div>
+    </form>
+    <form method="post" action="{% url 'backup_restore_discard' %}" class="mt-3">
+        {% csrf_token %}
+        <button type="submit" class="text-sm font-medium text-slate-600 hover:underline">Cancel, keep the current data</button>
+    </form>
+    {% else %}
+    <form method="post" action="{% url 'backup_restore_check' %}" class="mt-4 space-y-4">
+        {% csrf_token %}
+        <div class="max-h-64 overflow-y-auto rounded-md border border-slate-200">
+            <table class="min-w-full divide-y divide-slate-200 text-sm">
+                <thead class="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-600">
+                    <tr><th class="px-3 py-2"></th><th class="px-3 py-2">Made</th><th class="px-3 py-2">Where</th><th class="px-3 py-2 text-right">Size</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200">
+                    {% for b in backups %}
+                    <tr>
+                        <td class="px-3 py-2"><input type="radio" name="file" value="{{ b.path }}" class="h-4 w-4" {% if b.encrypted %}data-encrypted{% endif %}></td>
+                        <td class="whitespace-nowrap px-3 py-2 text-slate-900">{{ b.made|date:"Y-m-d H:i" }}</td>
+                        <td class="px-3 py-2">
+                            <span class="font-mono text-xs text-slate-600">{{ b.folder }}</span>
+                            {% if b.encrypted %}<span class="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold text-emerald-800">Encrypted</span>{% endif %}
+                        </td>
+                        <td class="whitespace-nowrap px-3 py-2 text-right text-slate-700">{{ b.size|filesizeformat }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="4" class="px-3 py-4 text-center text-slate-500">No backups found yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <label class="block">
+            <span class="block text-xs font-semibold uppercase text-slate-600">Or a backup file from a USB stick or downloaded from Drive (.dump or .dump.enc)</span>
+            <input type="file" name="upload" accept=".dump,.enc" class="mt-1 block w-full text-sm text-slate-700">
+        </label>
+        <label class="block">
+            <span class="block text-xs font-semibold uppercase text-slate-600">Recovery key (only for an encrypted backup made on another computer)</span>
+            <input type="text" name="key" autocomplete="off" placeholder="ABCD-EFGH-…"
+                class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm focus:border-blue-600 focus:outline-none">
+        </label>
+        <button type="submit" {% if busy %}disabled{% endif %} class="rounded-md border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:bg-slate-300">
+            Check This Backup
+        </button>
+    </form>
+    {% endif %}
+</div>
+{% endif %}
+<script src="{% static 'js/backups.js' %}" defer></script>
+{% endblock %}

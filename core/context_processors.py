@@ -14,3 +14,13 @@ def shop(request):
 def https(request):
     """The https port for phones (D22), 0 when off; base.html uses it to switch phones over."""
     return {"https_port": settings.HTTPS_PORT}
+
+
+def backups(request):
+    """The owner sees a warning on every page when the newest backup is over a day old (D32)."""
+    from . import backups as bk
+
+    user = getattr(request, "user", None)
+    if not (user and user.is_superuser and bk.enabled()):
+        return {}
+    return {"backup_overdue": bk.overdue(bk.newest_backup_age_hours())}

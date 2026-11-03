@@ -14,6 +14,10 @@ Close the window:
     7. back up the database (verified, with retention), copy to extra folders
     8. stop PostgreSQL (only if this launcher started it)
 
+While open, it also does what the Backups page asks (D32): back up now, check a
+backup in a separate database, restore it, through backup_request.json and
+backup_status.json in the run folder.
+
 A second double-click while it runs just opens another window.
 Standard library only, so the exe stays small; Django runs in the project's
 own virtual environment. Settings: rms_launcher.json next to the exe (on a Mac:
@@ -45,6 +49,7 @@ else:
     import signal
 
 APP_TITLE = "Retail Management System"
+ENCRYPTED = ".enc"  # an encrypted copy: rms_<db>_<stamp>.dump.enc (core/backup_crypto.py)
 CONFIG_NAME = "rms_launcher.json"
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if WINDOWS else 0
 
@@ -85,6 +90,10 @@ class Config:
     https_port: int = 443
     https_fallback_port: int = 8443  # 0 = none
     tls_dir: Path = Path("secrets/tls")  # relative to the exe: the shop certificate
+    # Backups page (D32), relative to the exe: the folders the owner added there,
+    # and the recovery key for encrypted copies (made by the page, printed once).
+    backup_settings: Path = Path("backup_settings.json")
+    recovery_key_file: Path = Path("secrets/backup-recovery-key.txt")
 
     @property
     def listen_host(self) -> str:
@@ -141,6 +150,8 @@ def load_config() -> Config:
         https_port=get("https_port", int),
         https_fallback_port=get("https_fallback_port", int),
         tls_dir=p(raw.get("tls_dir", str(defaults["tls_dir"]))),
+        backup_settings=p(raw.get("backup_settings", str(defaults["backup_settings"]))),
+        recovery_key_file=p(raw.get("recovery_key_file", str(defaults["recovery_key_file"]))),
     )
 
 
@@ -401,12 +412,20 @@ class Launcher:
         self.profile_dir = cfg.run_dir / "browser-profile"
         self.devtools: DevToolsPipe | None = None  # Mac only
         self.no_pages_seen = 0
+        # Backups page (D32)
+        self.request_file = cfg.run_dir / "backup_request.json"
+        self.status_file = cfg.run_dir / "backup_status.json"
+        self.checked: dict | None = None  # the backup restored into a separate database, waiting for "Restore"
 
     # Environment for Django processes. Values here override .env.
     def django_env(self, *, as_app: bool) -> dict[str, str]:
         env = dict(os.environ)
         env.pop("PYTHONHOME", None)
         env.pop("PYTHONPATH", None)
+        env["RMS_BACKUP_DIR"] = str(self.cfg.backup_dir)
+        env["RMS_BACKUP_CONTROL_DIR"] = str(self.cfg.run_dir)
+        env["RMS_BACKUP_SETTINGS"] = str(self.cfg.backup_settings)
+        env["RMS_BACKUP_KEY_FILE"] = str(self.cfg.recovery_key_file)
         if as_app:
             # Phones follow rms_launcher.json, also on a dev PC whose .env has no limited role.
             env["RMS_MOBILE_ACCESS"] = "1" if self.cfg.mobile_access else "0"
@@ -421,10 +440,10 @@ class Launcher:
             env["DB_PASSWORD"] = self.env_file["DB_PASSWORD"]
         return env
 
-    def manage(self, *args, timeout=600) -> subprocess.CompletedProcess:
+    def manage(self, *args, timeout=600, **extra_env) -> subprocess.CompletedProcess:
         return run(
             [self.cfg.python, "manage.py", *args],
-            env=self.django_env(as_app=False), cwd=self.cfg.project_dir, timeout=timeout,
+            env={**self.django_env(as_app=False), **extra_env}, cwd=self.cfg.project_dir, timeout=timeout,
         )
 
     # --- PostgreSQL ---
@@ -640,6 +659,7 @@ class Launcher:
             time.sleep(1 if browser.poll() is None else 3)
             if interval and time.monotonic() - self.last_backup >= interval:
                 self.backup_quietly(f"every {self.cfg.backup_every_hours} h while open")
+            self.handle_request()
             if self.server.poll() is not None:
                 restarts += 1
                 log.error("server stopped unexpectedly (exit %s); restart %s", self.server.returncode, restarts)
@@ -676,18 +696,219 @@ class Launcher:
         log.info("backup written: %s (%s bytes)", final, final.stat().st_size)
         apply_retention(cfg.backup_dir, cfg.keep_daily_days, cfg.keep_monthly_days)
 
-        for extra in cfg.extra_backup_dirs:
+        copies = []
+        for extra, encrypt in self.backup_folders():
+            copy = {"folder": str(extra), "ok": False, "encrypted": encrypt}
+            copies.append(copy)
             if not backup_drive_present(extra):
                 log.info("extra backup folder not available (drive missing): %s", extra)
+                copy["message"] = "drive not connected"
                 continue
             try:
                 extra.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(final, extra / final.name)
+                if encrypt:
+                    self.encrypt_copy(final, extra / (final.name + ENCRYPTED))
+                else:
+                    shutil.copy2(final, extra / final.name)
                 apply_retention(extra, cfg.keep_daily_days, cfg.keep_monthly_days)
-                log.info("backup copied to %s", extra)
-            except OSError:
+                log.info("backup copied to %s%s", extra, " (encrypted)" if encrypt else "")
+                copy["ok"] = True
+            except (OSError, LauncherError) as exc:
                 log.exception("could not copy backup to %s", extra)
+                copy["message"] = str(exc)
+        self.write_status(last_backup={
+            "file": final.name, "size": final.stat().st_size,
+            "at": dt.datetime.now().isoformat(timespec="seconds"), "copies": copies,
+        })
         return final
+
+    def backup_folders(self) -> list[tuple[Path, bool]]:
+        """rms_launcher.json's extra_backup_dirs (plain copies), then the folders added on the Backups page."""
+        folders = [(d, False) for d in self.cfg.extra_backup_dirs]
+        try:
+            chosen = json.loads(self.cfg.backup_settings.read_text(encoding="utf-8")).get("folders", [])
+        except FileNotFoundError:
+            chosen = []
+        except (OSError, ValueError):
+            log.exception("could not read %s", self.cfg.backup_settings)
+            chosen = []
+        for f in chosen:
+            if isinstance(f, dict) and f.get("path") and Path(f["path"]).is_absolute():
+                folders.append((Path(f["path"]), bool(f.get("encrypt", True))))
+        unique = {}
+        for folder, encrypt in folders:
+            unique.setdefault(str(folder), (folder, encrypt))
+        return list(unique.values())
+
+    def encrypt_copy(self, dump: Path, target: Path) -> None:
+        if not self.cfg.recovery_key_file.exists():
+            raise LauncherError("no recovery key on this computer: open Backups and print the recovery sheet")
+        result = self.manage("backup_file", "encrypt", dump, target, timeout=1800)
+        if result.returncode != 0:
+            raise LauncherError(command_error(result) or "encryption failed")
+
+    # --- Backups page requests (D32) ---
+
+    def read_status(self) -> dict:
+        try:
+            return json.loads(self.status_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def write_status(self, **parts) -> None:
+        """Whole file or nothing: the page may read it at any moment."""
+        status = {**self.read_status(), **parts}
+        partial = self.status_file.with_name(self.status_file.name + ".partial")
+        try:
+            self.cfg.run_dir.mkdir(parents=True, exist_ok=True)
+            partial.write_text(json.dumps(status, indent=2), encoding="utf-8")
+            os.replace(partial, self.status_file)
+        except OSError:
+            log.exception("could not write %s", self.status_file)
+
+    def clear_stale_requests(self) -> None:
+        """A request left from a session that ended, a job it never finished, a checked backup's database."""
+        self.request_file.unlink(missing_ok=True)
+        job = self.read_status().get("job", {})
+        if job.get("scratch"):
+            try:
+                self.psql(f'DROP DATABASE IF EXISTS "{job["scratch"]}"')
+            except LauncherError as exc:
+                log.error("%s", exc)
+        if job.get("state") == "running" or (job.get("action") == "check" and job.get("state") == "done"):
+            job.update(state="failed", message="The system closed before this was finished. Nothing was changed; try again.")
+            self.write_status(job=job)
+
+    def handle_request(self) -> None:
+        try:
+            request = json.loads(self.request_file.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError):
+            request = {}
+        self.request_file.unlink(missing_ok=True)
+        action = request.get("action")
+        now = lambda: dt.datetime.now().isoformat(timespec="seconds")  # noqa: E731
+        job = {"id": request.get("id", ""), "action": action, "by": request.get("by", ""), "state": "running", "started": now()}
+        log.info("Backups page: %s requested by %s", action, job["by"])
+        self.write_status(job=job)
+        try:
+            if action == "backup":
+                final = self.backup()
+                self.last_backup = time.monotonic()
+                job["message"] = f"Backup made: {final.name}"
+            elif action == "check":
+                self.check_backup(request, job)
+            elif action == "restore":
+                self.restore(request, job)
+            elif action == "discard":
+                self.drop_scratch()
+                job["message"] = "Cancelled. Nothing was changed."
+            else:
+                raise LauncherError("Unknown request from the Backups page.")
+            job["state"] = "done"
+        except LauncherError as exc:
+            log.error("%s failed: %s", action, exc)
+            job.update(state="failed", message=str(exc))
+        except Exception:  # noqa: BLE001 - the shop keeps running; the page shows the failure
+            log.exception("%s failed", action)
+            job.update(state="failed", message=f"{action} failed unexpectedly. See {Path('logs', 'launcher.log')}.")
+        job["finished"] = now()
+        self.write_status(job=job)
+
+    def psql(self, sql: str, db: str = "postgres") -> None:
+        """As the database owner (it may create, rename and drop its own databases)."""
+        env = dict(os.environ, PGPASSWORD=self.env_file["DB_PASSWORD"])
+        result = run([
+            self.pg("psql"), "-h", "localhost", "-p", self.env_file.get("DB_PORT", "5432"), "-U", self.env_file["DB_USER"],
+            "-d", db, "-q", "-v", "ON_ERROR_STOP=1", "-c", sql,
+        ], env=env, timeout=300)
+        if result.returncode != 0:
+            raise LauncherError(f"Database step failed: {command_error(result) or 'see launcher.log'}")
+
+    def drop_scratch(self) -> None:
+        if self.checked:
+            self.psql(f'DROP DATABASE IF EXISTS "{self.checked["scratch"]}"')
+            self.checked = None
+        (self.cfg.run_dir / "restore_check.dump").unlink(missing_ok=True)
+
+    def check_backup(self, request: dict, job: dict) -> None:
+        """
+        Restore the file into a separate database and check it, like
+        restore_backup.ps1 does. The live database is not touched.
+        """
+        self.drop_scratch()
+        source = Path(request.get("file", ""))
+        if not source.is_file():
+            raise LauncherError("The backup file was not found. Is the drive plugged in?")
+        job.update(file=str(source), file_name=source.name)
+        dump = source
+        if source.name.endswith(ENCRYPTED):
+            dump = self.cfg.run_dir / "restore_check.dump"
+            key = {"RMS_RECOVERY_KEY": request["key"]} if request.get("key") else {}
+            result = self.manage("backup_file", "decrypt", source, dump, timeout=1800, **key)
+            if result.returncode != 0:
+                raise LauncherError(command_error(result) or "The backup could not be decrypted.")
+
+        live = self.env_file["DB_NAME"]
+        scratch = f"{live}_restore_{dt.datetime.now():%Y%m%d_%H%M%S}"
+        self.psql(f"CREATE DATABASE \"{scratch}\" ENCODING 'UTF8' TEMPLATE template0")
+        self.checked = {"id": job["id"], "scratch": scratch, "file": str(source)}
+        job["scratch"] = scratch
+        if self.env_file.get("DB_APP_USER"):
+            self.psql(f'REVOKE ALL ON SCHEMA public FROM PUBLIC; GRANT USAGE ON SCHEMA public TO "{self.env_file["DB_APP_USER"]}";', scratch)
+        env = dict(os.environ, PGPASSWORD=self.env_file["DB_PASSWORD"])
+        # Triggers are created after the data is loaded, so rows and hash chains come back exactly as saved.
+        result = run([
+            self.pg("pg_restore"), "-h", "localhost", "-p", self.env_file.get("DB_PORT", "5432"),
+            "-U", self.env_file["DB_USER"], "-d", scratch, "--exit-on-error", "--single-transaction", dump,
+        ], env=env, timeout=1800)
+        (self.cfg.run_dir / "restore_check.dump").unlink(missing_ok=True)
+        if result.returncode != 0:
+            self.drop_scratch()
+            raise LauncherError(f"This backup could not be loaded: {command_error(result) or 'see launcher.log'}")
+        if self.manage("verify_integrity", timeout=1800, DB_NAME=scratch).returncode != 0:
+            self.drop_scratch()
+            raise LauncherError("This backup failed the integrity check. Do not use it; try an older one, or call support.")
+        summary = self.manage("backup_summary", DB_NAME=scratch)
+        try:
+            job["summary"] = json.loads(summary.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            job["summary"] = {}
+
+    def restore(self, request: dict, job: dict) -> None:
+        """Swap the checked database in. The current one is renamed, never deleted."""
+        checked = self.checked
+        if not checked or request.get("check_id") != checked["id"]:
+            raise LauncherError("Check the backup first, then restore it.")
+        live = self.env_file["DB_NAME"]
+        kept = f"{live}_before_restore_{dt.datetime.now():%Y%m%d_%H%M%S}"
+        self.backup()  # today's data as a file too, in case this restore was a mistake
+        self.stop_server()
+        try:
+            # The server's connections may take a moment to close.
+            for attempt in range(10):
+                try:
+                    self.psql(f'ALTER DATABASE "{live}" RENAME TO "{kept}"')
+                    break
+                except LauncherError:
+                    if attempt == 9:
+                        raise
+                    time.sleep(1)
+            try:
+                self.psql(f'ALTER DATABASE "{checked["scratch"]}" RENAME TO "{live}"')
+            except LauncherError:
+                self.psql(f'ALTER DATABASE "{kept}" RENAME TO "{live}"')
+                raise
+            self.checked = None
+            log.info("restored %s; previous database kept as %s", checked["file"], kept)
+            self.prepare()  # an older backup may need the newer tables
+        finally:
+            self.start_server()
+        job["message"] = (
+            f"Restored {Path(checked['file']).name}. The data from before the restore is kept "
+            f"(database {kept}, and a backup file made just before)."
+        )
 
     # --- Main flow ---
 
@@ -697,6 +918,7 @@ class Launcher:
             self.stop_stale_server()
             self.close_leftover_windows()
             self.start_postgres()
+            self.clear_stale_requests()
             self.prepare()
             age = newest_backup_age_hours(self.cfg.backup_dir) if self.cfg.backup_dir.exists() else None
             if age is None or age > 24:
@@ -714,6 +936,11 @@ class Launcher:
             problems.append(f"Unexpected error: {exc}")
         finally:
             self.stop_server()
+            if self.checked:
+                try:
+                    self.drop_scratch()
+                except LauncherError as exc:
+                    log.error("%s", exc)
             if self.postgres_running():
                 integrity = self.manage("verify_integrity", timeout=1800)
                 if integrity.returncode != 0:
@@ -730,11 +957,24 @@ class Launcher:
             message("\n\n".join(problems), "error")
 
 
+def command_error(result: subprocess.CompletedProcess) -> str:
+    """The last line a failed command printed (Django's CommandError: message, psql's ERROR: ...)."""
+    lines = [line.strip() for line in (result.stderr or "").splitlines() if line.strip()]
+    if not lines:
+        return ""
+    return re.sub(r"^(CommandError|ERROR|pg_restore: error|psql: error):\s*", "", lines[-1])
+
+
 def backup_stamp(f: Path) -> dt.datetime | None:
+    stem = f.name.removesuffix(ENCRYPTED).removesuffix(".dump")
     try:
-        return dt.datetime.strptime("_".join(f.stem.split("_")[-2:]), "%Y-%m-%d_%H%M%S")
+        return dt.datetime.strptime("_".join(stem.split("_")[-2:]), "%Y-%m-%d_%H%M%S")
     except ValueError:
         return None
+
+
+def backup_files(folder: Path) -> list[Path]:
+    return [*folder.glob("rms_*.dump"), *folder.glob(f"rms_*.dump{ENCRYPTED}")]
 
 
 def backups_to_keep(stamps: list[dt.datetime], now: dt.datetime, keep_daily_days: int, keep_monthly_days: int) -> set:
@@ -759,16 +999,16 @@ def backups_to_keep(stamps: list[dt.datetime], now: dt.datetime, keep_daily_days
 
 
 def apply_retention(folder: Path, keep_daily_days: int, keep_monthly_days: int) -> None:
-    dated = {s: f for f in folder.glob("rms_*.dump") if (s := backup_stamp(f))}
-    keep = backups_to_keep(list(dated), dt.datetime.now(), keep_daily_days, keep_monthly_days)
-    for stamp, f in sorted(dated.items()):
+    dated = [(s, f) for f in backup_files(folder) if (s := backup_stamp(f))]
+    keep = backups_to_keep(list({s for s, _ in dated}), dt.datetime.now(), keep_daily_days, keep_monthly_days)
+    for stamp, f in sorted(dated):
         if stamp not in keep:
             log.info("retention: deleting old backup %s", f.name)
             f.unlink(missing_ok=True)
 
 
 def newest_backup_age_hours(folder: Path) -> float | None:
-    stamps = [s for f in folder.glob("rms_*.dump") if (s := backup_stamp(f))]
+    stamps = [s for f in backup_files(folder) if (s := backup_stamp(f))]
     if not stamps:
         return None
     return (dt.datetime.now() - max(stamps)).total_seconds() / 3600
