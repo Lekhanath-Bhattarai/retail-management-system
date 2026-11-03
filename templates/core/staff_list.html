@@ -3,13 +3,17 @@
 {% block title %}Users — {{ shop_name }}{% endblock %}
 
 {% block content %}
-<div class="mb-6">
-    <h1 class="text-2xl font-bold text-slate-900">Users</h1>
-    <p class="text-sm text-slate-600">Who can sign in, and what each person may do. Every change is recorded with who made it.</p>
+<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Users</h1>
+        <p class="text-sm text-slate-600">Who can sign in, and what each person may do. Every change is recorded with who made it.</p>
+    </div>
+    <button type="button" data-popup-open="add-person" hidden class="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500">+ Add Person</button>
 </div>
 
-<div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
-    <div class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+<div class="space-y-4">
+    <!-- Add a Person: a popup (popup-form.js) -->
+    <div id="add-person" data-popup-section="Add a person" class="mx-auto max-w-xl rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
         <h2 class="mb-4 text-base font-semibold text-slate-900">Add a Person</h2>
         <form method="post" class="space-y-4">
             {% csrf_token %}
@@ -42,7 +46,7 @@
         </div>
     </div>
 
-    <div class="rounded-lg border border-slate-200 bg-white shadow-sm lg:col-span-2">
+    <div class="rounded-lg border border-slate-200 bg-white shadow-sm">
         <div class="border-b border-slate-200 px-5 py-4">
             <h2 class="text-base font-semibold text-slate-900">People</h2>
         </div>
@@ -61,7 +65,7 @@
                     {% for row in rows %}
                     <tr class="hover:bg-slate-50">
                         <td class="px-4 py-3">
-                            {% if row.can_manage %}<a href="{% url 'staff_detail' row.person.pk %}" class="font-semibold text-blue-600 hover:underline">{{ row.person.username }}</a>
+                            {% if row.can_manage %}<a data-popup href="{% url 'staff_detail' row.person.pk %}" class="font-semibold text-blue-600 hover:underline">{{ row.person.username }}</a>
                             {% else %}<span class="font-semibold text-slate-900">{{ row.person.username }}</span>{% if row.person.pk == user.pk %} <span class="text-xs text-slate-500">(you)</span>{% endif %}{% endif %}
                             {% if row.person.get_full_name %}<div class="text-xs text-slate-500">{{ row.person.get_full_name }}</div>{% endif %}
                         </td>

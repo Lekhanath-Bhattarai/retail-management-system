@@ -41,7 +41,7 @@
                 </nav>
             </div>
             <div class="flex items-center gap-3 text-sm">
-                <a href="{% url 'inventory:product_create' %}" class="rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-500">
+                <a data-popup="go" href="{% url 'inventory:product_create' %}" class="rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-500">
                     + <span class="ph-hide">Add </span>Product
                 </a>
                 <span class="hidden text-slate-300 sm:inline">{{ user.username }}</span>
@@ -68,7 +68,7 @@
         </div>
         {% endif %}
         {% if messages %}
-        <div class="no-print mb-6 space-y-2">
+        <div class="no-print mb-6 space-y-2" data-popup-messages>
             {% for message in messages %}
             <div class="rounded-md border px-4 py-3 text-sm font-medium {% if message.tags == 'error' %}border-red-300 bg-red-50 text-red-800{% elif message.tags == 'warning' %}border-amber-300 bg-amber-50 text-amber-800{% else %}border-emerald-300 bg-emerald-50 text-emerald-800{% endif %}">
                 {{ message }}

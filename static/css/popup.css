@@ -1,7 +1,42 @@
-/* The Edit / Adjust Stock popup (static/js/popup-form.js). */
-dialog.pp-dialog { width: min(42rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); padding: 0; border: 0; border-radius: .75rem; background: #fff; box-shadow: 0 20px 40px rgb(15 23 42 / .3); overflow-y: auto; }
-dialog.pp-dialog::backdrop { background: rgb(15 23 42 / .55); }
-.pp-body { padding: 1.5rem; }
-.pp-close { position: sticky; top: 0; float: right; margin: .5rem .5rem 0 0; width: 2.25rem; height: 2.25rem; border: 0; border-radius: 9999px; background: #f1f5f9; color: #334155; font-size: 1.5rem; line-height: 1; cursor: pointer; z-index: 1; }
-.pp-close:hover { background: #e2e8f0; }
-@media (max-width: 640px) { .pp-body { padding: 1rem; } }
+/* Popups for small changes (static/js/popup-form.js), in the look of the POS checkout:
+   a narrow card, the title and Cancel on top, one column of fields, one big green button. */
+dialog.pp-dialog { width: min(36rem, calc(100vw - 1rem)); max-height: calc(100vh - 1rem); max-height: calc(100dvh - 1rem); padding: 0; border: 0; border-radius: .875rem; background: #fff; color: #0f172a; box-shadow: 0 24px 48px rgb(15 23 42 / .32); overflow: hidden; }
+dialog.pp-dialog[open] { display: flex; flex-direction: column; }
+dialog.pp-dialog.pp-ask { width: min(26rem, calc(100vw - 1rem)); }
+dialog.pp-dialog::backdrop { background: rgb(15 23 42 / .6); }
+.pp-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: 1.125rem 1.25rem .5rem; }
+.pp-title { margin: 0; font-size: 1.0625rem; font-weight: 700; letter-spacing: -.01em; color: #0f172a; }
+.pp-back { flex: none; border: 0; padding: 0; background: none; color: #2563eb; font: inherit; font-size: .8125rem; font-weight: 500; cursor: pointer; }
+.pp-back:hover { text-decoration: underline; }
+.pp-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: .5rem 1.25rem 1.25rem; }
+
+/* The form inside: its heading is now the title, Cancel is on top, one column. */
+.pp-body .pp-moved, .pp-body [data-popup-close] { display: none !important; }
+.pp-body [data-popup-section], .pp-body [data-popup-section] > form { margin: 0; padding: 0; border: 0; box-shadow: none; background: transparent; }
+.pp-body .mb-6 { margin-bottom: 1rem; }
+.pp-body .rounded-lg.shadow-sm { padding: 0; border: 0; box-shadow: none; }
+.pp-body .rounded-lg.shadow-sm + .rounded-lg.shadow-sm { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid #e2e8f0; }
+.pp-body .items-end > label { flex: 1 1 12rem; }
+.pp-body label > input:not([type=checkbox]):not([type=radio]), .pp-body label > select { width: 100%; }
+.pp-body .grid { grid-template-columns: minmax(0, 1fr) !important; gap: .875rem; }
+.pp-body .grid > * { grid-column: auto !important; }
+.pp-body label { font-size: .8125rem; font-weight: 500; color: #334155; }
+.pp-body input:not([type=checkbox]):not([type=radio]):not([type=hidden]), .pp-body select, .pp-body textarea {
+  min-height: 2.5rem; padding: .5rem .75rem; border: 1px solid #cbd5e1; border-radius: .5rem; font-size: .9375rem; background: #fff; }
+.pp-body input:focus, .pp-body select:focus, .pp-body textarea:focus { border-color: #2563eb; outline: none; box-shadow: 0 0 0 3px rgb(37 99 235 / .18); }
+.pp-body button[type=submit] { width: 100%; margin-top: .5rem; padding: .875rem; border: 1px solid #059669; border-radius: .5rem; background: #059669; color: #fff; font-size: 1rem; font-weight: 600; box-shadow: none; cursor: pointer; }
+.pp-body button[type=submit]:hover { background: #10b981; }
+.pp-body button[type=submit]:disabled { background: #cbd5e1; border-color: #cbd5e1; }
+.pp-body [data-popup-danger] button[type=submit] { padding: .625rem; border-color: #dc2626; background: #fff; color: #dc2626; font-size: .875rem; }
+.pp-body [data-popup-danger] button[type=submit]:hover { background: #fef2f2; }
+
+/* Asking first (Delete, Void, Receive Payment...) */
+.pp-question { margin: 0 0 1.25rem; font-size: .9375rem; line-height: 1.5; color: #334155; }
+.pp-actions { display: flex; gap: .5rem; }
+.pp-btn { flex: 1 1 0; border: 1px solid transparent; border-radius: .5rem; padding: .75rem 1rem; font: inherit; font-size: .9375rem; font-weight: 600; cursor: pointer; }
+.pp-btn-no { border-color: #cbd5e1; background: #fff; color: #334155; }
+.pp-btn-no:hover { background: #f8fafc; }
+.pp-btn-yes { background: #059669; color: #fff; }
+.pp-btn-yes:hover { background: #10b981; }
+.pp-btn-danger { background: #dc2626; color: #fff; }
+.pp-btn-danger:hover { background: #ef4444; }

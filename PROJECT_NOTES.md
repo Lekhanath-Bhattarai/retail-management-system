@@ -582,16 +582,26 @@ column now shows who changed the rate (older bills: the cashier).
   left out of the Users page and the Price Changes people list for everyone but a Super Admin,
   their pages answer 404, and the Backups/Maintenance messages speak of "the developer".
 
-### D42 — Edit and Adjust Stock in a popup (2026-11-04)
-- Owner's request: **Edit** and **Adjust Stock / Restock** open over the page they were
-  clicked on (product list, product page, dashboard) instead of going to another page.
-- Links carry `data-popup`; `static/js/popup-form.js` fetches the page with `X-Popup: 1`,
-  and the view answers with the form alone (`inventory/_product_form.html`,
-  `_stock_adjust_form.html`, also included by the full pages). Saving posts the same way:
-  mistakes come back into the popup, success answers 204 and the page reloads with the
-  message and the new numbers. No permission, signed out or no connection: the normal page
-  opens, exactly as before. The searchable Category box and the barcode camera button are
-  set up on the popup's form too (`rmsSearchableSelects`, `rmsBarcodeInputs`).
+### D42 — Small changes in a popup, like the checkout (2026-11-04)
+- Owner's request: every small change opens in a popup over the page, in the look of the POS
+  checkout (narrow card, title and Cancel on top, one column, one big green button), instead
+  of going to another page. `static/js/popup-form.js` + `static/css/popup.css`, three kinds:
+- **A form page in a popup** (`<a data-popup>`): Edit, Adjust Stock / Restock, + Add Product
+  and Duplicate (`data-popup="go"`: afterwards the new product's page), a person's access on
+  the Users page. The page is fetched with `X-Popup: 1` and its `[data-popup-body]` shown;
+  saving posts the same way, mistakes come back into the popup. A redirect (saved, or no
+  permission) becomes 204 + `X-Popup-Go` (`core.middleware.PopupMiddleware`) and the page
+  reloads with the message; sign-in redirects are left alone, so the normal page opens.
+- **A form on the page in a popup** (`data-popup-section` + its `data-popup-open` button):
+  + Add Selling Unit and Edit for each unit, Receive Payment (bill and customer), + Add
+  Category, + Add Person. They post the normal way; a section with mistakes reopens.
+- **Asking first** (`data-popup-confirm`, instead of the browser's confirm box): Delete,
+  Turn Off, Remove unit / old code / category, Void, Receive Payment, Clear Password, Stop
+  copying backups, Save prices.
+- Kept as pages: Return / Replace (a full slip) and Change Prices (a preview of many products).
+- Without the script every form shows and works on its page as before. The searchable
+  Category box and the barcode camera button are set up in the popup too
+  (`rmsSearchableSelects`, `rmsBarcodeInputs`).
 
 ## Requirements status
 

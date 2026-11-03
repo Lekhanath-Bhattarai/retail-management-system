@@ -3,12 +3,13 @@
 {% block title %}{{ person.username }} — Users — {{ shop_name }}{% endblock %}
 
 {% block content %}
+<div data-popup-body>
 <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
     <div>
         <h1 class="text-2xl font-bold text-slate-900">{{ person.username }}</h1>
         <p class="text-sm text-slate-600">{% if person.get_full_name %}{{ person.get_full_name }} · {% endif %}{{ role|default:"No role" }}{% if not person.is_active %} · turned off{% endif %} · last sign-in {{ person.last_login|date:"Y-m-d H:i"|default:"never" }}</p>
     </div>
-    <a href="{% url 'staff_list' %}" class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">&larr; Users</a>
+    <a data-popup-close href="{% url 'staff_list' %}" class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">&larr; Users</a>
 </div>
 
 {% if not can_manage %}
@@ -55,8 +56,8 @@
         <p class="mt-2 text-sm text-amber-800">Not chosen yet. On the shop computer {{ person.username }} types the username, leaves the password empty and chooses one.</p>
         {% else %}
         <p class="mt-2 text-sm text-slate-600">Forgot it? Clear it, and {{ person.username }} chooses a new one at the next sign-in on the shop computer. Nobody else ever sees it.</p>
-        <form method="post" action="{% url 'staff_reset_password' person.pk %}" class="mt-4"
-            onsubmit="return confirm('Clear the password of {{ person.username|escapejs }}? They choose a new one at the next sign-in.');">
+        <form method="post" action="{% url 'staff_reset_password' person.pk %}" class="mt-4" data-popup-danger data-popup-yes="Clear Password"
+            data-popup-confirm="Clear the password of {{ person.username }}? They choose a new one at the next sign-in.">
             {% csrf_token %}
             <button type="submit" class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-red-600 hover:bg-slate-50">Clear Password</button>
         </form>
@@ -64,4 +65,5 @@
     </div>
 </div>
 {% endif %}
+</div>
 {% endblock %}

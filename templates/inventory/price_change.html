@@ -73,7 +73,7 @@
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
             <p class="text-sm text-slate-700"><strong>{{ preview_count }}</strong> product{{ preview_count|pluralize }} will get a new price. Nothing is saved until you press Apply.</p>
             {% if preview_count %}
-            <form method="post" action="{% url 'inventory:price_change' %}" onsubmit="return confirm('Save the new prices for {{ preview_count }} product(s)?');">
+            <form method="post" action="{% url 'inventory:price_change' %}" data-popup-yes="Save Prices" data-popup-confirm="Save the new prices for {{ preview_count }} product(s)?">
                 {% csrf_token %}
                 {% for key, value in filters.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
                 <input type="hidden" name="mode" value="{{ choice.mode }}">
