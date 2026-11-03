@@ -855,18 +855,23 @@ class Launcher:
         self.psql(f"CREATE DATABASE \"{scratch}\" ENCODING 'UTF8' TEMPLATE template0")
         self.checked = {"id": job["id"], "scratch": scratch, "file": str(source)}
         job["scratch"] = scratch
-        if self.env_file.get("DB_APP_USER"):
-            self.psql(f'REVOKE ALL ON SCHEMA public FROM PUBLIC; GRANT USAGE ON SCHEMA public TO "{self.env_file["DB_APP_USER"]}";', scratch)
         env = dict(os.environ, PGPASSWORD=self.env_file["DB_PASSWORD"])
-        # Triggers are created after the data is loaded, so rows and hash chains come back exactly as saved.
+        # Triggers are created after the data is loaded, so rows and hash chains come back
+        # exactly as saved. Without the saved owners and grants: a backup from another
+        # computer names its roles (rms_owner, rms_app; a Mac's rms_user), which may not
+        # exist here. Everything then belongs to this computer's owner role, and the app
+        # role gets its privileges as on a fresh install (app_privileges).
         result = run([
             self.pg("pg_restore"), "-h", "localhost", "-p", self.env_file.get("DB_PORT", "5432"),
-            "-U", self.env_file["DB_USER"], "-d", scratch, "--exit-on-error", "--single-transaction", dump,
+            "-U", self.env_file["DB_USER"], "-d", scratch, "--exit-on-error", "--single-transaction",
+            "--no-owner", "--no-acl", dump,
         ], env=env, timeout=1800)
         (self.cfg.run_dir / "restore_check.dump").unlink(missing_ok=True)
         if result.returncode != 0:
             self.drop_scratch()
             raise LauncherError(f"This backup could not be loaded: {command_error(result) or 'see launcher.log'}")
+        if self.env_file.get("DB_APP_USER"):
+            self.psql(app_privileges(self.env_file["DB_USER"], self.env_file["DB_APP_USER"]), scratch)
         if self.manage("verify_integrity", timeout=1800, DB_NAME=scratch).returncode != 0:
             self.drop_scratch()
             raise LauncherError("This backup failed the integrity check. Do not use it; try an older one, or call support.")
@@ -955,6 +960,22 @@ class Launcher:
                 problems.append(str(exc))
         if problems:
             message("\n\n".join(problems), "error")
+
+
+def app_privileges(owner: str, app: str) -> str:
+    """
+    What scripts/db/create_roles.sql gives the app role on a new database, then
+    core_apply_app_privileges() takes away what it must not do (ledger rows are
+    insert-only, current_stock is the trigger's): the same rules as a fresh install.
+    """
+    return (
+        f'REVOKE ALL ON SCHEMA public FROM PUBLIC; GRANT USAGE ON SCHEMA public TO "{app}"; '
+        f'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "{app}"; '
+        f'GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO "{app}"; '
+        f'ALTER DEFAULT PRIVILEGES FOR ROLE "{owner}" IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO "{app}"; '
+        f'ALTER DEFAULT PRIVILEGES FOR ROLE "{owner}" IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO "{app}"; '
+        f"SELECT core_apply_app_privileges('{app}');"
+    )
 
 
 def command_error(result: subprocess.CompletedProcess) -> str:

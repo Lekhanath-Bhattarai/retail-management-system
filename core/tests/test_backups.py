@@ -193,6 +193,8 @@ class BackupsPageTests(TestCase):
         self.assertEqual((self.request_sent()["file"], self.request_sent()["key"]), (str(listed), "abcd"))
 
     def test_uploaded_backup_is_kept_with_a_backup_name(self):
+        # The browser only sends the file when the form says so (the test client always does).
+        self.assertContains(self.client.get(reverse("backups")), 'enctype="multipart/form-data"')
         self.client.post(reverse("backup_restore_check"), {"upload": SimpleUploadedFile("shop.dump.enc", b"RMS")})
         sent = Path(self.request_sent()["file"])
         self.assertEqual(sent.parent, self.folder / "backups" / "uploaded")

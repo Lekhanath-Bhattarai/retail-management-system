@@ -219,7 +219,7 @@
         <button type="submit" class="text-sm font-medium text-slate-600 hover:underline">Cancel, keep the current data</button>
     </form>
     {% else %}
-    <form method="post" action="{% url 'backup_restore_check' %}" class="mt-4 space-y-4">
+    <form method="post" action="{% url 'backup_restore_check' %}" enctype="multipart/form-data" class="mt-4 space-y-4">
         {% csrf_token %}
         <div class="max-h-64 overflow-y-auto rounded-md border border-slate-200">
             <table class="min-w-full divide-y divide-slate-200 text-sm">
