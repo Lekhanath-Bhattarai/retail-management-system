@@ -112,6 +112,22 @@ class ScanTests(TestCase):
         response = self.client.post(reverse("barcodes:photo_find"), {"photo": box_photo(code=EAN)})
         self.assertEqual(response.json()["match"]["id"], self.product.pk)
 
+    def test_live_frame_finds_product_without_reading_text(self):
+        """Windows and iPhone browsers send camera frames; the server reads only barcodes."""
+        from unittest import mock
+
+        url = reverse("barcodes:frame_find")
+        with mock.patch("barcodes.reader.read_text") as read_text:
+            found = self.client.post(url, {"photo": box_photo(code=EAN)}).json()
+            self.assertEqual((found["barcode"], found["match"]["id"]), (EAN, self.product.pk))
+            nothing = self.client.post(url, {"photo": box_photo(code=None)}).json()
+            self.assertEqual(nothing, {"barcode": "", "match": None})
+        read_text.assert_not_called()
+        unknown = self.client.post(url, {"photo": box_photo(code="5901234123457")}).json()
+        self.assertEqual((unknown["barcode"], unknown["match"]), ("5901234123457", None))
+        self.assertEqual(self.client.post(url).status_code, 400)
+        self.assertEqual(self.client.get(url).status_code, 405)
+
 
 class ManagerOnlyTests(TestCase):
     def setUp(self):

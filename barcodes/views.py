@@ -41,6 +41,23 @@ def photo_find(request):
 
 
 @login_required
+@require_POST
+def frame_find(request):
+    """Live scanning where the browser cannot read barcodes itself (Windows, iPhone): the
+    camera sends a frame a few times a second, and the first barcode read is the answer.
+    Barcodes only, no text reading, so each frame takes a few hundredths of a second."""
+    try:
+        codes = reader.read_barcodes(reader.open_image(_photo(request)))
+    except reader.PhotoError as error:
+        return JsonResponse({"error": str(error)}, status=400)
+    for _kind, text in codes:
+        match = products.find_product(text)
+        if match:
+            return JsonResponse({"barcode": text, "match": products.to_json(match)})
+    return JsonResponse({"barcode": codes[0][1] if codes else "", "match": None})
+
+
+@login_required
 @require_GET
 def lookup(request):
     """A typed or USB-scanned code: the matching product, or 404."""
