@@ -8,7 +8,7 @@ from core.numbers import is_whole
 
 from .models import Category, Product, StockMovement
 from .search import same_name
-from .services import code_owner, sku_name_part
+from .services import code_owner, is_shop_barcode, sku_name_part
 
 # Same rule as inv_prod_barcode_printable: printable ASCII, no spaces.
 BARCODE_PATTERN = re.compile(r"^[!-~]*$")
@@ -127,13 +127,17 @@ class ProductForm(forms.ModelForm):
         if self.instance and self.instance.pk:
             del self.fields["opening_stock"]
             del self.fields["sku_name"]
-            if self.instance.barcode:  # fixed once filled in (D28); an empty one may be filled once
+            if is_shop_barcode(self.instance.barcode, self.instance):
+                # The shop's own barcode (D37): the maker's may replace it once; old labels keep scanning.
+                barcode.help_text = ("This is the shop's own barcode. If the box has a maker's barcode, scan it in here "
+                                     "instead; labels already printed keep working. Once replaced it is fixed.")
+            elif self.instance.barcode:  # fixed once filled in (D28); an empty one may be filled once
                 barcode.disabled = True
                 barcode.help_text = "Fixed: a barcode cannot be changed once saved."
             else:
                 barcode.help_text = "Scan it in if the item has one. Once saved it cannot be changed."
         else:
-            barcode.help_text = "Optional. Once saved it cannot be changed."
+            barcode.help_text = "Scan the maker's barcode if the box has one; otherwise the shop's own barcode is given."
 
     def clean_sku_name(self):
         typed = self.cleaned_data.get("sku_name") or ""
@@ -163,7 +167,7 @@ class ProductForm(forms.ModelForm):
         if self.fields["barcode"].disabled:
             return self.instance.barcode
         if not barcode:
-            return ""
+            return self.instance.barcode if self.instance.pk else ""  # a shop barcode is never emptied
         if not BARCODE_PATTERN.match(barcode):
             raise ValidationError("A barcode may contain only letters, digits and symbols (no spaces).")
         self._refuse_code_of_other_product(barcode)

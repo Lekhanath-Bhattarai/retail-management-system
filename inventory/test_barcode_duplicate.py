@@ -3,6 +3,7 @@
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError, connection, transaction
 from django.test import TestCase
 from django.urls import reverse
 
@@ -16,47 +17,68 @@ from .models import Product
 
 
 class ShopBarcodeTests(TestCase):
+    """Every product has a barcode from the start: the maker's, else the shop's own (D37)."""
+
     def setUp(self):
         self.cashier = make_user("Cashier")
+        self.manager = make_user("Manager")
         self.switch = make_product(stock="10", name="Two-way Switch")
 
-    def test_generated_barcode_is_a_valid_in_store_ean13_that_scans(self):
-        services.generate_barcode(self.switch, generated_by=self.cashier)
-        self.switch.refresh_from_db()
+    def test_new_product_gets_a_valid_in_store_ean13_that_scans(self):
         code = self.switch.barcode
+        self.assertEqual(code, services.shop_barcode(self.switch))
         self.assertTrue(code.startswith("20") and is_valid_ean13(code), code)
         self.assertEqual(code[2:12], f"{self.switch.pk:010d}")
         self.assertEqual(find_product(code), self.switch)
         self.assertTrue(verify_all().ok)
 
-    def test_a_barcode_is_never_replaced(self):
+    def test_the_database_gives_the_same_number(self):
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT inventory_shop_barcode(%s)", [self.switch.pk])
+            self.assertEqual(cursor.fetchone()[0], self.switch.barcode)
+
+    def test_a_makers_barcode_is_kept(self):
         boxed = make_product(barcode="8901234567890")
-        with self.assertRaises(ValidationError):
-            services.generate_barcode(boxed, generated_by=self.cashier)
-        services.generate_barcode(self.switch, generated_by=self.cashier)
-        with self.assertRaises(ValidationError):
-            services.generate_barcode(self.switch, generated_by=self.cashier)
+        self.assertEqual(boxed.barcode, "8901234567890")
 
-    def test_cashier_generates_and_prints_from_the_product_page(self):
-        self.client.force_login(self.cashier)
-        page = self.client.get(reverse("inventory:product_detail", args=[self.switch.pk])).content.decode()
-        self.assertIn("Generate Barcode", page)
-        self.assertIn("Print Label", page)
-        self.client.post(reverse("inventory:generate_barcode", args=[self.switch.pk]))
+    def test_makers_barcode_replaces_the_shop_one_and_old_labels_still_scan(self):
+        shop = self.switch.barcode
+        self.client.force_login(self.manager)
+        form = self.client.get(reverse("inventory:product_edit", args=[self.switch.pk])).context["form"]
+        self.assertFalse(form.fields["barcode"].disabled)
+        self.switch.barcode = "8901234567890"
+        services.update_product(self.switch, changed_by=self.manager)
+        self.assertEqual(find_product("8901234567890"), self.switch)
+        self.assertEqual(find_product(shop), self.switch)  # printed shop labels keep working
+        self.switch.barcode = "8909999999997"
+        with self.assertRaises(ValidationError):  # the maker's barcode is fixed (D28)
+            services.update_product(self.switch, changed_by=self.manager)
+        self.assertTrue(verify_all().ok)
+
+    def test_shop_barcode_is_never_emptied_by_the_form(self):
+        self.client.force_login(self.manager)
+        data = {"name": self.switch.name, "barcode": "", "category": self.switch.category_id, "unit": self.switch.unit,
+                "cost_price": "80", "selling_price": "100", "reorder_threshold": "0", "is_active": "on"}
+        self.client.post(reverse("inventory:product_edit", args=[self.switch.pk]), data)
         self.switch.refresh_from_db()
-        self.assertTrue(self.switch.barcode)
-        labels = self.client.get(reverse("barcodes:labels"), {"ids": self.switch.pk})
-        self.assertEqual(labels.status_code, 200)
-        self.assertContains(labels, self.switch.barcode)
+        self.assertEqual(self.switch.barcode, services.shop_barcode(self.switch))
 
-    def test_product_page_barcode_has_whole_pixel_bars_and_the_digits(self):
-        services.generate_barcode(self.switch, generated_by=self.cashier)
+    def test_database_refuses_changing_a_makers_barcode(self):
+        boxed = make_product(barcode="8901234567890")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Product.objects.filter(pk=boxed.pk).update(barcode="8909999999997")
+
+    def test_product_page_barcode_and_print_label_for_the_cashier(self):
         self.client.force_login(self.cashier)
         page = self.client.get(reverse("inventory:product_detail", args=[self.switch.pk])).content.decode()
         # EAN-13 is 95 modules + 2 x 10 quiet zone = 115; 2 px each.
         self.assertIn('width="230" height="80"', page)
         self.assertIn(f'<span class="bc-barcode-text">{self.switch.barcode}</span>', page)
+        self.assertIn("The shop's own barcode", page)
         self.assertNotIn("Generate Barcode", page)
+        self.assertIn(f'{reverse("barcodes:labels")}?ids={self.switch.pk}', page)
+        labels = self.client.get(reverse("barcodes:labels"), {"ids": self.switch.pk})
+        self.assertContains(labels, self.switch.barcode)
 
 
 class DuplicateTests(TestCase):
@@ -88,7 +110,7 @@ class DuplicateTests(TestCase):
         })
         copy = Product.objects.get(name="CPVC Tee 3/4")
         self.assertNotEqual(copy.sku, self.tee.sku)
-        self.assertEqual(copy.barcode, "")
+        self.assertEqual(copy.barcode, services.shop_barcode(copy))  # its own, never the original's
         self.assertEqual(copy.current_stock, Decimal("0"))
         box = copy.packs.get()
         self.assertEqual((box.name, box.contains, box.selling_price), ("box", Decimal("50.000"), Decimal("1350.00")))

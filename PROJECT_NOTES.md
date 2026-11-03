@@ -522,12 +522,17 @@ control over what each user may do. Replaces the "Owner = Django superuser" part
 - **Existing installs**: an owner made before this is still a superuser, i.e. Super Admin. To
   give them the Owner role, the developer signs in as Super Admin and sets it on the Users page.
 
-### D37 — Shop barcodes, made by the cashier; a scannable barcode on screen (2026-11-03)
-- **Generate Barcode** on the page of a product without a barcode (`inventory.generate_barcode`,
-  Cashier and up): EAN-13 `20` + the product's fixed id in 10 digits + check digit
-  (`services.shop_barcode`). GS1 prefixes 20–29 are for in-store use only, so a maker's barcode
-  never clashes; the id never changes, so the number is unique and needs no counter. Fixed once
-  made (D28), checked by `code_owner` and the codes trigger, audited.
+### D37 — Every product has a barcode; a scannable barcode on screen (2026-11-03)
+- **Shop barcode, given automatically** (owner: "already set up, no button to press"): a
+  product without the maker's barcode gets EAN-13 `20` + its fixed id in 10 digits + check
+  digit, when it is saved (`services.shop_barcode`, `create_product`); products that existed
+  got theirs in migration inventory 0010 (`inventory_shop_barcode()` in SQL, the same number).
+  GS1 prefixes 20–29 are for in-store use only, so a maker's barcode never clashes; the id never
+  changes, so the number is unique and needs no counter. A code already in use is skipped.
+- **The maker's barcode may replace the shop one, once** (Edit, scan it in): otherwise D28's
+  "barcode fixed once filled in" would lock out the box's own barcode. `inventory_product_fixed_codes()`
+  allows exactly that change; the trigger `c_shop_barcode_replaced` keeps the shop barcode as an
+  old code (D17), so labels already printed keep scanning. A maker's barcode stays fixed.
 - **Printing labels**: now `inventory.print_labels`, Cashier and up (was Manager).
 - **Product page barcode**: drawn at 2 px per bar module and 80 px tall (`{% barcode_screen %}`),
   never stretched, white quiet zone, the digits underneath; it was squeezed into 220 px, so bars

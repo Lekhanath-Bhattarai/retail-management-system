@@ -12,7 +12,7 @@ from .accounts import FIRST_LOGIN
 from .roles import GRANTABLE, ROLES, SUPER_ADMIN, permission_required, role_of
 
 ROLE_HELP = {
-    "Cashier": "POS and bills, receives udharo payments, sees stock, prints labels and makes shop barcodes.",
+    "Cashier": "POS and bills, receives udharo payments, sees stock, prints barcode labels.",
     "Manager": "Also voids, returns, reports and profit, products, prices, categories, stock adjustments, audit log.",
     "Owner": "Everything in the shop, plus this Users page and Back Up Now. Not restore or maintenance.",
     SUPER_ADMIN: "The developer: everything, plus restoring backups, Maintenance and the admin panel.",

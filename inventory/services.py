@@ -118,24 +118,9 @@ def shop_barcode(product: Product) -> str:
     return first12 + ean13_check_digit(first12)
 
 
-def generate_barcode(product: Product, *, generated_by=None) -> Product:
-    """
-    Give an item without a barcode the shop's own, so it can be labelled and scanned
-    (D37). Like any barcode it is fixed once filled in (D28); audited like every
-    product change.
-    """
-    with ledger_transaction():
-        set_audit_user(getattr(generated_by, "pk", None))
-        locked = Product.objects.select_for_update().get(pk=product.pk)
-        if locked.barcode:
-            raise ValidationError(f"{locked.name} already has the barcode {locked.barcode}.")
-        code = shop_barcode(locked)
-        if (owner := code_owner(code, exclude=locked)) is not None:
-            raise ValidationError(f"The code {code} is already the {owner[1]} of {owner[0].name}.")
-        locked.barcode = code
-        locked.save(update_fields=["barcode", "updated_at"])
-    product.barcode = locked.barcode
-    return product
+def is_shop_barcode(code: str, product: Product) -> bool:
+    """Is `code` this product's own shop barcode (which the maker's barcode may replace once)?"""
+    return bool(product.pk) and code == shop_barcode(product)
 
 
 def validate_quantity_for_unit(product: Product, quantity: Decimal) -> None:
@@ -254,6 +239,10 @@ def create_product(
         if not (product.sku or "").strip():
             product.sku = auto_sku(product.name, sku_name)
         product.save()
+        if not product.barcode and code_owner(shop_barcode(product)) is None:
+            # Every product has a barcode to print and scan (D37); the maker's may replace it later.
+            product.barcode = shop_barcode(product)
+            product.save(update_fields=["barcode", "updated_at"])
         if units_from is not None and units_from.pk != product.pk:
             for pack in units_from.packs.filter(is_active=True).order_by("pk"):
                 if pack.name.lower() == product.unit.lower() or (
@@ -284,7 +273,10 @@ def update_product(product: Product, *, changed_by=None) -> Product:
         ).get(pk=product.pk)
         if (product.sku or "").strip().upper() != original_sku:
             raise ValidationError(f"The SKU {original_sku} is fixed; it cannot be changed.")
-        if original_barcode and (product.barcode or "").strip() != original_barcode:
+        new_barcode = (product.barcode or "").strip()
+        if original_barcode and new_barcode != original_barcode and not (
+            is_shop_barcode(original_barcode, product) and new_barcode
+        ):
             raise ValidationError(f"The barcode {original_barcode} is fixed; it cannot be changed.")
         if original_unit != product.unit and product.stock_movements.exists():
             raise ValidationError(

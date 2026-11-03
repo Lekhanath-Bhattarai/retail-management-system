@@ -233,6 +233,7 @@ def product_detail(request, pk):
 
     context = {
         "product": product,
+        "shop_barcode": services.is_shop_barcode(product.barcode, product),
         "page_obj": page_obj,
         "movement_types": StockMovement.MovementType.choices,
         "selected_type": movement_type,
@@ -281,22 +282,6 @@ def product_create(request):
         "inventory/product_form.html",
         {"form": form, "is_edit": False, "source": source},
     )
-
-
-@login_required
-@require_POST
-@permission_required("inventory.generate_barcode")
-def generate_barcode(request, pk):
-    """The shop's own barcode for an item without one, then straight on to its label (D37)."""
-    product = get_object_or_404(Product, pk=pk)
-    try:
-        services.generate_barcode(product, generated_by=request.user)
-    except ValidationError as exc:
-        for message in exc.messages:
-            messages.error(request, message)
-    else:
-        messages.success(request, f"Barcode {product.barcode} made for {product.name}. Print its label and stick it on.")
-    return redirect("inventory:product_detail", pk=pk)
 
 
 @login_required

@@ -119,7 +119,6 @@ class Product(models.Model):
         permissions = [
             ("adjust_stock", "Can record stock adjustments and purchases"),
             ("print_labels", "Can print barcode labels"),
-            ("generate_barcode", "Can give an item without a barcode a shop barcode"),
         ]
         indexes = [
             models.Index(fields=["name"], name="inv_prod_name_idx"),

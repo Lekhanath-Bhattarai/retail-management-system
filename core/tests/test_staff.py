@@ -23,10 +23,9 @@ class RoleTests(TestCase):
         self.assertTrue(boss.has_perm("core.manage_staff"))
         self.assertTrue(boss.has_perm("sales.void_sale"))
 
-    def test_cashier_may_print_labels_and_make_barcodes(self):
+    def test_cashier_may_print_labels(self):
         cashier = make_user("Cashier")
         self.assertTrue(cashier.has_perm("inventory.print_labels"))
-        self.assertTrue(cashier.has_perm("inventory.generate_barcode"))
         self.assertFalse(cashier.has_perm("inventory.add_product"))
 
 

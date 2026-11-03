@@ -22,7 +22,6 @@ CASHIER_PERMISSIONS = [
     "inventory.view_category",
     "inventory.view_stockmovement",
     "inventory.print_labels",
-    "inventory.generate_barcode",  # a shop barcode for an item that has none (D37)
 ]
 
 MANAGER_PERMISSIONS = CASHIER_PERMISSIONS + [
