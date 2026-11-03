@@ -97,11 +97,11 @@
                         </button>
                     </form>
                     {% endif %}
-                    <form method="post" action="{% url 'backup_folder_remove' %}" class="inline">
+                    <form method="post" action="{% url 'backup_folder_remove' %}" class="inline"
+                        onsubmit="return confirm('Stop copying backups to {{ f.path|escapejs }}? Copies already there stay.');">
                         {% csrf_token %}
                         <input type="hidden" name="path" value="{{ f.path }}">
-                        <button type="submit" class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100"
-                            data-confirm="Stop copying backups to {{ f.path }}? Copies already there stay.">Remove</button>
+                        <button type="submit" class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100">Remove</button>
                     </form>
                 </td>
             </tr>
