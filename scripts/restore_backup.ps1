@@ -43,8 +43,9 @@ $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
 $scratch = "${live}_restore_$stamp"
 
 $Dump = (Resolve-Path $Dump).Path
-if (Get-Process RetailManagement -ErrorAction SilentlyContinue) {
-    throw "The shop system is running. Close its window and wait for the backup to finish."
+# launcher_state.json exists while the launcher runs (from the desktop shortcut or the old exe).
+if ((Test-Path (Join-Path $app "logs\launcher_state.json")) -or (Get-Process RetailManagement -ErrorAction SilentlyContinue)) {
+    throw "The shop system is running. Close its window and wait for the backup to finish. (If it is closed, the last session crashed: open and close it once.)"
 }
 
 $startedPostgres = $false

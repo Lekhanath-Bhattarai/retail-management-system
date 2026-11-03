@@ -475,6 +475,32 @@ margin. Return slips use the same layout.
 the phone is known, printed on the bill and slip. `Sale.customer_address` is nullable
 (sales 0006): empty is NULL, so bills made before it keep their hashes (D7);
 `Customer.address` takes the latest address given.
+
+### D35 — One-click Windows install from a GitHub ZIP (2026-11-03)
+The owner installs on a Windows laptop first, then the shop PC, with no developer tools.
+`Install Retail Management.cmd` (repo root, CRLF, stored as-is by `.gitattributes`) runs
+`scripts/install_production.ps1` with `-ExecutionPolicy Bypass`, which now needs only
+64-bit Windows 10/11 and internet:
+- **Downloads what is missing**, pinned by SHA-256, into `C:\RMS\downloads`: Python
+  3.12.10 (the last 3.12 with a Windows installer), installed quietly for this user into
+  `C:\RMS\python` (no administrator, not on PATH); PostgreSQL 18.6 binaries ZIP (unpacked
+  with Windows' `tar`, without pgAdmin and docs). The Visual C++ runtime PostgreSQL needs
+  is installed only when missing (one UAC prompt), checked by Microsoft's Authenticode
+  signature since its link always serves the newest build.
+- **No exe**: the shortcut runs `C:\RMS\Retail Management.pyw` with the app's `pythonw`,
+  which sets `RMS_LAUNCHER_DIR` and runs `launcher/rms_launcher.py`. Nothing to build with
+  PyInstaller, nothing for antivirus to flag; same launcher as the exe and the Mac app.
+  Icon: the shop's first letter (`scripts/make_icon.py`). Desktop and Start menu.
+- **First install** also loads the price lists and adds `samrachana` (owner) and `cashier`
+  with passwords chosen at the first sign-in (D33); asks once for the shop phone(s) for
+  bills (kept out of the public repo) and whether to allow phones (firewall rule).
+  `rms_launcher.json` is written last and marks the install complete: a run that stopped
+  part-way is finished by the next one, each step skipping what is done (`add_staff
+  --skip-existing`, `load_price_lists` skips existing names).
+- No git needed: a ZIP has no commit, so `RELEASE.txt` says "downloaded copy". Updating =
+  new ZIP, same double-click; data and backups untouched.
+- Not tested on Windows from this Mac (no PowerShell here): first run on the test laptop.
+
 ## Requirements status
 
 **Confirmed:** Inventory management is needed (owner's original request).

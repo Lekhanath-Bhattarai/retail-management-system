@@ -32,6 +32,8 @@ class FirstSignInTests(TestCase):
         self.assertEqual([g.name for g in cashier.groups.all()], ["Cashier"])
         with self.assertRaisesRegex(CommandError, "already an account"):
             call_command("add_staff", "cashier", role="Manager", stdout=StringIO())
+        call_command("add_staff", "cashier", role="Manager", skip_existing=True, stdout=StringIO())
+        self.assertEqual([g.name for g in self.User.objects.get(username="cashier").groups.all()], ["Cashier"])
 
     def test_first_sign_in_asks_for_a_password_then_it_is_a_normal_account(self):
         self.assertRedirects(self.sign_in("samrachana"), reverse("first_password"))
