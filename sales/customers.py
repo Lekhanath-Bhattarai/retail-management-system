@@ -3,7 +3,7 @@ Customer accounts (khata): what each customer bought, paid and still owes.
 
 Read only. A customer is the phone number on their bills (services.checkout
 links every bill with a phone to one Customer). The balance is the sum of
-what is due on their bills that are not voided; cash, eSewa and bank bills
+what is due on their bills that are not voided; cash, wallet and bank bills
 are paid in full, so in practice it is their udharo.
 """
 
@@ -83,7 +83,8 @@ def _entries(customer: Customer) -> list[Entry]:
         if payment.kind == Payment.Kind.SALE:  # paid at the counter: on the bill's own line
             entry = at_counter[payment.sale_id]
             entry.credit += payment.amount
-            entry.method = payment.get_method_display()
+            label = payment.get_method_display()  # one payment per method; split: "Cash + Wallet"
+            entry.method = label if entry.method in ("", label) else f"{entry.method} + {label}"
         elif payment.kind == Payment.Kind.RETURN:  # on the return's own line
             continue
         elif payment.kind == Payment.Kind.REFUND:
@@ -171,7 +172,7 @@ def bill_account(sale: Sale) -> BillAccount | None:
     after = entry.balance
     return BillAccount(
         paid_now=paid_now,
-        paid_now_method=counter[-1].get_method_display() if counter else "",
+        paid_now_method=" + ".join(dict.fromkeys(p.get_method_display() for p in counter)),
         due_on_bill=sale.total_amount - paid_now,
         before=after - (entry.debit - entry.credit),
         after=after,

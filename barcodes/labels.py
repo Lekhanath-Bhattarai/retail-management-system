@@ -60,11 +60,28 @@ def barcode_svg(value, module_px=None, height_px=None):
     )
 
 
+# "sheet": stickers on an A4 page (cols × rows of them); "roll": a label printer, one sticker per page.
 LAYOUTS = {
-    "a4-24": {"label": "A4 sheet · 24 labels (3 × 8, 70 × 37 mm)", "page": "A4", "cols": 3, "w": 70, "h": 37},
-    "a4-40": {"label": "A4 sheet · 40 labels (4 × 10, 52.5 × 29.7 mm)", "page": "A4", "cols": 4, "w": 52.5, "h": 29.7},
-    "roll-50x25": {"label": "Label printer roll · 50 × 25 mm", "page": "50mm 25mm", "cols": 1, "w": 50, "h": 25},
-    "roll-38x25": {"label": "Label printer roll · 38 × 25 mm", "page": "38mm 25mm", "cols": 1, "w": 38, "h": 25},
+    "a4-24": {"title": "A4 sheet, 24 stickers", "detail": "3 across, 8 down · each 70 × 37 mm",
+              "kind": "sheet", "cols": 3, "rows": 8, "w": 70, "h": 37},
+    "a4-40": {"title": "A4 sheet, 40 stickers", "detail": "4 across, 10 down · each 52.5 × 29.7 mm",
+              "kind": "sheet", "cols": 4, "rows": 10, "w": 52.5, "h": 29.7},
+    "roll-50x25": {"title": "Label printer, 50 × 25 mm", "detail": "A roll of single stickers",
+                   "kind": "roll", "cols": 1, "rows": 1, "w": 50, "h": 25},
+    "roll-38x25": {"title": "Label printer, 38 × 25 mm", "detail": "A roll of small single stickers",
+                   "kind": "roll", "cols": 1, "rows": 1, "w": 38, "h": 25},
 }
+A4_MM = (210, 297)
+CUSTOM_MM = {"w": (20, 210), "h": (10, 297)}  # smallest and largest custom sticker
 MAX_LABELS = 600
 MAX_COPIES = 100
+
+
+def custom_layout(w, h, kind):
+    """A sticker size typed by the user. On A4 as many fit as the page allows, centred."""
+    w = min(max(w, CUSTOM_MM["w"][0]), CUSTOM_MM["w"][1])
+    h = min(max(h, CUSTOM_MM["h"][0]), CUSTOM_MM["h"][1])
+    if kind == "roll":
+        return {"title": "My own size", "kind": "roll", "cols": 1, "rows": 1, "w": w, "h": h}
+    return {"title": "My own size", "kind": "sheet", "w": w, "h": h,
+            "cols": max(int((A4_MM[0] + .01) // w), 1), "rows": max(int((A4_MM[1] + .01) // h), 1)}

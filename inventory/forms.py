@@ -4,7 +4,6 @@ from decimal import Decimal
 from django import forms
 from django.core.exceptions import ValidationError
 
-from core.numbers import is_whole
 
 from .models import Category, Product, StockMovement
 from .search import same_name
@@ -189,10 +188,6 @@ class ProductForm(forms.ModelForm):
     def clean(self):
         cleaned = super().clean()
         unit = cleaned.get("unit")
-        if unit and unit not in Product.FRACTIONAL_UNITS:
-            opening = cleaned.get("opening_stock")
-            if opening and not is_whole(opening):
-                self.add_error("opening_stock", "This unit is counted in whole numbers.")
         if self.instance.pk and unit and unit != self.initial.get("unit"):
             if self.instance.stock_movements.exists():
                 self.add_error(
@@ -232,7 +227,7 @@ class StockAdjustmentForm(forms.Form):
         decimal_places=3,
         min_value=Decimal("0.001"),
         label="Quantity",
-        help_text="Enter a positive quantity (supports decimals such as 12.500 for metres).",
+        help_text="Any unit takes decimals, up to 3 places: 10, 2.5 or 12.125.",
         widget=forms.NumberInput(
             attrs={"class": INPUT_CLASSES, "step": "0.001", "min": "0.001", "placeholder": "e.g., 10 or 15.5"}
         ),

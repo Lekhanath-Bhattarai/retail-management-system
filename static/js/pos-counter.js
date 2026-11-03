@@ -4,8 +4,10 @@
    2. The cart is the place to adjust the sale (D23): a change to a line's unit,
       quantity, rate or note is saved as soon as you leave the box or press Enter.
    3. Checkout opens a review popup: the items, customer, payment, discount, cash
-      received and change. Nothing is billed until "Confirm Sale". A known phone
-      number shows that customer's name and udharo, and fills in the name.
+      received and change; for udharo, what is received now by cash, wallet and bank
+      and what stays due. "Confirm Sale" first asks whether the payment has been
+      received, then bills. A known phone number shows that customer's name and
+      udharo, and fills in the name.
    4. Matching products pop up while typing in the search box; pick one to add it.
    5. Phones: "Scan Items with Camera" keeps the camera open and adds every barcode
       it sees to the cart, with a beep and a buzz. Needs a secure page (https, D22)
@@ -117,13 +119,20 @@
   var subtotal = function () { var p = panel(); return p ? parseFloat(p.dataset.subtotal) || 0 : 0; };
   var method = function () { var c = field("[name=payment_method]:checked"); return c ? c.value : "CASH"; };
   var discountInput = field("[data-discount]"), percentInput = field("[data-discount-percent]");
-  var errorBox = field("[data-checkout-error]");
+  var errorBox = field("[data-checkout-error]"), noteBox = field("[data-checkout-note]");
   var customerDue = null;  // the known customer's udharo before this bill (from the phone lookup)
+  var round = function (n) { return Math.round(n * 100) / 100; };
+  var amount = function (input) { return Math.max(parseFloat(input.value) || 0, 0); };
+  var grandTotal = function () { return round(Math.max(subtotal() - (parseFloat(discountInput.value) || 0), 0)); };
+  // Udharo received now, by method (D40): any mix of cash, wallet and bank.
+  var paidInputs = function () { return Array.prototype.slice.call(checkoutForm.querySelectorAll("[data-paid-now]")); };
+  var paidNow = function () { return round(paidInputs().reduce(function (sum, i) { return sum + amount(i); }, 0)); };
+  var methodLabel = { CASH: "Cash", ESEWA: "Wallet", BANK: "Bank / Card" };
 
   function updateTotals() {
     if (!checkoutForm) return;
     var sub = subtotal(), discount = parseFloat(discountInput.value) || 0;
-    var total = Math.max(sub - discount, 0);
+    var total = grandTotal();
     field("[data-show-subtotal]").textContent = money(sub);
     field("[data-show-discount]").textContent = discount ? "- " + money(discount) : money(0);
     field("[data-show-total]").textContent = money(total);
@@ -132,19 +141,25 @@
     field("[name=customer_phone]").required = credit;
     field("[data-cash-box]").hidden = method() !== "CASH";
     var received = parseFloat(field("[data-cash-received]").value);
-    var change = field("[data-change]"), short = field("[data-make-credit]");
+    var change = field("[data-change]"), short = field("[data-short]");
     short.hidden = true;
+    change.classList.remove("pos-bad");
     if (isNaN(received)) change.textContent = "—";
     else if (received >= total) change.textContent = money(received - total);
     else {
       change.textContent = money(total - received) + " short";
-      short.textContent = "Rest as udharo: " + money(total - received) + " on the customer's account";
+      change.classList.add("pos-bad");
+      field("[data-make-credit]").textContent = "Rest as udharo (" + money(total - received) + ")";
+      field("[data-make-discount]").textContent = "Give " + money(total - received) + " as discount";
       short.hidden = false;
     }
-    // Udharo (D40): what is paid now, what stays due, and the customer's account after this bill.
+    // Udharo: the grand total, what is received now, what stays due, the customer's account after.
     field("[data-credit-box]").hidden = !credit;
-    var paidNow = Math.min(Math.max(parseFloat(field("[data-paid-now]").value) || 0, 0), total);
-    var due = Math.round((total - paidNow) * 100) / 100;
+    var paid = paidNow(), due = round(Math.max(total - paid, 0));
+    var showPaid = field("[data-show-paid]");
+    showPaid.textContent = paid > total ? money(paid) + " (more than the total)" : money(paid);
+    showPaid.classList.toggle("pos-bad", paid > total);
+    field("[data-show-credit-total]").textContent = money(total);
     field("[data-show-due]").textContent = money(due);
     var known = customerDue !== null;
     field("[data-previous-row]").hidden = !known;
@@ -155,12 +170,20 @@
     }
   }
 
+  function say(text) {  // a note (not an error) above the confirm button
+    noteBox.textContent = text;
+    noteBox.hidden = !text;
+  }
+
   function openCheckout() {
     var p = panel();
     if (!p || p.dataset.count === "0") return;
     var review = document.getElementById("cart-review");
     field("[data-review]").innerHTML = review ? review.innerHTML : "";
+    var count = +p.dataset.count;
+    field("[data-item-count]").textContent = count + (count === 1 ? " item" : " items") + " · review the bill, take the payment, print";
     errorBox.hidden = true;
+    say("");
     updateTotals();
     if (dialog && !dialog.open) dialog.showModal();
     field("[name=customer_name]").focus();
@@ -188,42 +211,147 @@
       var sub = subtotal();
       if (event.target === percentInput) {
         var pct = parseFloat(percentInput.value) || 0;
-        discountInput.value = (Math.round(sub * pct) / 100).toFixed(2);
+        discountInput.value = String(Math.round(sub * pct) / 100);  // 50, not 50.00
       } else if (event.target === discountInput) {
-        var amount = parseFloat(discountInput.value) || 0;
-        percentInput.value = sub ? (Math.round(amount / sub * 10000) / 100).toString() : "";
+        var typed = parseFloat(discountInput.value) || 0;
+        percentInput.value = sub ? (Math.round(typed / sub * 10000) / 100).toString() : "";
       }
       updateTotals();
     });
     checkoutForm.addEventListener("change", function () { errorBox.hidden = true; updateTotals(); });
-    // Cash short: the rest goes on the customer's udharo, the cash taken is "paid now".
+    // Cash short: the rest goes on the customer's udharo, the cash taken is received now.
     field("[data-make-credit]").addEventListener("click", function () {
       var received = parseFloat(field("[data-cash-received]").value) || 0;
       field("[name=payment_method][value=CREDIT]").checked = true;
-      field("[data-paid-now]").value = received.toFixed(2);
-      field("[data-paid-now-method]").value = "CASH";
+      paidInputs().forEach(function (i) { i.value = i.name === "paid_now_CASH" ? String(round(received)) : "0"; });
       updateTotals();
       var phone = field("[name=customer_phone]");
       if (!phone.value.trim()) phone.focus();
     });
-    checkoutForm.addEventListener("submit", function (event) {
+    // Cash short: or let the rest go, added to the discount, so the cash taken pays the bill.
+    field("[data-make-discount]").addEventListener("click", function () {
+      var sub = subtotal(), shortBy = round(grandTotal() - (parseFloat(field("[data-cash-received]").value) || 0));
+      var discount = round((parseFloat(discountInput.value) || 0) + shortBy);
+      discountInput.value = String(discount);
+      percentInput.value = sub ? (Math.round(discount / sub * 10000) / 100).toString() : "";
+      errorBox.hidden = true;
+      updateTotals();
+      field("[data-checkout]").focus();
+    });
+
+    function problemWithBill() {
       var sub = subtotal(), discount = parseFloat(discountInput.value) || 0;
-      var total = sub - discount, problem = "";
+      var total = round(sub - discount), credit = method() === "CREDIT";
       var received = parseFloat(field("[data-cash-received]").value);
-      var paidNow = parseFloat(field("[data-paid-now]").value) || 0;
-      if (!field("[name=customer_name]").value.trim()) problem = "Enter the customer's name (or keep Walk-in Customer).";
-      else if (method() === "CREDIT" && !field("[name=customer_phone]").value.trim()) problem = "A credit (udharo) bill needs the customer's phone number.";
-      else if (discount < 0 || discount > sub) problem = "The discount must be between 0 and the subtotal (" + money(sub) + ").";
-      else if (method() === "CASH" && !isNaN(received) && received < total) problem = "Cash received is " + money(total - received) + " less than the total. Take the rest, or press “Rest as udharo”.";
-      else if (method() === "CREDIT" && (paidNow < 0 || paidNow > total)) problem = "Paid now must be between 0 and the total (" + money(total) + ").";
+      if (!field("[name=customer_name]").value.trim()) return "Enter the customer's name (or keep Walk-in Customer).";
+      if (credit && !field("[name=customer_phone]").value.trim()) return "A credit (udharo) bill needs the customer's phone number.";
+      if (discount < 0 || discount > sub) return "The discount must be between 0 and the subtotal (" + money(sub) + ").";
+      if (method() === "CASH" && !isNaN(received) && received < total) return "Cash received is " + money(total - received) + " less than the total. Take the rest, or press “Rest as udharo” or “Give as discount”.";
+      if (credit && paidInputs().some(function (i) { return (parseFloat(i.value) || 0) < 0; })) return "An amount received cannot be below 0.";
+      if (credit && paidNow() > total) return "Received now (" + money(paidNow()) + ") is more than the total (" + money(total) + "). Enter only what the shop keeps, and give the change.";
+      return "";
+    }
+
+    // Before billing: has the money really been received?
+    var confirmBox = field("[data-pay-confirm]"), confirmed = false;
+    var yesButton = field("[data-confirm-yes]"), noButton = field("[data-confirm-no]");
+    var lockButton = function () {
+      var button = field("[data-checkout]");
+      setTimeout(function () { button.disabled = true; button.textContent = "Saving the bill…"; }, 0);
+    };
+    function addRow(list, label, value, className) {
+      var row = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd");
+      if (className) row.className = className;
+      dt.textContent = label;
+      dd.textContent = value;
+      row.appendChild(dt);
+      row.appendChild(dd);
+      list.appendChild(row);
+    }
+    function askReceived() {
+      var total = grandTotal(), sum = field("[data-confirm-sum]");
+      var name = field("[name=customer_name]").value.trim();
+      var title, lead, yes = "Yes, received · Print bill", no = "No · Put on udharo";
+      sum.innerHTML = "";
+      addRow(sum, "Grand total", money(total), "pos-confirm-total");
+      if (method() === "CREDIT") {
+        var paid = paidNow(), due = round(total - paid);
+        paidInputs().forEach(function (i) {
+          if (amount(i) > 0) addRow(sum, "Received in " + methodLabel[i.name.replace("paid_now_", "")], money(amount(i)));
+        });
+        if (paid === 0) {
+          title = "Put the whole bill on udharo?";
+          lead = "Nothing is received now. " + money(total) + " goes on " + name + "'s account.";
+          yes = "Yes, put on udharo · Print bill";
+          no = "";
+        } else {
+          title = "Has " + money(paid) + " been received?";
+          lead = due > 0
+            ? "Check the money is in the drawer, the wallet or the bank. The remaining " + money(due) + " goes on " + name + "'s udharo."
+            : "Check the money is in the drawer, the wallet or the bank. The bill is paid in full, so nothing goes on udharo.";
+          no = "No, not received";
+        }
+        if (due > 0) addRow(sum, "Remaining on udharo", money(due), "pos-confirm-due");
+        if (due > 0 && customerDue !== null) addRow(sum, "Total udharo after this bill", money(customerDue + due));
+      } else if (method() === "CASH") {
+        var received = parseFloat(field("[data-cash-received]").value);
+        title = "Has the cash been received?";
+        lead = "Count " + money(total) + " in cash before printing the bill.";
+        if (!isNaN(received)) {
+          addRow(sum, "Cash received", money(received));
+          addRow(sum, "Change to give", money(received - total), "pos-confirm-change");
+        }
+      } else if (method() === "ESEWA") {
+        title = "Has the wallet payment arrived?";
+        lead = "Check the wallet app shows " + money(total) + " received from the customer.";
+      } else {
+        title = "Has the bank / card payment been received?";
+        lead = "Check the bank transfer or the card slip shows " + money(total) + ".";
+      }
+      field("[data-confirm-title]").textContent = title;
+      field("[data-confirm-lead]").textContent = lead;
+      yesButton.textContent = yes;
+      noButton.textContent = no;
+      noButton.hidden = !no;
+      say("");
+      confirmBox.showModal();
+      yesButton.focus();
+    }
+    yesButton.addEventListener("click", function () {
+      confirmed = true;
+      confirmBox.close();
+      if (checkoutForm.requestSubmit) checkoutForm.requestSubmit();
+      else { lockButton(); checkoutForm.submit(); }
+    });
+    // Not received: a paid bill goes on udharo instead; an udharo bill keeps nothing as received now.
+    noButton.addEventListener("click", function () {
+      confirmBox.close();
+      var wasCredit = method() === "CREDIT", phone = field("[name=customer_phone]");
+      field("[name=payment_method][value=CREDIT]").checked = true;
+      paidInputs().forEach(function (i) { i.value = "0"; });
+      updateTotals();
+      var next = phone.value.trim() ? "Check it, then confirm again." : "Enter the customer's phone number, then confirm again.";
+      say((wasCredit ? "Nothing received now: the whole " : "Changed to Credit (udharo): the whole ") +
+        money(grandTotal()) + " goes on the customer's account. " + next);
+      (phone.value.trim() ? field("[data-checkout]") : phone).focus();
+    });
+    field("[data-confirm-back]").addEventListener("click", function () { confirmBox.close(); });
+
+    checkoutForm.addEventListener("submit", function (event) {
+      if (confirmed) { lockButton(); return; }  // "Yes, received"
+      var problem = problemWithBill();
       if (problem) {
         event.preventDefault();
         errorBox.textContent = problem;
         errorBox.hidden = false;
         return;
       }
-      var button = field("[data-checkout]");
-      setTimeout(function () { button.disabled = true; button.textContent = "Saving the bill…"; }, 0);
+      if (confirmBox && confirmBox.showModal) {
+        event.preventDefault();
+        askReceived();
+        return;
+      }
+      lockButton();
     });
     updateTotals();
 

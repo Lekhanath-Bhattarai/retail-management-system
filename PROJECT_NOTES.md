@@ -603,6 +603,49 @@ column now shows who changed the rate (older bills: the cashier).
   Category box and the barcode camera button are set up in the popup too
   (`rmsSearchableSelects`, `rmsBarcodeInputs`).
 
+### D43 — Checkout: udharo split over methods, "payment received?", Wallet (2026-11-04)
+- **Udharo received now, split**: the Credit box has Cash / Wallet / Bank amounts side by side
+  (`paid_now_CASH`, `paid_now_ESEWA`, `paid_now_BANK`) and sums up Grand total, Received now,
+  Remaining on udharo. `services.checkout(paid_now_split=)` writes one SALE payment per method
+  (D40's database rules already allow several). Paid in full over several methods, the bill
+  becomes a paid bill under the method that paid the most, still one payment per method, so
+  voids refund each method; the khata and the bill say "Cash + Wallet".
+- **Confirm asks "Has the payment been received?"** with the amounts by method, change to give,
+  and what goes on udharo. *No* turns a paid bill into udharo (nothing paid now), or sets an
+  udharo bill's received-now to 0; either way the cashier confirms again.
+- **eSewa is shown as "Wallet"** (eSewa, Khalti, any phone wallet). Labels only (sales 0008):
+  the stored value stays `ESEWA`, so old bills and hashes are unchanged.
+- The popup keeps its header and its footer (totals, Confirm) in view; the middle scrolls.
+
+### D44 — Sticker printing page: settings on the left, live preview (2026-11-04)
+Owner asked for a label page a non-technical person can use. `barcodes:labels` is now a
+settings panel in four numbered steps with the real pages beside it, redrawn as anything
+changes (`barcodes/static/barcodes/labels.js`; the view draws the same pages on first load).
+1. **Paper**: picture cards for the A4 sheets and label printer rolls, plus **My own sticker
+   size** (width and height in mm, on A4 or a label printer; A4 fits as many as the page allows,
+   centred).
+2. **How many**: same for all, one per item in stock, or a count for each product (0 leaves it out).
+3. **What shows**: switches for shop name, product name, price and the number under the
+   barcode; Normal or Bigger writing. A warning appears when the writing does not fit the sticker.
+4. **Partly used sheet**: tap the first empty sticker on a map of the sheet; the ones before it stay blank.
+The print button says how many stickers and sheets. Settings stay in the address bar, and the
+browser remembers the paper and what shows (not the counts). Older `per_stock=1` links still work.
+
+### D45 — Decimals for every unit; amount boxes made for typing (2026-11-04)
+- **Every unit takes decimals** (owner's choice): 2.5 box, 0.5 pcs, 1.25 roll, not only m and
+  kg. `Product.FRACTIONAL_UNITS`, `allows_fractional_quantity` and
+  `validate_quantity_for_unit` are gone; inventory 0013 drops only the whole-number check
+  from `inventory_movement_apply()`. Quantities still have at most 3 decimals: a manual stock
+  movement with more is refused, never rounded (D4).
+- **Amount boxes** (`static/js/number-input.js`, every page): each `<input type="number">`
+  becomes a text box with no up/down arrows and no mouse-wheel changes. It takes digits and
+  one point only, a minus only where `min` allows it, and the decimals its `step` allows (0.01
+  money, 0.001 quantity). An exact number shows without decimals (50.00 → 50, 12.500 →
+  12.5); min/max still stop the form with a plain message; focus selects the value. Boxes
+  arriving later (popups, the POS cart) are handled too. Templates keep `type="number"`, so
+  without the script they are ordinary number boxes.
+- Totals and bills keep two decimals (NPR 750.00). Stock messages no longer print 10 as `1E+1`.
+
 ## Requirements status
 
 **Confirmed:** Inventory management is needed (owner's original request).

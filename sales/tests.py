@@ -84,8 +84,6 @@ class CheckoutTests(TestCase):
         for kwargs in cases:
             with self.subTest(**kwargs), self.assertRaises(ValidationError):
                 sell(self.cashier, self.tv, **kwargs)
-        with self.assertRaises(ValidationError):
-            sell(self.cashier, self.tv, "0.5")  # TVs are whole pieces
         self.assertFalse(Sale.objects.exists())
 
     def test_inactive_product_cannot_be_sold(self):
@@ -481,10 +479,13 @@ class CartAdjustmentTests(TestCase):
         self.screws.refresh_from_db()
         self.assertEqual(self.screws.current_stock, Decimal("890"))
 
-    def test_whole_units_stay_whole(self):
+    def test_every_unit_takes_decimals(self):
         counter.add(self.screws, "1")
-        response = self.edit(unit="", quantity="1.5", price="2")
-        self.assertContains(response, "whole number")
+        self.edit(unit="", quantity="1.5", price="2")
+        self.assertEqual(CounterCartLine.objects.get().quantity, Decimal("1.5"))
+        self.pay()
+        self.screws.refresh_from_db()
+        self.assertEqual(self.screws.current_stock, Decimal("998.5"))
 
 
 class PackRulesTests(TestCase):
@@ -495,7 +496,7 @@ class PackRulesTests(TestCase):
         for name, contains, message in [
             ("", "100", "Type the unit name"),
             ("pcs", "100", "already this product's own unit"),
-            ("box", "2.5", "whole number"),
+            ("box", "0", "greater than zero"),
         ]:
             with self.subTest(name=name), self.assertRaisesMessage(ValidationError, message):
                 save_pack(self.screws, name=name, contains=contains, selling_price="1")

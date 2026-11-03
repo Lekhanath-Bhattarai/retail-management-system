@@ -59,6 +59,3 @@ def parse_money(raw, *, label: str = "Amount", allow_zero: bool = True) -> Decim
 def parse_quantity(raw, *, label: str = "Quantity") -> Decimal:
     return _parse(raw, label=label, places=QTY_PLACES, maximum=MAX_QTY, allow_zero=False)
 
-
-def is_whole(value: Decimal) -> bool:
-    return value == value.to_integral_value()

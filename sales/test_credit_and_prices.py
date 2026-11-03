@@ -45,7 +45,7 @@ class PartPaidCreditTests(TestCase):
         rows = customers.statement(sale.customer).rows
         self.assertEqual(len(rows), 1)
         self.assertEqual((rows[0].debit, rows[0].credit, rows[0].balance, rows[0].method),
-                         (Decimal("500.00"), Decimal("300.00"), Decimal("200.00"), "eSewa"))
+                         (Decimal("500.00"), Decimal("300.00"), Decimal("200.00"), "Wallet"))
 
     def test_nothing_paid_now_is_plain_udharo(self):
         sale = credit(self.cashier, self.pipe)
@@ -57,6 +57,31 @@ class PartPaidCreditTests(TestCase):
         self.assertEqual(sale.payment_method_at_sale, "BANK")
         self.assertEqual(sale.amount_due, Decimal("0.00"))
         self.assertEqual(sale.payments.get().method, "BANK")
+
+    def test_paid_now_split_over_cash_and_wallet(self):
+        sale = credit(self.cashier, self.pipe, paid_now_split={"CASH": "200", "ESEWA": "100", "BANK": ""})
+        self.assertEqual(sale.payment_method_at_sale, "CREDIT")
+        self.assertEqual(sorted(sale.payments.values_list("method", "amount")),
+                         [("CASH", Decimal("200.00")), ("ESEWA", Decimal("100.00"))])
+        self.assertEqual(sale.amount_due, Decimal("200.00"))
+        self.assertEqual(customers.statement(sale.customer).rows[0].method, "Cash + Wallet")
+        self.assertEqual(customers.bill_account(sale).paid_now_method, "Cash + Wallet")
+        services.void_sale(sale=sale, voided_by=self.manager)  # each method refunded on its own
+        self.assertEqual(sorted(sale.payments.filter(kind="REFUND").values_list("method", "amount")),
+                         [("CASH", Decimal("-200.00")), ("ESEWA", Decimal("-100.00"))])
+        self.assertTrue(verify_all().ok, verify_all().problems)
+
+    def test_split_paid_in_full_is_a_paid_bill_under_the_biggest_method(self):
+        sale = credit(self.cashier, self.pipe, paid_now_split={"CASH": "200", "ESEWA": "300"})
+        self.assertEqual(sale.payment_method_at_sale, "ESEWA")
+        self.assertEqual(sale.amount_due, Decimal("0.00"))
+        self.assertEqual(sale.payments.count(), 2)
+        self.assertTrue(verify_all().ok, verify_all().problems)
+
+    def test_split_more_than_the_total_is_refused(self):
+        with self.assertRaises(ValidationError):
+            credit(self.cashier, self.pipe, paid_now_split={"CASH": "400", "BANK": "101"})
+        self.assertFalse(Sale.objects.exists())
 
     def test_wrong_amounts_are_refused(self):
         for kwargs in ({"paid_now": "501"}, {"paid_now": "-1"}, {"paid_now": "abc"}, {"paid_now": "100", "method": "CREDIT"}):
@@ -115,6 +140,18 @@ class PartPaidCreditTests(TestCase):
         self.assertIn("Due on this bill", page)
         self.assertIn("Customer account (udharo)", page)
         self.assertIn("Rs. 200.00", page)
+
+    def test_pos_checkout_with_paid_now_split(self):
+        self.client.force_login(self.cashier)
+        self.client.post(reverse("sales:pos_add_item", args=[self.pipe.pk]), {"quantity": "1"})
+        self.client.post(reverse("sales:pos_checkout"), {
+            "payment_method": "CREDIT", "customer_name": "Ram Hardware", "customer_phone": PHONE,
+            "paid_now_CASH": "150", "paid_now_ESEWA": "100", "paid_now_BANK": "0",
+        })
+        sale = Sale.objects.get()
+        self.assertEqual(sale.amount_due, Decimal("250.00"))
+        page = self.client.get(reverse("sales:sale_detail", args=[sale.pk])).content.decode()
+        self.assertIn("Paid now (Cash + Wallet)", page)
 
     def test_receive_part_of_one_bill_from_the_bill_page(self):
         sale = credit(self.cashier, self.pipe)

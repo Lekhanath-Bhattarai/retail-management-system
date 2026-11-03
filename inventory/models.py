@@ -36,10 +36,6 @@ class Product(models.Model):
         PAIR = "pair", "Pairs"
         KILOGRAM = "kg", "Kilograms (kg)"
 
-    # Units that may be sold in fractions. Must match inventory_movement_apply()
-    # in inventory/migrations/0003_ledger_triggers.py.
-    FRACTIONAL_UNITS = frozenset({Unit.METRE, Unit.KILOGRAM})
-
     # Columns the app may never write directly (see save()).
     SYSTEM_MANAGED_FIELDS = frozenset({"current_stock", "created_at"})
 
@@ -185,10 +181,6 @@ class Product(models.Model):
     @property
     def is_low_stock(self) -> bool:
         return self.current_stock <= self.reorder_threshold
-
-    @property
-    def allows_fractional_quantity(self) -> bool:
-        return self.unit in self.FRACTIONAL_UNITS
 
     def sku_at(self, when) -> str:
         """The SKU this product had at `when` (e.g. on an old bill)."""

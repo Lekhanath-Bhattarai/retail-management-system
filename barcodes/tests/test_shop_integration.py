@@ -146,6 +146,29 @@ class ManagerOnlyTests(TestCase):
         self.assertEqual(response.content.decode().count('class="label"'), 3)  # one per item in stock
         self.assertContains(response, "NPR 100.00")
 
+    def test_sticker_settings(self):
+        self.client.force_login(make_user("Manager"))
+        other = make_product(stock="5")
+        url = reverse("barcodes:labels")
+        ids = f"{self.product.pk},{other.pk}"
+
+        def page(**params):
+            return self.client.get(url, {"ids": ids, **params}).content.decode()
+
+        each = page(mode="each", **{f"q_{self.product.pk}": "2", f"q_{other.pk}": "0"})
+        self.assertEqual(each.count('class="label"'), 2)  # 0 leaves a product out
+        used = page(skip="4")  # 4 stickers already peeled off the sheet
+        self.assertEqual(used.count('class="label empty used"'), 4)
+        self.assertEqual(used.count('class="label empty"'), 24 - 4 - 2)
+        custom = page(layout="custom", cw="100", ch="50", ckind="sheet")
+        self.assertIn("--cols: 2; --rows: 5; --w: 100mm; --h: 50mm", custom)
+        roll = page(layout="custom", cw="40", ch="30", ckind="roll")
+        self.assertIn("size: 40mm 30mm", roll)
+        hidden = page(price="0", code="0", text="big")
+        self.assertIn("hide-price hide-code big-text", hidden)
+        self.assertEqual(page(skip="999").count("label empty used"), 23)  # at most the whole sheet but one
+        self.assertIn("--w: 50mm", page(layout="custom", cw="nan"))
+
     def test_fill_from_photo_is_gone(self):
         self.client.force_login(make_user("Manager"))
         self.assertEqual(self.client.post("/barcodes/photo/read/", {"photo": box_photo()}).status_code, 404)

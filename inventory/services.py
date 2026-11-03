@@ -13,7 +13,7 @@ from django.db.models import Q
 from django.db.models.functions import Now
 
 from core.db import ledger_transaction, set_audit_user
-from core.numbers import MONEY_PLACES, ZERO_MONEY, ZERO_QTY, is_whole, parse_money, parse_quantity
+from core.numbers import MONEY_PLACES, QTY_PLACES, ZERO_MONEY, ZERO_QTY, parse_money, parse_quantity
 
 from .models import Product, ProductOldCode, ProductPack, StockMovement
 
@@ -123,14 +123,6 @@ def is_shop_barcode(code: str, product: Product) -> bool:
     return bool(product.pk) and code == shop_barcode(product)
 
 
-def validate_quantity_for_unit(product: Product, quantity: Decimal) -> None:
-    if not product.allows_fractional_quantity and not is_whole(quantity):
-        raise ValidationError(
-            f"'{product.name}' is sold in {product.get_unit_display()}; "
-            f"quantity must be a whole number (got {quantity.normalize()})."
-        )
-
-
 def lock_products(product_ids) -> dict[int, Product]:
     """
     Lock product rows in primary-key order. Every service locks in this same
@@ -161,12 +153,13 @@ def insert_movement(
         raise ValidationError("A reason is required for every stock movement.")
     if quantity_change == ZERO_QTY:
         raise ValidationError("Stock movement quantity change cannot be zero.")
-    validate_quantity_for_unit(product, abs(quantity_change))
+    if quantity_change != quantity_change.quantize(QTY_PLACES):  # never rounded silently (D4)
+        raise ValidationError("A quantity can have at most 3 decimal places.")
     if product.current_stock + quantity_change < ZERO_QTY:
         raise ValidationError(
             f"Insufficient stock for '{product.name}' ({product.sku}). "
-            f"Available: {product.current_stock.normalize()} {product.unit}, "
-            f"requested deduction: {abs(quantity_change).normalize()} {product.unit}."
+            f"Available: {product.current_stock.normalize():f} {product.unit}, "
+            f"requested deduction: {abs(quantity_change).normalize():f} {product.unit}."
         )
     movement = StockMovement.objects.create(
         product=product,
@@ -222,8 +215,6 @@ def create_product(
     running number. The SKU is fixed from then on (D28). `units_from`: a duplicated
     product's selling units (box, carton...) are copied, scaled to the new price (D38).
     """
-    if opening_stock and opening_stock > ZERO_QTY:
-        validate_quantity_for_unit(product, opening_stock)
     with ledger_transaction():
         set_audit_user(getattr(created_by, "pk", None))
         if not (product.sku or "").strip():
@@ -235,10 +226,8 @@ def create_product(
             product.save(update_fields=["barcode", "updated_at"])
         if units_from is not None and units_from.pk != product.pk:
             for pack in units_from.packs.filter(is_active=True).order_by("pk"):
-                if pack.name.lower() == product.unit.lower() or (
-                    not product.allows_fractional_quantity and not is_whole(pack.contains)
-                ):
-                    continue  # the copy's own unit now, or it is counted in whole units
+                if pack.name.lower() == product.unit.lower():
+                    continue  # the copy's own unit now
                 price = pack.selling_price
                 if units_from.selling_price and product.selling_price != units_from.selling_price:
                     price = (price * product.selling_price / units_from.selling_price).quantize(MONEY_PLACES, ROUND_HALF_UP)
@@ -328,8 +317,6 @@ def save_pack(product: Product, *, name: str, contains, selling_price, changed_b
     if name.lower() == product.unit.lower():
         raise ValidationError(f"'{name}' is already this product's own unit.")
     contains = parse_quantity(contains, label="How many in one")
-    if not product.allows_fractional_quantity and not is_whole(contains):
-        raise ValidationError(f"{product.name} is counted in whole {product.unit}; one {name} must hold a whole number.")
     price = parse_money(selling_price, label="Price")
     clash = product.packs.filter(is_active=True, name__iexact=name).exclude(pk=getattr(pack, "pk", None))
     if clash.exists():

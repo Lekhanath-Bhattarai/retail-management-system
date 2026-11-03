@@ -122,12 +122,15 @@ class StockLedgerTests(TestCase):
             )
         self.assertEqual((m.previous_quantity, m.new_quantity), (Decimal("0.000"), Decimal("5.000")))
 
-    def test_whole_number_units_reject_fractions(self):
+    def test_every_unit_takes_decimals(self):  # D45: pcs too, not only m and kg
         piece = make_product(stock="5")
-        with self.assertRaises(ValidationError):
-            piece.record_stock_movement(movement_type="DAMAGED", quantity_change="-0.5", reason="x")
-        with self.assertRaises(IntegrityError), ledger_transaction():
-            StockMovement.objects.create(product=piece, movement_type="DAMAGED", quantity_change=Decimal("-0.5"), reason="x")
+        piece.record_stock_movement(movement_type="DAMAGED", quantity_change="-0.5", reason="x")
+        with ledger_transaction():
+            StockMovement.objects.create(product=piece, movement_type="DAMAGED", quantity_change=Decimal("-1.25"), reason="x")
+        piece.refresh_from_db()
+        self.assertEqual(piece.current_stock, Decimal("3.250"))
+        with self.assertRaises(ValidationError):  # still at most 3 decimals
+            piece.record_stock_movement(movement_type="DAMAGED", quantity_change="-0.0005", reason="x")
 
     def test_sign_must_match_type(self):
         with self.assertRaises(IntegrityError), ledger_transaction():

@@ -21,7 +21,6 @@ from django.utils import timezone
 from core.db import ledger_transaction
 from core.numbers import ZERO_MONEY, parse_money, parse_quantity
 from inventory.models import Product, ProductPack
-from inventory.services import validate_quantity_for_unit
 
 from . import services
 from .models import CounterCart, CounterCartLine, Sale
@@ -63,7 +62,6 @@ def _check_quantity(product: Product, quantity: Decimal, contains: Decimal) -> N
     base = quantity * contains
     if base != base.quantize(services.QTY_STEP):
         raise ValidationError("Quantity times size has more than 3 decimals. Round the quantity.")
-    validate_quantity_for_unit(product, base)
 
 
 def view() -> CartView:

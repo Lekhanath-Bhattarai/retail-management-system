@@ -42,7 +42,7 @@ class PaymentMethod(models.TextChoices):
     """Ways money can actually be received."""
 
     CASH = "CASH", "Cash"
-    ESEWA = "ESEWA", "eSewa"
+    ESEWA = "ESEWA", "Wallet"
     BANK = "BANK", "Bank Transfer / Card"
 
 
@@ -106,7 +106,7 @@ class Sale(ChainedRecord):
 
     class PaymentMethod(models.TextChoices):
         CASH = "CASH", "Cash"
-        ESEWA = "ESEWA", "eSewa"
+        ESEWA = "ESEWA", "Wallet"
         BANK = "BANK", "Bank Transfer / Card"
         CREDIT = "CREDIT", "Credit / Due"
 

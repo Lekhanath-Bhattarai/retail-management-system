@@ -1,47 +1,184 @@
-{% load static barcode_tags %}<!doctype html>
+{% load static %}<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Barcode Labels — {{ shop_name }}</title>
+  <title>Print Barcode Stickers — {{ shop_name }}</title>
   <link rel="stylesheet" href="{% static 'barcodes/labels.css' %}">
-  <style>
-    @page { size: {{ layout.page }}; margin: 0; }
-    :root { --cols: {{ layout.cols }}; --w: {{ layout.w }}mm; --h: {{ layout.h }}mm; }
-  </style>
+  <style id="page-size">@page { size: {% if layout.kind == "roll" %}{{ layout.w|stringformat:"g" }}mm {{ layout.h|stringformat:"g" }}mm{% else %}A4{% endif %}; margin: 0; }</style>
+  <style>:root { --cols: {{ layout.cols }}; --rows: {{ layout.rows }}; --w: {{ layout.w|stringformat:"g" }}mm; --h: {{ layout.h|stringformat:"g" }}mm; }</style>
 </head>
-<body class="{% if layout.cols == 1 %}roll{% else %}sheet{% endif %}">
-  <form class="controls noprint" method="get">
-    {% if back_url %}<a href="{{ back_url }}">&larr; Catalogue</a>{% else %}<a href="javascript:history.back()">&larr; Back</a>{% endif %}
+<body class="kind-{{ layout.kind }}{% if not show.shop %} hide-shop{% endif %}{% if not show.name %} hide-name{% endif %}{% if not show.price %} hide-price{% endif %}{% if not show.code %} hide-code{% endif %}{% if big_text %} big-text{% endif %}">
+<div class="app">
+
+  <form class="panel noprint" id="settings" method="get" data-shop="{{ shop_name }}" data-max-labels="{{ max_labels }}">
     <input type="hidden" name="ids" value="{{ ids }}">
-    <label>Paper
-      <select name="layout" onchange="this.form.submit()">
-        {% for key, l in layouts.items %}<option value="{{ key }}" {% if key == layout_key %}selected{% endif %}>{{ l.label }}</option>{% endfor %}
-      </select>
-    </label>
-    <label>Copies each <input name="copies" type="number" min="1" max="100" value="{{ copies }}" {% if per_stock %}disabled{% endif %}></label>
-    {% if can_per_stock %}<label class="check"><input type="checkbox" name="per_stock" value="1" {% if per_stock %}checked{% endif %} onchange="this.form.submit()"> One per item in stock</label>{% endif %}
-    {% if can_show_price %}<label class="check"><input type="hidden" name="price" value="0"><input type="checkbox" name="price" value="1" {% if show_price %}checked{% endif %} onchange="this.form.submit()"> Show price</label>{% endif %}
-    <button type="submit">Update Preview</button>
-    <button type="button" class="primary" onclick="window.print()" {% if not labels %}disabled{% endif %}>Print {{ labels|length }} Label{{ labels|length|pluralize }}</button>
-    <p class="hint">
-      {% if not products %}No products selected. Use <strong>Print Label</strong> on a product page, or <strong>Print Labels</strong> on the product list.
-      {% else %}In the print window choose <strong>Scale 100%</strong> (or “Actual size”) and <strong>Margins: None</strong> so labels line up with the sticker sheet. Print one test sheet on plain paper first.{% endif %}
-      {% if skipped %}<br><span class="warn">No barcode possible for: {{ skipped|join:", " }} (the code has characters a barcode cannot carry).</span>{% endif %}
-      {% if truncated %}<br><span class="warn">Only the first 600 labels are shown. Print in smaller batches.</span>{% endif %}
-    </p>
+
+    <header class="panel-head">
+      {% if back_url %}<a class="back" href="{{ back_url }}">&larr; Back to products</a>{% else %}<a class="back" href="javascript:history.back()">&larr; Back</a>{% endif %}
+      <h1>Print barcode stickers</h1>
+      <p>{{ items|length }} product{{ items|length|pluralize }} selected. Change anything below — the picture on the right shows exactly what will print.</p>
+    </header>
+
+    {% if skipped %}<p class="alert">These have no barcode that can be printed, so they are left out: {{ skipped|join:", " }}</p>{% endif %}
+    <p class="alert" id="too-many" {% if not truncated %}hidden{% endif %}>That is more than {{ max_labels }} stickers. Only the first {{ max_labels }} will print — print the rest in a second round.</p>
+
+    {% if items %}
+    <section class="step">
+      <h2><span class="num">1</span> Which paper are you printing on?</h2>
+      <div class="choices">
+        {% for key, l in layouts.items %}
+        <label class="choice">
+          <input type="radio" name="layout" value="{{ key }}" {% if key == layout_key %}checked{% endif %}
+                 data-kind="{{ l.kind }}" data-cols="{{ l.cols }}" data-rows="{{ l.rows }}" data-w="{{ l.w|stringformat:'g' }}" data-h="{{ l.h|stringformat:'g' }}">
+          <span class="pic pic-{{ l.kind }}" style="--c: {{ l.cols }}; --r: {{ l.rows }}" aria-hidden="true"></span>
+          <span class="choice-text"><strong>{{ l.title }}</strong><small>{{ l.detail }}</small></span>
+        </label>
+        {% endfor %}
+        <label class="choice">
+          <input type="radio" name="layout" value="custom" {% if layout_key == "custom" %}checked{% endif %}>
+          <span class="pic pic-ruler" aria-hidden="true"></span>
+          <span class="choice-text"><strong>My own sticker size</strong><small>Type the size of your stickers</small></span>
+        </label>
+      </div>
+
+      <div class="custom" id="custom-size" {% if layout_key != "custom" %}hidden{% endif %}>
+        <p class="note">Measure one sticker with a ruler (1 cm = 10 mm).</p>
+        <div class="two">
+          <label class="field">Width
+            <span class="unit"><input type="number" name="cw" value="{{ custom.w|stringformat:'g' }}" min="{{ custom_limits.w.0 }}" max="{{ custom_limits.w.1 }}" step="0.1" inputmode="decimal"> mm</span>
+          </label>
+          <label class="field">Height
+            <span class="unit"><input type="number" name="ch" value="{{ custom.h|stringformat:'g' }}" min="{{ custom_limits.h.0 }}" max="{{ custom_limits.h.1 }}" step="0.1" inputmode="decimal"> mm</span>
+          </label>
+        </div>
+        <div class="segmented" role="radiogroup" aria-label="Printed on">
+          <label><input type="radio" name="ckind" value="sheet" {% if custom.kind == "sheet" %}checked{% endif %}><span>On an A4 sheet</span></label>
+          <label><input type="radio" name="ckind" value="roll" {% if custom.kind == "roll" %}checked{% endif %}><span>On a label printer</span></label>
+        </div>
+        <p class="note" id="custom-fit"></p>
+      </div>
+    </section>
+
+    <section class="step">
+      <h2><span class="num">2</span> How many stickers?</h2>
+      <div class="segmented" role="radiogroup" aria-label="How many stickers">
+        <label><input type="radio" name="mode" value="same" {% if mode == "same" %}checked{% endif %}><span>{% if items|length > 1 %}Same for all{% else %}Type a number{% endif %}</span></label>
+        {% if can_per_stock %}<label><input type="radio" name="mode" value="stock" {% if mode == "stock" %}checked{% endif %}><span>One per item in stock</span></label>{% endif %}
+        {% if items|length > 1 %}<label><input type="radio" name="mode" value="each" {% if mode == "each" %}checked{% endif %}><span>Choose for each</span></label>{% endif %}
+      </div>
+
+      <div class="mode-panel" data-mode="same" {% if mode != "same" %}hidden{% endif %}>
+        <div class="stepper big">
+          <button type="button" data-step="-1" aria-label="One less">&minus;</button>
+          <input type="number" name="copies" value="{{ copies }}" min="1" max="{{ max_copies }}" inputmode="numeric" aria-label="Stickers{% if items|length > 1 %} for each product{% endif %}">
+          <button type="button" data-step="1" aria-label="One more">+</button>
+        </div>
+        <p class="note">{% if items|length > 1 %}sticker(s) for <strong>each</strong> of the {{ items|length }} products{% else %}sticker(s) of {{ items.0.name }}{% endif %}</p>
+      </div>
+
+      {% if can_per_stock %}
+      <div class="mode-panel" data-mode="stock" {% if mode != "stock" %}hidden{% endif %}>
+        <p class="note">Each product gets as many stickers as you have in the shop{% if items|length == 1 %} ({{ items.0.stock }}){% endif %}. A product with none in stock still gets 1.</p>
+      </div>
+      {% endif %}
+
+      {% if items|length > 1 %}
+      <div class="mode-panel" data-mode="each" {% if mode != "each" %}hidden{% endif %}>
+        <p class="note">Set 0 to leave a product out.</p>
+        <ul class="product-list">
+          {% for item in items %}
+          <li>
+            <span class="pname">{{ item.name }}<small>{% if item.stock is not None %}{{ item.stock }} in stock{% endif %}</small></span>
+            <span class="stepper">
+              <button type="button" data-step="-1" aria-label="One less">&minus;</button>
+              <input type="number" name="q_{{ item.id }}" value="{{ item.each }}" min="0" max="{{ max_copies }}" inputmode="numeric" aria-label="Stickers of {{ item.name }}">
+              <button type="button" data-step="1" aria-label="One more">+</button>
+            </span>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+    </section>
+
+    <section class="step">
+      <h2><span class="num">3</span> What should each sticker show?</h2>
+      <div class="toggles">
+        {% if shop_name %}<label class="toggle"><input type="hidden" name="shop" value="0"><input type="checkbox" name="shop" value="1" data-hide="shop" {% if show.shop %}checked{% endif %}><span class="switch" aria-hidden="true"></span><span>Shop name</span></label>{% endif %}
+        <label class="toggle"><input type="hidden" name="name" value="0"><input type="checkbox" name="name" value="1" data-hide="name" {% if show.name %}checked{% endif %}><span class="switch" aria-hidden="true"></span><span>Product name</span></label>
+        {% if can_show_price %}<label class="toggle"><input type="hidden" name="price" value="0"><input type="checkbox" name="price" value="1" data-hide="price" {% if show.price %}checked{% endif %}><span class="switch" aria-hidden="true"></span><span>Price</span></label>{% endif %}
+        <label class="toggle"><input type="hidden" name="code" value="0"><input type="checkbox" name="code" value="1" data-hide="code" {% if show.code %}checked{% endif %}><span class="switch" aria-hidden="true"></span><span>Number under the barcode</span></label>
+      </div>
+      <p class="note">The barcode itself is always printed.</p>
+      <p class="alert inline" id="too-small" hidden>The writing does not fit on this sticker size. Switch off <strong>Shop name</strong>, choose <strong>Normal</strong> writing, or pick a bigger sticker.</p>
+      <p class="sub">Writing size</p>
+      <div class="segmented" role="radiogroup" aria-label="Writing size">
+        <label><input type="radio" name="text" value="normal" {% if not big_text %}checked{% endif %}><span>Normal</span></label>
+        <label><input type="radio" name="text" value="big" {% if big_text %}checked{% endif %}><span class="bigger">Bigger</span></label>
+      </div>
+    </section>
+
+    <section class="step only-sheet">
+      <h2><span class="num">4</span> Sheet already partly used?</h2>
+      <p class="note">If some stickers are already peeled off, tap the <strong>first empty sticker</strong> on your sheet. Printing starts there.</p>
+      <input type="hidden" name="skip" value="{{ skip }}">
+      <div class="sheet-map" id="sheet-map" data-cols="{{ layout.cols }}" style="--c: {{ layout.cols }}">
+        {% for n in slot_numbers %}<button type="button" data-slot="{{ forloop.counter0 }}" class="{% if forloop.counter0 < skip %}used{% elif forloop.counter0 == skip %}start{% endif %}" aria-label="Start at sticker {{ n }}">{{ n }}</button>{% endfor %}
+      </div>
+      <p class="note" id="skip-text"></p>
+      <button type="button" class="link" id="skip-reset" {% if not skip %}hidden{% endif %}>Use a new sheet (start at the top)</button>
+    </section>
+    {% endif %}
+
+    <footer class="panel-foot">
+      <p class="summary" id="summary">{% if items %}{{ label_count }} sticker{{ label_count|pluralize }}{% else %}Nothing to print yet{% endif %}</p>
+      <button type="button" class="print" id="print-button" {% if not label_count %}disabled{% endif %}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"/></svg>
+        <span id="print-text">Print {{ label_count }} sticker{{ label_count|pluralize }}</span>
+      </button>
+      <noscript><button type="submit" class="secondary">Update preview</button></noscript>
+      <details class="tips">
+        <summary>How to print so the stickers line up</summary>
+        <ol class="only-sheet">
+          <li>Put the sticker sheet in the printer.</li>
+          <li>In the print window set <strong>Scale</strong> to <strong>100%</strong> (or “Actual size”).</li>
+          <li>Set <strong>Margins</strong> to <strong>None</strong>.</li>
+          <li>The first time, print on plain paper and hold it against a sticker sheet to check.</li>
+        </ol>
+        <ol class="only-roll">
+          <li>In the print window choose your <strong>label printer</strong>.</li>
+          <li>Set the paper size to your sticker size, and <strong>Margins</strong> to <strong>None</strong>.</li>
+          <li>Each sticker comes out as its own page.</li>
+        </ol>
+      </details>
+    </footer>
   </form>
 
-  <main class="labels">
-    {% for item in labels %}
-    <div class="label">
-      <div class="shop">{{ shop_name }}</div>
-      <div class="name">{{ item.name }}</div>
-      {% if item.price is not None %}<div class="price">{{ item.price|money }}</div>{% endif %}
-      {{ item.svg }}
-      <div class="code">{{ item.value }}</div>
+  <main class="preview">
+    <div class="preview-head noprint">
+      <strong>Preview</strong>
+      <span id="preview-note">Dotted lines show the sticker edges. They are not printed.</span>
     </div>
-    {% endfor %}
+    {% if not items %}
+    <div class="empty-state noprint">
+      <p><strong>No products chosen.</strong></p>
+      <p>Open a product and press <strong>Print Label</strong>, or press <strong>Print Labels</strong> on the product list.</p>
+    </div>
+    {% endif %}
+    <div class="pages" id="pages">
+      {% for page in pages %}
+      <section class="page" data-caption="{% if layout.kind == 'sheet' %}Sheet {{ forloop.counter }} of {{ pages|length }}{% endif %}">
+        {% for item in page %}
+        {% if item %}<div class="label"><div class="shop">{{ shop_name }}</div><div class="name">{{ item.name }}</div>{% if item.price %}<div class="price">{{ item.price }}</div>{% endif %}{{ item.svg }}<div class="code">{{ item.value }}</div></div>
+        {% else %}<div class="label empty{% if forloop.parentloop.first and forloop.counter0 < skip %} used{% endif %}"></div>{% endif %}
+        {% endfor %}
+      </section>
+      {% endfor %}
+    </div>
   </main>
+</div>
+{{ items_json|json_script:"label-items" }}
+<script src="{% static 'barcodes/labels.js' %}" defer></script>
 </body>
 </html>

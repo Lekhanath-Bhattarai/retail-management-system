@@ -209,7 +209,7 @@ def _add_to_cart(request, product, quantity: str, pack=None) -> None:
     if new_qty * (pack.contains if pack else 1) > product.current_stock:
         messages.warning(
             request,
-            f"Only {product.current_stock.normalize()} {product.unit} of {product.name} in stock.",
+            f"Only {product.current_stock.normalize():f} {product.unit} of {product.name} in stock.",
         )
     messages.success(request, f"Added {product.name} to cart.")
 
@@ -236,6 +236,11 @@ def pos_checkout(request):
             notes=request.POST.get("notes", ""),
             paid_now=request.POST.get("paid_now", ""),
             paid_now_method=request.POST.get("paid_now_method", Payment.Method.CASH),
+            # Udharo paid now, split by method: paid_now_CASH, paid_now_ESEWA, paid_now_BANK.
+            paid_now_split={
+                method: request.POST[f"paid_now_{method}"]
+                for method in Payment.Method.values if f"paid_now_{method}" in request.POST
+            } or None,
         )
     except (counter.AlreadyBilled, services.DuplicateCheckout) as dup:
         messages.info(request, f"This cart was already billed as #{dup.sale.bill_number}.")

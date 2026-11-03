@@ -45,7 +45,7 @@ class Command(BaseCommand):
             lines = []
             for product in random.sample(products, k=min(len(products), random.randint(1, 3))):
                 product.refresh_from_db()
-                if product.allows_fractional_quantity:
+                if product.unit in ("m", "kg"):
                     qty = Decimal(random.choice(["15.000", "25.500", "35.000"]))
                 else:
                     qty = Decimal(random.randint(1, 5))
