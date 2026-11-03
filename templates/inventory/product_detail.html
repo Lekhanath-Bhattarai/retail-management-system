@@ -33,11 +33,11 @@
         </a>
         {% if perms.inventory.add_product %}
         <a href="{% url 'inventory:product_create' %}?copy={{ product.pk }}" class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            title="A new product filled in from this one: change the size, angle or brand, and the prices">
-            + Add Similar Product
+            title="A new product copied from this one, with its selling units: change the size, angle or brand, and the prices">
+            &#10697; Duplicate
         </a>
         {% endif %}
-        {% if perms.inventory.add_product %}
+        {% if perms.inventory.print_labels %}
         <a href="{% url 'barcodes:labels' %}?ids={{ product.pk }}" class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
             Print Label
         </a>
@@ -85,8 +85,20 @@
             <div>
                 <dt class="text-xs font-semibold uppercase text-slate-500">Barcode</dt>
                 <dd class="mt-1 font-medium text-slate-900">
-                    {% if product.barcode %}{{ product.barcode }}{% else %}— <span class="text-xs text-slate-500">(labels use the SKU)</span>{% endif %}
-                    <div class="bc-barcode">{% barcode_svg product.barcode|default:product.sku %}</div>
+                    {% with code=product.barcode|default:product.sku %}
+                    <div class="bc-barcode">{% barcode_screen code %}<span class="bc-barcode-text">{{ code }}</span></div>
+                    {% endwith %}
+                    <p class="mt-1 text-xs text-slate-500">
+                        {% if product.barcode %}Scan it straight off the screen, or print the label. Fixed: a barcode cannot be changed.
+                        {% else %}No barcode yet: the SKU above scans meanwhile.{% endif %}
+                    </p>
+                    {% if not product.barcode and perms.inventory.generate_barcode %}
+                    <form method="post" action="{% url 'inventory:generate_barcode' product.pk %}" class="mt-2"
+                        onsubmit="return confirm('Give {{ product.name|escapejs }} the shop\'s own barcode? It cannot be changed afterwards. If the box has a maker\'s barcode, use Edit and scan that in instead.');">
+                        {% csrf_token %}
+                        <button type="submit" class="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500">Generate Barcode</button>
+                    </form>
+                    {% endif %}
                 </dd>
             </div>
             <div>

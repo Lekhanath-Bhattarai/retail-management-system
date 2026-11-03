@@ -133,8 +133,10 @@ class ManagerOnlyTests(TestCase):
     def setUp(self):
         self.product = make_product(stock="3", barcode=EAN)
 
-    def test_cashier_cannot_print_labels(self):
-        self.client.force_login(make_user("Cashier"))
+    def test_cashier_prints_labels_but_a_user_without_a_role_cannot(self):
+        self.client.force_login(make_user("Cashier"))  # cashiers print labels since D37
+        self.assertEqual(self.client.get(reverse("barcodes:labels"), {"ids": self.product.pk}).status_code, 200)
+        self.client.force_login(make_user())
         self.assertEqual(self.client.get(reverse("barcodes:labels"), {"ids": self.product.pk}).status_code, 403)
 
     def test_manager_prints_labels(self):

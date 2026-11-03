@@ -129,6 +129,13 @@ dialog.pos-dialog .pos-checkout { margin: 0; border: 0; box-shadow: none; paddin
 .pos-change { margin: 0; padding-bottom: .5rem; font-size: .875rem; color: #334155; }
 
 @media print { .pos-search, .pos-checkout { display: none; } }
+.pos-short { grid-column: 1 / -1; margin-bottom: .5rem; border-color: #f59e0b; background: #fffbeb; color: #92400e; font-size: .8125rem; }
+.pos-short:hover { background: #fef3c7; }
+.pos-short[hidden], .pos-fields[hidden], .pos-credit-sum div[hidden] { display: none; }
+.pos-credit-sum { margin: .5rem 0 0; padding: .5rem .75rem; border-radius: .375rem; background: #fffbeb; }
+.pos-credit-sum div { display: flex; justify-content: space-between; gap: 1rem; padding: .125rem 0; font-size: .8125rem; color: #92400e; }
+.pos-credit-sum dd { margin: 0; font-weight: 700; }
+.pos-credit-total { border-top: 1px solid #fcd34d; margin-top: .25rem; padding-top: .375rem !important; font-size: .9375rem !important; }
 .pos-customer { margin: .375rem 0 0; padding: .375rem .5rem; border-radius: .375rem; background: #f1f5f9; font-size: .8125rem; color: #334155; }
 .pos-customer a { font-weight: 600; color: #2563eb; }
 .pos-customer-due { background: #fef3c7; color: #92400e; }

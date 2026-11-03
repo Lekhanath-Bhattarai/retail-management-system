@@ -131,6 +131,58 @@ def _entries(customer: Customer) -> list[Entry]:
 
 
 @dataclass
+class BillAccount:
+    """The customer's account as it stood when a bill was made (printed on the bill, D40)."""
+
+    paid_now: Decimal  # paid at the counter with the bill
+    paid_now_method: str
+    due_on_bill: Decimal  # what the bill itself left unpaid
+    before: Decimal  # the customer's balance just before this bill
+    after: Decimal  # ... and just after it
+    # Since the bill was made: returned goods' value, payments received, money refunded, due now.
+    returned_since: Decimal = ZERO_MONEY
+    paid_since: Decimal = ZERO_MONEY
+    refunded_since: Decimal = ZERO_MONEY
+    due_now: Decimal = ZERO_MONEY
+
+    @property
+    def show(self) -> bool:
+        return bool(self.before or self.after)
+
+    @property
+    def changed_since(self) -> bool:
+        return bool(self.returned_since or self.paid_since or self.refunded_since)
+
+
+def bill_account(sale: Sale) -> BillAccount | None:
+    """For a bill with a customer: what was paid at the counter, what it left due, and the
+    customer's balance before and after it, from the same running balance as the khata."""
+    if sale.customer_id is None or sale.is_voided:
+        return None
+    payments = list(sale.payments.all())
+    counter = [p for p in payments if p.kind == Payment.Kind.SALE]
+    paid_now = sum((p.amount for p in counter), ZERO_MONEY)
+    later = {kind: sum((p.amount for p in payments if p.kind == kind), ZERO_MONEY)
+             for kind in (Payment.Kind.SETTLEMENT, Payment.Kind.RETURN)}
+    entries = _entries(sale.customer)
+    entry = next((e for e in entries if e.text == "Bill" and e.sales and e.sales[0].pk == sale.pk), None)
+    if entry is None:
+        return None
+    after = entry.balance
+    return BillAccount(
+        paid_now=paid_now,
+        paid_now_method=counter[-1].get_method_display() if counter else "",
+        due_on_bill=sale.total_amount - paid_now,
+        before=after - (entry.debit - entry.credit),
+        after=after,
+        returned_since=sale.amount_returned,
+        paid_since=later[Payment.Kind.SETTLEMENT],
+        refunded_since=-later[Payment.Kind.RETURN],
+        due_now=sale.amount_due,
+    )
+
+
+@dataclass
 class Statement:
     opening: Decimal
     rows: list[Entry]

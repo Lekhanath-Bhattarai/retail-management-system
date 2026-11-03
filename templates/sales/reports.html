@@ -102,6 +102,7 @@
             <p class="mt-2 text-lg font-bold {% if pm.code == 'CREDIT' %}text-amber-800{% else %}text-slate-900{% endif %}">
                 NPR {{ pm.total|floatformat:2 }}
             </p>
+            {% if pm.code == 'CREDIT' %}<p class="text-xs font-semibold text-amber-800">Still due NPR {{ pm.due|floatformat:2 }}</p>{% endif %}
             <span class="mt-2 inline-block text-xs font-medium text-blue-600">Filter bills &rarr;</span>
         </a>
         {% endfor %}
@@ -147,9 +148,12 @@
 
 <!-- Sales at changed prices: the counter may change any rate (D23); every change is listed here. -->
 <div class="mt-6 rounded-lg border border-slate-200 bg-white shadow-sm">
-    <div class="border-b border-slate-200 px-5 py-4">
-        <h2 class="text-base font-semibold text-slate-900">Sold at a Changed Price (last 30 days)</h2>
-        <p class="mt-1 text-xs text-slate-500">Lines where the rate at the counter was not the normal price. Difference = (sold rate &minus; normal rate) &times; quantity.</p>
+    <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-5 py-4">
+        <div>
+            <h2 class="text-base font-semibold text-slate-900">Sold at a Changed Price (last 30 days)</h2>
+            <p class="mt-1 text-xs text-slate-500">Lines where the rate at the counter was not the normal price. Difference = (sold rate &minus; normal rate) &times; quantity.</p>
+        </div>
+        <a href="{% url 'sales:price_changes' %}" class="text-xs font-semibold text-blue-600 hover:underline">Full log, by person and date &rarr;</a>
     </div>
     <div class="overflow-x-auto">
         <table class="min-w-full divide-y divide-slate-200 text-sm">
@@ -176,7 +180,7 @@
                     <td class="whitespace-nowrap px-4 py-3 text-right text-slate-600">{{ item.list_price|floatformat:2 }}</td>
                     <td class="whitespace-nowrap px-4 py-3 text-right font-semibold">{{ item.bill_price|floatformat:2 }}</td>
                     <td class="whitespace-nowrap px-4 py-3 text-right font-bold {% if item.difference < 0 %}text-red-600{% else %}text-emerald-600{% endif %}">{{ item.difference|floatformat:2 }}</td>
-                    <td class="whitespace-nowrap px-4 py-3 text-slate-600">{{ item.sale.cashier.username }}</td>
+                    <td class="whitespace-nowrap px-4 py-3 text-slate-600">{{ item.price_changed_by.username|default:item.sale.cashier.username }}</td>
                 </tr>
                 {% empty %}
                 <tr>

@@ -501,6 +501,70 @@ The owner installs on a Windows laptop first, then the shop PC, with no develope
   new ZIP, same double-click; data and backups untouched.
 - Not tested on Windows from this Mac (no PowerShell here): first run on the test laptop.
 
+### D36 — Roles: Owner group, Super Admin, Users page, Maintenance (2026-11-03)
+Owner asked for a super admin role for the developer, with backup and maintenance, and for
+control over what each user may do. Replaces the "Owner = Django superuser" part of D11.
+- **Cashier, Manager, Owner** are groups (`core/roles.py`, reset on every migrate). Owner =
+  Manager + delete categories + `core.manage_staff` (Users page) + `core.manage_backups`
+  (Backups page: Back Up Now, folders, recovery sheet). The permissions live on `core.Access`,
+  a model without a table.
+- **Super Admin** = superuser: the developer. Everything, plus what only it may do: restore a
+  backup, **Maintenance** (`/maintenance/`: what is installed, database size, the full
+  integrity check on demand, the end of `rms.log`) and the admin panel (`is_staff`).
+- **Users** (`/users/`, `core/staff.py`): add a person (no password typed: they choose it at
+  the first sign-in on the shop PC, D33), change the role, tick **extra permissions** on top of
+  the role (`GRANTABLE`, e.g. returns for one cashier), turn an account off (bills and history
+  stay), **Clear Password** (choose a new one at the next sign-in). An Owner cannot see into,
+  make or change a Super Admin; nobody changes their own account; the last active Super Admin
+  is never demoted. Users, groups and permissions were already audited by `core_audit_row()`.
+- `add_staff --role Owner` now makes an Owner (group), `--role "Super Admin"` a superuser. The
+  installer takes `-Developer <name>` to add a Super Admin on a first install.
+- **Existing installs**: an owner made before this is still a superuser, i.e. Super Admin. To
+  give them the Owner role, the developer signs in as Super Admin and sets it on the Users page.
+
+### D37 — Shop barcodes, made by the cashier; a scannable barcode on screen (2026-11-03)
+- **Generate Barcode** on the page of a product without a barcode (`inventory.generate_barcode`,
+  Cashier and up): EAN-13 `20` + the product's fixed id in 10 digits + check digit
+  (`services.shop_barcode`). GS1 prefixes 20–29 are for in-store use only, so a maker's barcode
+  never clashes; the id never changes, so the number is unique and needs no counter. Fixed once
+  made (D28), checked by `code_owner` and the codes trigger, audited.
+- **Printing labels**: now `inventory.print_labels`, Cashier and up (was Manager).
+- **Product page barcode**: drawn at 2 px per bar module and 80 px tall (`{% barcode_screen %}`),
+  never stretched, white quiet zone, the digits underneath; it was squeezed into 220 px, so bars
+  fell on fractions of a pixel and phones and scanners read it badly off the monitor.
+
+### D38 — Duplicate a product (2026-11-03)
+*+ Add Similar Product* (D30) is now **Duplicate** on every product page: the add form filled
+from the product (also vendor code), name + " (copy)" (" (copy 2)" … if taken, so the one-name
+rule of D30 still holds), and on save the product's **selling units** (box, carton…) are copied,
+their prices scaled to the new selling price. SKU, barcode and stock start empty.
+
+### D39 — Price changes: the bill shows the rate, the log shows the change (2026-11-03)
+The POS always starts at the normal price (D23). Whoever types another rate is recorded:
+`CounterCartLine.price_set_by` while in the cart, then `SaleLineItem.price_changed_by` on the
+bill (nullable, no default: older rows keep their hash, D8); back at the normal price, nobody.
+The bill (printed and on screen) shows only the rate charged; the "normal" hint is gone.
+**Price Changes** (`/reports/price-changes/`, `sales.view_reports`): every changed line, date
+range, person and product filters, below/above-normal totals; Reports links to it and its "By"
+column now shows who changed the rate (older bills: the cashier).
+
+### D40 — Udharo part paid at the counter; the account on the bill (2026-11-03)
+"Bill 500, pays 300, 200 udharo" in one step:
+- **Checkout**: Credit shows *Paid now* and *Paid by* (Cash/eSewa/Bank), due on this bill, and
+  for a known phone the udharo before and after this bill. Cash received short of the total
+  offers *Rest as udharo*. `services.checkout(paid_now=, paid_now_method=)` writes a SALE
+  payment on the credit bill; paid in full it is simply a bill paid by that method.
+- **Database**: sales 0007 drops only the rule "credit bill has a counter payment" from
+  `sales_sale_problems()`; the counter payment must still be written with the bill and the
+  payments stay within 0..total less returns. Returns, voids and the khata already worked on
+  amounts paid, so a part-paid bill refunds and settles like any other.
+- **Bill**: Paid now (method), Due on this bill; *Returned since / Paid since / Due now* when
+  something happened later; and a box *Customer account (udharo)*: before this bill, this bill,
+  total due, from the khata's own running balance (`customers.bill_account`), so the paper and
+  the statement always agree. Also shown for a cash bill of a customer who owes.
+- **Receive Payment** on a bill now takes an amount (empty = all due); customer and sales
+  lists say "Part paid"; Reports shows what is still due on credit bills.
+
 ## Requirements status
 
 **Confirmed:** Inventory management is needed (owner's original request).
@@ -525,5 +589,5 @@ Each product records its PDF page (`SOURCE_PAGE`); `manage.py price_list_workboo
 an Index, a sheet per PDF page and All Products (links open the PDF, no images), kept with it in `C:\RMS\documents\price-lists`), PostgreSQL as a Windows service (only needed for several counter PCs).
 
 **Needs a screen change (not done, screens frozen):** hide cost/profit from cashiers
-on product and dashboard pages; void reason input; partial settlement amount;
-instant in-place editing of product fields.
+on product and dashboard pages; void reason input; instant in-place editing of product
+fields. (Partial settlement amount: done, D40.)

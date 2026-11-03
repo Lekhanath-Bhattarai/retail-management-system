@@ -104,6 +104,40 @@ def auto_sku(name: str, name_part: str = "") -> str:
             return sku
 
 
+SHOP_BARCODE_PREFIX = "20"  # GS1 20-29: restricted to in-store use, never on a maker's product
+
+
+def ean13_check_digit(first12: str) -> str:
+    total = sum(int(d) for d in first12[0::2]) + 3 * sum(int(d) for d in first12[1::2])
+    return str((10 - total % 10) % 10)
+
+
+def shop_barcode(product: Product) -> str:
+    """The shop's own EAN-13 for a product: 20 + its fixed id in 10 digits + check digit (D37)."""
+    first12 = f"{SHOP_BARCODE_PREFIX}{product.pk:010d}"
+    return first12 + ean13_check_digit(first12)
+
+
+def generate_barcode(product: Product, *, generated_by=None) -> Product:
+    """
+    Give an item without a barcode the shop's own, so it can be labelled and scanned
+    (D37). Like any barcode it is fixed once filled in (D28); audited like every
+    product change.
+    """
+    with ledger_transaction():
+        set_audit_user(getattr(generated_by, "pk", None))
+        locked = Product.objects.select_for_update().get(pk=product.pk)
+        if locked.barcode:
+            raise ValidationError(f"{locked.name} already has the barcode {locked.barcode}.")
+        code = shop_barcode(locked)
+        if (owner := code_owner(code, exclude=locked)) is not None:
+            raise ValidationError(f"The code {code} is already the {owner[1]} of {owner[0].name}.")
+        locked.barcode = code
+        locked.save(update_fields=["barcode", "updated_at"])
+    product.barcode = locked.barcode
+    return product
+
+
 def validate_quantity_for_unit(product: Product, quantity: Decimal) -> None:
     if not product.allows_fractional_quantity and not is_whole(quantity):
         raise ValidationError(
@@ -193,13 +227,25 @@ def record_movement(
     return movement
 
 
+def copy_name(name: str) -> str:
+    """'Tee 110mm' -> 'Tee 110mm (copy)', 'Tee 110mm (copy)' -> 'Tee 110mm (copy 2)', ... (D38)."""
+    base = re.sub(r"\s*\(copy(?: \d+)?\)$", "", name).strip()
+    taken = {n.lower() for n in Product.objects.filter(name__istartswith=base).values_list("name", flat=True)}
+    candidate, number = f"{base} (copy)", 2
+    while candidate.lower() in taken:
+        candidate, number = f"{base} (copy {number})", number + 1
+    return candidate
+
+
 def create_product(
-    product: Product, *, opening_stock: Decimal = ZERO_QTY, created_by=None, sku_name: str = ""
+    product: Product, *, opening_stock: Decimal = ZERO_QTY, created_by=None, sku_name: str = "",
+    units_from: Product | None = None,
 ) -> Product:
     """
     Save a new product and, if given, its opening stock as the first ledger row.
     Without a SKU it gets one: `sku_name` (or the first word of its name) plus a
-    running number. The SKU is fixed from then on (D28).
+    running number. The SKU is fixed from then on (D28). `units_from`: a duplicated
+    product's selling units (box, carton...) are copied, scaled to the new price (D38).
     """
     if opening_stock and opening_stock > ZERO_QTY:
         validate_quantity_for_unit(product, opening_stock)
@@ -208,6 +254,16 @@ def create_product(
         if not (product.sku or "").strip():
             product.sku = auto_sku(product.name, sku_name)
         product.save()
+        if units_from is not None and units_from.pk != product.pk:
+            for pack in units_from.packs.filter(is_active=True).order_by("pk"):
+                if pack.name.lower() == product.unit.lower() or (
+                    not product.allows_fractional_quantity and not is_whole(pack.contains)
+                ):
+                    continue  # the copy's own unit now, or it is counted in whole units
+                price = pack.selling_price
+                if units_from.selling_price and product.selling_price != units_from.selling_price:
+                    price = (price * product.selling_price / units_from.selling_price).quantize(MONEY_PLACES, ROUND_HALF_UP)
+                ProductPack.objects.create(product=product, name=pack.name, contains=pack.contains, selling_price=price)
         if opening_stock and opening_stock > ZERO_QTY:
             insert_movement(
                 product=lock_products([product.pk])[product.pk],

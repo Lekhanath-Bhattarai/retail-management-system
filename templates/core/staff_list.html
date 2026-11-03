@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+
+{% block title %}Users — {{ shop_name }}{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+    <h1 class="text-2xl font-bold text-slate-900">Users</h1>
+    <p class="text-sm text-slate-600">Who can sign in, and what each person may do. Every change is recorded with who made it.</p>
+</div>
+
+<div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+    <div class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 class="mb-4 text-base font-semibold text-slate-900">Add a Person</h2>
+        <form method="post" class="space-y-4">
+            {% csrf_token %}
+            <div>
+                <label class="block text-sm font-medium text-slate-700" for="username">Username *</label>
+                <input id="username" type="text" name="username" value="{{ typed.username }}" maxlength="150" required autocomplete="off"
+                    placeholder="e.g. ram" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-slate-700" for="full_name">Full name</label>
+                <input id="full_name" type="text" name="full_name" value="{{ typed.full_name }}" maxlength="150"
+                    class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-slate-700" for="role">Role *</label>
+                <select id="role" name="role" class="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+                    {% for role in roles %}<option value="{{ role }}"{% if typed.role == role or not typed.role and role == "Cashier" %} selected{% endif %}>{{ role }}</option>{% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500">
+                Add Person
+            </button>
+            <p class="text-xs text-slate-500">No password is typed here. On the shop computer the person types their username, leaves the password empty and chooses their own.</p>
+        </form>
+        <div class="mt-6 border-t border-slate-200 pt-4">
+            <h3 class="text-xs font-semibold uppercase text-slate-500">Roles</h3>
+            <dl class="mt-2 space-y-2 text-xs text-slate-600">
+                {% for role in roles %}<div><dt class="font-semibold text-slate-900">{{ role }}</dt><dd>{% for key, text in role_help.items %}{% if key == role %}{{ text }}{% endif %}{% endfor %}</dd></div>{% endfor %}
+            </dl>
+        </div>
+    </div>
+
+    <div class="rounded-lg border border-slate-200 bg-white shadow-sm lg:col-span-2">
+        <div class="border-b border-slate-200 px-5 py-4">
+            <h2 class="text-base font-semibold text-slate-900">People</h2>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-sm">
+                <thead class="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-600">
+                    <tr>
+                        <th class="px-4 py-3">Username</th>
+                        <th class="px-4 py-3">Role</th>
+                        <th class="px-4 py-3">Extra permissions</th>
+                        <th class="px-4 py-3">Last sign-in</th>
+                        <th class="px-4 py-3">Status</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200">
+                    {% for row in rows %}
+                    <tr class="hover:bg-slate-50">
+                        <td class="px-4 py-3">
+                            {% if row.can_manage %}<a href="{% url 'staff_detail' row.person.pk %}" class="font-semibold text-blue-600 hover:underline">{{ row.person.username }}</a>
+                            {% else %}<span class="font-semibold text-slate-900">{{ row.person.username }}</span>{% if row.person.pk == user.pk %} <span class="text-xs text-slate-500">(you)</span>{% endif %}{% endif %}
+                            {% if row.person.get_full_name %}<div class="text-xs text-slate-500">{{ row.person.get_full_name }}</div>{% endif %}
+                        </td>
+                        <td class="px-4 py-3 font-medium text-slate-900">{{ row.role }}</td>
+                        <td class="px-4 py-3 text-xs text-slate-600">{{ row.extra|join:", "|default:"—" }}</td>
+                        <td class="whitespace-nowrap px-4 py-3 text-xs text-slate-500">{{ row.person.last_login|date:"Y-m-d H:i"|default:"never" }}</td>
+                        <td class="whitespace-nowrap px-4 py-3">
+                            {% if not row.person.is_active %}<span class="inline-flex rounded-full bg-slate-200 px-2.5 py-0.5 text-xs font-semibold text-slate-700">Off</span>
+                            {% elif row.waiting %}<span class="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">Password not chosen yet</span>
+                            {% else %}<span class="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">Active</span>{% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

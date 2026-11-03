@@ -32,8 +32,12 @@ def bar_pattern(value):
         return None
 
 
-def barcode_svg(value):
-    """Inline SVG barcode (a str), or None. Width follows the label; bars stay sharp when printed."""
+def barcode_svg(value, module_px=None, height_px=None):
+    """Inline SVG barcode (a str), or None. Width follows the label; bars stay sharp when printed.
+
+    With module_px the barcode has a fixed size instead: every bar a whole number of screen
+    pixels, so a scanner or phone camera reads it straight off the monitor.
+    """
     pattern = bar_pattern(value)
     if not pattern:
         return None
@@ -48,8 +52,9 @@ def barcode_svg(value):
         else:
             x += 1
     width = len(pattern) + 2 * QUIET_ZONE
+    size = f'width="{width * module_px}" height="{height_px}" ' if module_px and height_px else ""
     return (
-        f'<svg class="barcode" viewBox="0 0 {width} 1" preserveAspectRatio="none" '
+        f'<svg class="barcode" {size}viewBox="0 0 {width} 1" preserveAspectRatio="none" '
         f'shape-rendering="crispEdges" role="img" aria-label="Barcode {escape(value)}">'
         f'<rect width="{width}" height="1" fill="#fff"/><g fill="#000">{"".join(bars)}</g></svg>'
     )

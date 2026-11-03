@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import include, path
 
-from core import accounts, backup_views
+from core import accounts, backup_views, maintenance_views, staff_views
 from core import views as core_views
 
 urlpatterns = [
@@ -30,6 +30,10 @@ urlpatterns = [
     path("backups/restore/check/", backup_views.restore_check, name="backup_restore_check"),
     path("backups/restore/confirm/", backup_views.restore_confirm, name="backup_restore_confirm"),
     path("backups/restore/cancel/", backup_views.restore_discard, name="backup_restore_discard"),
+    path("users/", staff_views.staff_list, name="staff_list"),
+    path("users/<int:pk>/", staff_views.staff_detail, name="staff_detail"),
+    path("users/<int:pk>/clear-password/", staff_views.staff_reset_password, name="staff_reset_password"),
+    path("maintenance/", maintenance_views.maintenance, name="maintenance"),
     path("barcodes/", include("barcodes.urls")),
     path("", include("inventory.urls")),
     path("", include("sales.urls")),

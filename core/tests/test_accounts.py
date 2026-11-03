@@ -25,7 +25,8 @@ class FirstSignInTests(TestCase):
 
     def test_accounts_are_made_without_a_password(self):
         owner = self.User.objects.get(username="samrachana")
-        self.assertTrue(owner.is_superuser)
+        self.assertFalse(owner.is_superuser)  # an Owner, not the developer's Super Admin (D36)
+        self.assertEqual([g.name for g in owner.groups.all()], ["Owner"])
         self.assertFalse(owner.has_usable_password())
         cashier = self.User.objects.get(username="cashier")
         self.assertFalse(cashier.is_superuser)

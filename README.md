@@ -68,8 +68,10 @@ D7–D12 in [PROJECT_NOTES.md](PROJECT_NOTES.md).
    Running it again adds nothing twice. The data is in
    `inventory/management/commands/_price_list_data.py`.
 
-5. Staff accounts: create users in the admin panel and put each in the
-   **Cashier** or **Manager** group. The owner is the superuser.
+5. Staff accounts: on the **Users** page (Owner or Super Admin), or
+   `manage.py add_staff <name> --role Cashier|Manager|Owner|"Super Admin"`. Owner = all shop
+   work and the Users page; Super Admin (the superuser made in step 4) = the developer, also
+   restore, Maintenance and the admin panel (D36).
 
 To start over on a dev machine: `scripts/dev/reset_dev_db.ps1`.
 

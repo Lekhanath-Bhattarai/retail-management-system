@@ -118,6 +118,7 @@
   var method = function () { var c = field("[name=payment_method]:checked"); return c ? c.value : "CASH"; };
   var discountInput = field("[data-discount]"), percentInput = field("[data-discount-percent]");
   var errorBox = field("[data-checkout-error]");
+  var customerDue = null;  // the known customer's udharo before this bill (from the phone lookup)
 
   function updateTotals() {
     if (!checkoutForm) return;
@@ -131,10 +132,27 @@
     field("[name=customer_phone]").required = credit;
     field("[data-cash-box]").hidden = method() !== "CASH";
     var received = parseFloat(field("[data-cash-received]").value);
-    var change = field("[data-change]");
+    var change = field("[data-change]"), short = field("[data-make-credit]");
+    short.hidden = true;
     if (isNaN(received)) change.textContent = "—";
     else if (received >= total) change.textContent = money(received - total);
-    else change.textContent = money(total - received) + " short";
+    else {
+      change.textContent = money(total - received) + " short";
+      short.textContent = "Rest as udharo: " + money(total - received) + " on the customer's account";
+      short.hidden = false;
+    }
+    // Udharo (D40): what is paid now, what stays due, and the customer's account after this bill.
+    field("[data-credit-box]").hidden = !credit;
+    var paidNow = Math.min(Math.max(parseFloat(field("[data-paid-now]").value) || 0, 0), total);
+    var due = Math.round((total - paidNow) * 100) / 100;
+    field("[data-show-due]").textContent = money(due);
+    var known = customerDue !== null;
+    field("[data-previous-row]").hidden = !known;
+    field("[data-after-row]").hidden = !known;
+    if (known) {
+      field("[data-show-previous]").textContent = money(customerDue);
+      field("[data-show-after]").textContent = money(customerDue + due);
+    }
   }
 
   function openCheckout() {
@@ -178,14 +196,26 @@
       updateTotals();
     });
     checkoutForm.addEventListener("change", function () { errorBox.hidden = true; updateTotals(); });
+    // Cash short: the rest goes on the customer's udharo, the cash taken is "paid now".
+    field("[data-make-credit]").addEventListener("click", function () {
+      var received = parseFloat(field("[data-cash-received]").value) || 0;
+      field("[name=payment_method][value=CREDIT]").checked = true;
+      field("[data-paid-now]").value = received.toFixed(2);
+      field("[data-paid-now-method]").value = "CASH";
+      updateTotals();
+      var phone = field("[name=customer_phone]");
+      if (!phone.value.trim()) phone.focus();
+    });
     checkoutForm.addEventListener("submit", function (event) {
       var sub = subtotal(), discount = parseFloat(discountInput.value) || 0;
       var total = sub - discount, problem = "";
       var received = parseFloat(field("[data-cash-received]").value);
+      var paidNow = parseFloat(field("[data-paid-now]").value) || 0;
       if (!field("[name=customer_name]").value.trim()) problem = "Enter the customer's name (or keep Walk-in Customer).";
       else if (method() === "CREDIT" && !field("[name=customer_phone]").value.trim()) problem = "A credit (udharo) bill needs the customer's phone number.";
       else if (discount < 0 || discount > sub) problem = "The discount must be between 0 and the subtotal (" + money(sub) + ").";
-      else if (method() === "CASH" && !isNaN(received) && received < total) problem = "Cash received is " + money(total - received) + " less than the total.";
+      else if (method() === "CASH" && !isNaN(received) && received < total) problem = "Cash received is " + money(total - received) + " less than the total. Take the rest, or press “Rest as udharo”.";
+      else if (method() === "CREDIT" && (paidNow < 0 || paidNow > total)) problem = "Paid now must be between 0 and the total (" + money(total) + ").";
       if (problem) {
         event.preventDefault();
         errorBox.textContent = problem;
@@ -202,6 +232,8 @@
     var customerHint = field("[data-customer-hint]"), lookedUp = "", lookupTimer = null;
     function showCustomer(found) {
       customerHint.textContent = "";
+      customerDue = found.found ? parseFloat(found.due) || 0 : null;
+      updateTotals();
       if (!found.found) { customerHint.hidden = true; return; }
       var due = parseFloat(found.due) || 0;
       var link = document.createElement("a");

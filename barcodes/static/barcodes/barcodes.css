@@ -17,8 +17,14 @@
   --bc-surface: #fff;
 }
 
-/* Barcode drawn on the product page ({% barcode_svg %}). */
-.bc-barcode svg { display: block; width: 220px; height: 56px; margin-top: .5rem; }
+/* Barcode drawn on the product page ({% barcode_screen %}): its own pixel size, never
+   stretched, so every bar stays a whole number of screen pixels and scans off the monitor.
+   White all round (the quiet zone) and the code in digits underneath, like on a box. */
+.bc-barcode { display: inline-block; max-width: 100%; overflow-x: auto; margin-top: .5rem; padding: 8px 0 6px;
+  background: #fff; border: 1px solid #e2e8f0; border-radius: .375rem; text-align: center; }
+.bc-barcode svg { display: block; max-width: none; margin: 0 auto; }
+.bc-barcode-text { display: block; margin-top: 4px; font: 600 14px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: .18em; color: #0f172a; }
 
 .bc-btn { display: inline-flex; align-items: center; gap: .35rem; font: inherit; font-size: .875rem; line-height: 1.25rem;
   font-weight: 500; padding: .5rem .75rem; border: 1px solid var(--bc-border); border-radius: .375rem;

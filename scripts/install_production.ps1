@@ -17,7 +17,7 @@
 #
 # First run: also the database (data checksums, random passwords), all products
 # from the price lists, the owner and cashier accounts (each chooses a password
-# at the first sign-in, D33), the desktop shortcut. Later runs (a newer download):
+# at the first sign-in, D33; with -Developer also a Super Admin account, D36), the desktop shortcut. Later runs (a newer download):
 # update the code and packages only. The database and backups are never touched;
 # new migrations run the next time the app opens. See D15 and D35.
 
@@ -28,6 +28,7 @@ param(
     [int] $AppPort = 80,  # phones get an address without a number; the app falls back to 8765 if 80 is taken
     [string] $Owner = "samrachana",
     [string] $Cashier = "cashier",
+    [string] $Developer = "",  # first install: also a Super Admin account for the developer (D36), e.g. -Developer aash
     [switch] $NoShortcut,
     [switch] $AllowUncommitted  # from a git checkout: ship edits that are not committed (normally refused)
 )
@@ -301,6 +302,9 @@ if ($firstInstall) {
             Step "Accounts"
             Native "add_staff owner" { & $python manage.py add_staff $Owner --role Owner --skip-existing }
             Native "add_staff cashier" { & $python manage.py add_staff $Cashier --role Cashier --skip-existing }
+            if ($Developer) {
+                Native "add_staff developer" { & $python manage.py add_staff $Developer --role "Super Admin" --skip-existing }
+            }
             Native "verify_integrity" { & $python manage.py verify_integrity }
         } finally {
             Pop-Location

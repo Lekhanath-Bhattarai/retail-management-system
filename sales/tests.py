@@ -239,9 +239,9 @@ class SalesViewTests(TestCase):
         sale = sell(self.cashier, self.product, payment_method="CREDIT", customer_phone="9800000000")
         self.client.force_login(self.cashier)
         url = reverse("sales:sale_detail", args=[sale.pk])
-        self.assertContains(self.client.get(url), "Settle Credit Due")
+        self.assertContains(self.client.get(url), "Receive Payment")
         self.client.post(reverse("sales:sale_settle_credit", args=[sale.pk]), {"payment_method": "BANK"})
-        self.assertNotContains(self.client.get(url), "Settle Credit Due")
+        self.assertNotContains(self.client.get(url), "Receive Payment")
 
     def test_list_filter_and_reports(self):
         sell(self.cashier, self.product, "1")
@@ -437,7 +437,7 @@ class CartAdjustmentTests(TestCase):
         self.assertEqual((item.description, item.sold_unit, item.line_total), ("Red, cut in 2 pieces", None, Decimal("480.00")))
         bill = self.client.get(response["Location"])
         self.assertContains(bill, "Red, cut in 2 pieces")
-        self.assertContains(bill, "normal 42.00")
+        self.assertNotContains(bill, "3,780.00")  # the bill shows the rate charged; the change is in the log (D39)
         self.client.force_login(self.manager)
         changed = self.client.get(reverse("sales:sales_report")).context["changed_prices"]
         self.assertEqual([(i.pk, i.difference) for i in changed], [(item.pk, Decimal("-24.00"))])
@@ -1027,11 +1027,11 @@ class ChalanTests(TestCase):
 
     def test_credit_shows_amount_due_and_void_is_marked(self):
         credit = sell(self.cashier, self.product, "2", payment_method="CREDIT", customer_phone="9800000000")
-        self.assertContains(self.chalan(credit), "Due (udharo)")
+        self.assertContains(self.chalan(credit), "Due on this bill")
         services.void_sale(sale=credit, voided_by=self.manager)
         page = self.chalan(credit)
         self.assertContains(page, '<div class="ch-void-mark" aria-hidden="true">VOID</div>', html=False)
-        self.assertNotContains(page, "Due (udharo)")
+        self.assertNotContains(page, "Due on this bill")
 
     def test_amount_in_words_uses_lakh_and_crore(self):
         self.assertEqual(amount_in_words(Decimal("0")), "Rupees Zero Only")

@@ -4,6 +4,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
@@ -233,6 +234,8 @@ def pos_checkout(request):
             customer_phone=request.POST.get("customer_phone", ""),
             customer_address=request.POST.get("customer_address", ""),
             notes=request.POST.get("notes", ""),
+            paid_now=request.POST.get("paid_now", ""),
+            paid_now_method=request.POST.get("paid_now_method", Payment.Method.CASH),
         )
     except (counter.AlreadyBilled, services.DuplicateCheckout) as dup:
         messages.info(request, f"This cart was already billed as #{dup.sale.bill_number}.")
@@ -306,6 +309,7 @@ def sale_detail(request, pk):
         "copies": ["Customer Copy", "Shop Copy"],
         "print_now": request.GET.get("print") == "1",
         "returns": sale.returns.all(),
+        "account": customers.bill_account(sale),
     }
     return render(request, "sales/sale_detail.html", context)
 
@@ -408,6 +412,7 @@ def sale_settle_credit(request, pk):
             sale=sale,
             received_by=request.user,
             method=request.POST.get("payment_method", ""),
+            amount=request.POST.get("amount", "").strip() or None,  # empty: everything due
         )
     except ValidationError as exc:
         _error_messages(request, exc)
@@ -415,9 +420,11 @@ def sale_settle_credit(request, pk):
         logger.exception("Settlement refused by database")
         messages.error(request, f"The database refused this payment, nothing was saved: {str(exc).splitlines()[0]}")
     else:
+        due = sale.amount_due
         messages.success(
             request,
-            f"Credit Bill #{sale.bill_number} marked as paid via {payment.get_method_display()}.",
+            f"NPR {payment.amount} received for Bill #{sale.bill_number} via {payment.get_method_display()}. "
+            + (f"Still due: NPR {due}." if due > 0 else "The bill is fully paid."),
         )
     return redirect("sales:sale_detail", pk=sale.pk)
 
@@ -511,6 +518,63 @@ def pos_customer(request):
     })
 
 
+def changed_price_lines():
+    """
+    Bill lines sold at another rate than the normal price (D23, D39), newest first, on
+    bills that were not voided. Bills from before D23 have no list_price and are left out.
+    """
+    return (
+        SaleLineItem.objects.filter(sale__void__isnull=True, list_price__isnull=False)
+        .exclude(sold_unit__isnull=True, unit_selling_price=F("list_price"))
+        .exclude(sold_unit__isnull=False, sold_unit_price=F("list_price"))
+        .select_related("sale__cashier", "product", "price_changed_by")
+        .order_by("-created_at", "-id")
+    )
+
+
+@login_required
+@permission_required("sales.view_reports")
+def price_changes(request):
+    """Every rate changed at the counter: who, when, which bill, from what to what (D39)."""
+    lines = changed_price_lines()
+    start, end = _date(request.GET.get("from", "")), _date(request.GET.get("to", ""))
+    if start:
+        lines = lines.filter(sale__created_at__date__gte=start)
+    if end:
+        lines = lines.filter(sale__created_at__date__lte=end)
+    person = request.GET.get("by", "")
+    if person.isdigit():
+        # Who typed the rate; bills from before D39 only know the cashier.
+        lines = lines.filter(Q(price_changed_by_id=person) | Q(price_changed_by__isnull=True, sale__cashier_id=person))
+    q = clean_query(request.GET.get("q", ""))
+    for word in q.split():
+        lines = lines.filter(Q(sale__bill_number__icontains=word) | word_match(word, "product__"))
+
+    totals = {"lower": ZERO_MONEY, "higher": ZERO_MONEY}
+    for item in lines.select_related(None).only(
+        "quantity", "unit_selling_price", "list_price", "sold_unit", "sold_quantity", "sold_unit_price"
+    ):
+        difference = (item.bill_price - item.list_price) * item.bill_quantity
+        totals["lower" if difference < 0 else "higher"] += difference
+    page_obj = Paginator(lines, 50).get_page(request.GET.get("page"))
+    for item in page_obj:
+        item.difference = (item.bill_price - item.list_price) * item.bill_quantity
+        item.changed_by = item.price_changed_by or item.sale.cashier
+    people = (
+        get_user_model().objects.filter(
+            Q(pk__in=SaleLineItem.objects.filter(price_changed_by__isnull=False).values("price_changed_by"))
+            | Q(pk__in=Sale.objects.values("cashier"))
+        ).order_by("username")
+    )
+    return render(request, "sales/price_changes.html", {
+        "page_obj": page_obj,
+        "totals": totals,
+        "people": people,
+        "filters": {"from": request.GET.get("from", ""), "to": request.GET.get("to", ""), "by": person, "q": q},
+        "filters_query": urlencode({k: v for k, v in request.GET.items() if k in ("from", "to", "by", "q")}),
+    })
+
+
 def _calculate_period_metrics(sales_qs):
     """
     Figures for the bills in sales_qs, less what came back on them (D31): returned
@@ -566,7 +630,12 @@ def sales_report(request):
     status = (
         all_sales.with_payment_status()
         .values("current_payment_method")
-        .annotate(total=Coalesce(Sum("total_amount"), ZERO_MONEY), count=Count("id"))
+        .annotate(
+            total=Coalesce(Sum("total_amount"), ZERO_MONEY),
+            count=Count("id"),
+            # Credit bills may be part paid (D40): what is still owed on them.
+            due=Coalesce(Sum(F("total_amount") - F("amount_returned") - F("amount_paid")), ZERO_MONEY),
+        )
     )
     by_method = {row["current_payment_method"]: row for row in status}
     payment_summary = [
@@ -575,6 +644,7 @@ def sales_report(request):
             "label": label,
             "total": by_method.get(code, {}).get("total", ZERO_MONEY),
             "count": by_method.get(code, {}).get("count", 0),
+            "due": by_method.get(code, {}).get("due", ZERO_MONEY),
         }
         for code, label in Sale.PaymentMethod.choices
     ]
@@ -601,19 +671,9 @@ def sales_report(request):
     for item in top_products:
         item["profit"] = item["total_revenue"] - item["total_cost"]
 
-    # Lines sold at another price than the normal one (D23), last 30 days. Bills from
-    # before D23 have no list_price and are not shown.
-    changed_prices = [
-        item for item in (
-            SaleLineItem.objects.filter(
-                sale__void__isnull=True, sale__created_at__gte=thirty_days_ago, list_price__isnull=False
-            )
-            .exclude(sold_unit__isnull=True, unit_selling_price=F("list_price"))
-            .exclude(sold_unit__isnull=False, sold_unit_price=F("list_price"))
-            .select_related("sale__cashier", "product")
-            .order_by("-created_at", "-id")[:100]
-        )
-    ]
+    # Lines sold at another price than the normal one (D23), last 30 days; all of them
+    # on the Price Changes page (D39).
+    changed_prices = list(changed_price_lines().filter(sale__created_at__gte=thirty_days_ago)[:100])
     for item in changed_prices:
         item.difference = (item.bill_price - item.list_price) * item.bill_quantity
 

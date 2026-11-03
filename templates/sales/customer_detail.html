@@ -95,6 +95,8 @@
                 <td class="whitespace-nowrap px-4 py-3 text-xs font-medium">
                     {% if sale.is_voided %}
                     <span class="inline-flex rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-800">VOIDED</span>
+                    {% elif sale.amount_due > 0 and sale.amount_paid > 0 %}
+                    <span class="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-800">Part paid · Udharo</span>
                     {% elif sale.amount_due > 0 %}
                     <span class="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-800">Udharo</span>
                     {% else %}

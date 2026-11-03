@@ -578,11 +578,11 @@ class AddAnotherSizeTests(TestCase):
     def test_form_is_filled_from_the_product(self):
         self.client.force_login(self.manager)
         response = self.client.get(reverse("inventory:product_create"), {"copy": self.source.pk})
-        self.assertContains(response, "Add Similar Product")
+        self.assertContains(response, "Duplicate Product")  # D38
         form = response.context["form"]
         self.assertEqual(
             (form.initial["name"], form.initial["sku_name"], form.initial["brand"], form.initial["selling_price"]),
-            ("Rijalco Single Tee 110 mm", "RIJALCO", "Rijalco", Decimal("648.00")),
+            ("Rijalco Single Tee 110 mm (copy)", "RIJALCO", "Rijalco", Decimal("648.00")),
         )
         self.assertNotIn("barcode", form.initial)
 

@@ -181,7 +181,9 @@
         The current data is never deleted: it is kept aside under another name.
     </p>
 
-    {% if not local %}
+    {% if not user.is_superuser %}
+    <p class="mt-4 text-sm font-medium text-amber-800">A restore is done by the Super Admin (the developer). Call them; the backups above are safe meanwhile.</p>
+    {% elif not local %}
     <p class="mt-4 text-sm font-medium text-amber-800">A restore can only be done on the shop computer itself.</p>
     {% elif checked %}
     <div class="mt-4 rounded-md border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-900">

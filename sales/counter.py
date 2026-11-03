@@ -173,7 +173,12 @@ def update_line(line_id: int, *, user, quantity=None, unit=None, unit_name="", u
         if quantity is not None:
             line.quantity = parse_quantity(quantity)
         if price is not None and str(price).strip() != "":
-            line.unit_price = parse_money(price, label="Price")
+            new_price = parse_money(price, label="Price")
+            if new_price != line.unit_price:
+                line.unit_price = new_price
+                line.price_set_by = user  # whoever typed the rate last (D39)
+        if abs(line.unit_price - normal_price(product, line.unit_name, line.unit_contains)) < Decimal("0.01"):
+            line.price_set_by = None  # back at the normal price
         if description is not None:
             line.description = " ".join(description.split())[:200]
         _check_quantity(product, line.quantity, line.unit_contains)
@@ -222,6 +227,7 @@ def checkout(*, cashier, **bill) -> Sale:
             services.CartLine(
                 product_id=line.product_id, quantity=line.quantity, unit_price=line.unit_price,
                 unit_name=line.unit_name, unit_contains=line.unit_contains, description=line.description,
+                price_set_by_id=line.price_set_by_id,
             )
             for line in cart.lines.all()
         ]

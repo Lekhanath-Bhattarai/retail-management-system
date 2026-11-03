@@ -9,7 +9,7 @@
         <p class="text-sm text-slate-600">Showing {{ total_matching }} matching product{{ total_matching|pluralize }}.</p>
     </div>
     <div class="flex gap-2">
-        {% if perms.inventory.add_product and page_obj.object_list %}
+        {% if perms.inventory.print_labels and page_obj.object_list %}
         <a href="{% url 'barcodes:labels' %}?ids={% for p in page_obj %}{{ p.pk }}{% if not forloop.last %},{% endif %}{% endfor %}"
             class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
             Print Labels
