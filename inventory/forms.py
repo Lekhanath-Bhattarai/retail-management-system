@@ -57,9 +57,9 @@ class ProductForm(forms.ModelForm):
     sku_name = forms.CharField(
         max_length=40,
         required=False,
-        label="SKU name (optional)",
+        label="System code name (optional)",
         help_text="e.g. RIJALCO. Empty = first word of the product name. A running number is added "
-                  "(RIJALCO-1021) and never used twice. The SKU cannot be changed later.",
+                  "(RIJALCO-1021) and never used twice. The system code cannot be changed later.",
         widget=forms.TextInput(attrs={"class": INPUT_CLASSES, "placeholder": "e.g. RIJALCO", "autocomplete": "off"}),
     )
 

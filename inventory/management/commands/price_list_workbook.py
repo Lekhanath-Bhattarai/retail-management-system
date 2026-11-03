@@ -66,7 +66,7 @@ SHEET_PREFIX = {data.RIJALCO_PDF: "Page", data.BERGER_PDF: "Berger", data.BERGER
                 data.EVOKE_PDF: "Evoke Ranges"}
 PAGE_COLUMNS = [
     ("#", 5), ("Product", 42), ("Size", 26), ("Price (Rs)", 11), ("Pack unit", 9), ("Pack qty", 9),
-    ("Pack price (Rs)", 13), ("Name in the shop system", 52), ("SKU", 15), ("Category", 18), ("In the system", 22),
+    ("Pack price (Rs)", 13), ("Name in the shop system", 52), ("System code", 15), ("Category", 18), ("In the system", 22),
 ]
 
 
@@ -115,7 +115,7 @@ def link(cell, target, text):
 class Command(BaseCommand):
     help = (
         "Writes Price_List_Sources.xlsx: for every page of the price-list PDFs the products typed from it, "
-        "with their name and SKU in the shop system. Keep it in the folder with the PDFs; its links open them."
+        "with their name and system code in the shop system. Keep it in the folder with the PDFs; its links open them."
     )
 
     def add_arguments(self, parser):
@@ -206,7 +206,7 @@ class Command(BaseCommand):
 
     def all_products(self, ws):
         header_row(ws, 1, [("PDF file", 30), ("Page", 7), ("Supplier", 14), ("Category", 18),
-                           ("Name in the shop system", 60), ("SKU", 15), ("Price (Rs)", 11), ("Price type", 13),
+                           ("Name in the shop system", 60), ("System code", 15), ("Price (Rs)", 11), ("Price type", 13),
                            ("Pack", 16), ("In the PDF", 13)])
         row = 2
         for source, (supplier, *_) in data.PAGES.items():

@@ -47,7 +47,7 @@ class Product(models.Model):
     sku = models.CharField(
         max_length=64,
         unique=True,
-        verbose_name="SKU / Product Code",
+        verbose_name="System code",
         help_text="Unique product code: a name part and a running number, e.g. RIJALCO-1012. Fixed once saved (D28).",
     )
     category = models.ForeignKey(
@@ -59,14 +59,14 @@ class Product(models.Model):
         max_length=64,
         blank=True,
         default="",
-        help_text="Barcode printed on the product (EAN/UPC). Leave empty if none; labels then use the SKU. "
+        help_text="Barcode printed on the product (EAN/UPC). Leave empty if none; labels then use the system code. "
                   "Fixed once filled in (D28).",
     )
     vendor_code = models.CharField(
         max_length=64,
         blank=True,
         default="",
-        verbose_name="Vendor code",
+        verbose_name="SKU code",
         help_text="The supplier's own code for this item, found by search. Optional; may repeat.",
     )
     brand = models.CharField(max_length=100, blank=True)

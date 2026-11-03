@@ -41,7 +41,7 @@ class BarcodeRulesTests(TestCase):
     def test_form_refuses_duplicates_and_sku_clashes(self):
         other = make_product(sku="CAB-1", barcode=EAN)
         self.assertIn("already the barcode of", self.form(barcode=EAN).errors["barcode"][0])
-        self.assertIn("SKU of", self.form(barcode="cab-1").errors["barcode"][0])
+        self.assertIn("system code of", self.form(barcode="cab-1").errors["barcode"][0])
         # Saving a product with its own barcode is not a clash.
         self.assertTrue(self.form(other, sku="CAB-1", barcode=EAN).is_valid())
 

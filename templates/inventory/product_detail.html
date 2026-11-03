@@ -70,12 +70,12 @@
         <h2 class="text-base font-semibold text-slate-900">Product Information</h2>
         <dl class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 text-sm">
             <div>
-                <dt class="text-xs font-semibold uppercase text-slate-500">Product Code (SKU)</dt>
+                <dt class="text-xs font-semibold uppercase text-slate-500">System Code</dt>
                 <dd class="mt-1 font-mono font-semibold text-slate-900">{{ product.sku }}</dd>
             </div>
             {% if product.vendor_code %}
             <div>
-                <dt class="text-xs font-semibold uppercase text-slate-500">Vendor Code</dt>
+                <dt class="text-xs font-semibold uppercase text-slate-500">SKU Code</dt>
                 <dd class="mt-1 font-mono font-semibold text-slate-900">{{ product.vendor_code }}</dd>
             </div>
             {% endif %}
@@ -107,7 +107,7 @@
                     <p class="mt-1 text-xs text-slate-500">
                         {% if shop_barcode %}The shop's own barcode. Scan it off the screen or print the label. If the box has a maker's barcode, Edit and scan it in instead; printed labels keep working.
                         {% elif product.barcode %}The maker's barcode. Scan it off the screen or print the label.
-                        {% else %}No barcode: the SKU above scans and prints instead.{% endif %}
+                        {% else %}No barcode: the system code above scans and prints instead.{% endif %}
                     </p>
                     {% if perms.inventory.print_labels %}
                     <a href="{% url 'barcodes:labels' %}?ids={{ product.pk }}" class="mt-2 inline-flex rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500">Print Label</a>
@@ -222,7 +222,7 @@
 {% if sku_changes or old_codes %}
 <!-- Product codes: old codes still scanning + permanent SKU log (recorded by the database, D17) -->
 <div class="mb-8 rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-    <h2 class="text-base font-semibold text-slate-900">Old Codes &amp; SKU History</h2>
+    <h2 class="text-base font-semibold text-slate-900">Old Codes &amp; System Code History</h2>
     <p class="mt-1 text-xs text-slate-500">Old codes on printed labels still find this product. Remove one only to give the code to another product; labels with it then stop scanning.</p>
     <div class="mt-4 flex flex-wrap items-center gap-2">
         {% for old in old_codes %}{% if old.is_active %}
@@ -241,8 +241,8 @@
         <thead>
             <tr class="text-left text-xs font-semibold uppercase text-slate-500">
                 <th class="py-2">Date / Time</th>
-                <th class="py-2">Old SKU</th>
-                <th class="py-2">New SKU</th>
+                <th class="py-2">Old System Code</th>
+                <th class="py-2">New System Code</th>
                 <th class="py-2">Changed By</th>
             </tr>
         </thead>

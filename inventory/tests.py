@@ -430,7 +430,7 @@ class ProductCodeTests(TestCase):
         self.client.force_login(self.manager)
         page = self.client.get(reverse("inventory:product_edit", args=[self.product.pk])).content.decode()
         self.assertNotIn('name="sku"', page)
-        self.assertIn("Fixed: a SKU cannot be changed", page)
+        self.assertIn("Fixed: a system code cannot be changed", page)
 
     def test_barcode_filled_in_once_then_fixed(self):
         self.client.force_login(self.manager)
@@ -507,7 +507,7 @@ class ProductCodeTests(TestCase):
         old = self.old_code()
         self.client.force_login(self.manager)
         page = self.client.get(reverse("inventory:product_detail", args=[self.product.pk])).content.decode()
-        self.assertIn("Old Codes &amp; SKU History", page)
+        self.assertIn("Old Codes &amp; System Code History", page)
         self.assertInHTML('<dd class="mt-1 font-mono font-semibold text-slate-900">PHI-1</dd>', page)  # Product Information
         self.assertIn(reverse("inventory:old_code_remove", args=[self.product.pk, old.pk]), page)
 
@@ -556,8 +556,8 @@ class VendorCodeTests(TestCase):
 
     def test_shown_only_when_filled_in(self):
         self.client.force_login(self.manager)
-        self.assertContains(self.client.get(reverse("inventory:product_detail", args=[self.tee.pk])), "Vendor Code")
-        self.assertNotContains(self.client.get(reverse("inventory:product_detail", args=[self.plain.pk])), "Vendor Code")
+        self.assertContains(self.client.get(reverse("inventory:product_detail", args=[self.tee.pk])), "SKU Code")
+        self.assertNotContains(self.client.get(reverse("inventory:product_detail", args=[self.plain.pk])), "SKU Code")
 
     def test_entered_on_the_form_and_editable(self):
         self.client.force_login(self.manager)

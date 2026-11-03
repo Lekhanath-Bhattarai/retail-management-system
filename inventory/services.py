@@ -37,7 +37,7 @@ def code_owner(code: str, *, exclude: Product | None = None) -> tuple[Product, s
         products = products.exclude(pk=exclude.pk)
         old_codes = old_codes.exclude(product_id=exclude.pk)
     if product := products.filter(sku__iexact=code).first():
-        return product, "SKU"
+        return product, "system code"
     if product := products.filter(barcode__iexact=code).first():
         return product, "barcode"
     if old := old_codes.filter(code__iexact=code).first():
@@ -300,7 +300,7 @@ def update_product(product: Product, *, changed_by=None) -> Product:
             "unit", "sku", "barcode"
         ).get(pk=product.pk)
         if (product.sku or "").strip().upper() != original_sku:
-            raise ValidationError(f"The SKU {original_sku} is fixed; it cannot be changed.")
+            raise ValidationError(f"The system code {original_sku} is fixed; it cannot be changed.")
         new_barcode = (product.barcode or "").strip()
         if original_barcode and new_barcode != original_barcode and not (
             is_shop_barcode(original_barcode, product) and new_barcode
