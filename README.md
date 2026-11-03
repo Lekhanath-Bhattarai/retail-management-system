@@ -306,9 +306,9 @@ Details: D22.
   received and change. **Confirm Sale & Print Bill** makes the bill. Details: D23.
 - The **chalani bill** prints at once: two A4 pages, Customer Copy and Shop Copy (have the
   customer sign the shop copy). It is not a tax invoice: write the VAT bill by hand as
-  before, and its number on the chalan's **VAT Bill No.** line. Shop name, address, phone
-  and PAN come from `SHOP_NAME`, `SHOP_ADDRESS`, `SHOP_PHONE`, `SHOP_PAN` in `.env`.
-  Details: D25.
+  before. Shop name and address default to Bishal Electronics and Hardware, Kageshwari,
+  Bistagau; `SHOP_NAME`, `SHOP_ADDRESS` and `SHOP_PHONE` in `.env` change them.
+  Details: D25, D34.
 - **Items came back** (managers and owner): on the bill, **↩ Return / Replace Items**.
   *Return* (e.g. extra pipes): enter how many of each item and whether it is good (back
   in stock) or damaged (written off); the customer gets the money back, or on a udharo
@@ -333,7 +333,7 @@ Details: D22.
   product page first (managers).
 - **Labels:** Print Label (product page) or Print Labels (product list, all products
   shown). Products without a barcode get their SKU as the barcode.
-- Set the shop name printed on labels with `SHOP_NAME=...` in `.env`.
+- Labels print the shop name (`SHOP_NAME`, see above).
 
 Details: D16 in [PROJECT_NOTES.md](PROJECT_NOTES.md).
 

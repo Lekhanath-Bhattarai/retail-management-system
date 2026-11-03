@@ -164,10 +164,12 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 
 # --- Barcodes (barcodes app, see barcodes/conf.py) ---------------------------
 
-# Printed under the store name on bills (optional).
-SHOP_ADDRESS = env("SHOP_ADDRESS", "")
+# The shop this system is for; .env may override each value. Name: labels, top bar,
+# bills, page titles. Address and phone: printed under the name on bills.
+SHOP_NAME = env("SHOP_NAME", "Bishal Electronics and Hardware")
+SHOP_ADDRESS = env("SHOP_ADDRESS", "Kageshwari, Bistagau")
 SHOP_PHONE = env("SHOP_PHONE", "")
-# The shop's PAN / VAT registration number, printed on the chalani bill (D25).
+# The shop's PAN / VAT registration number. Not printed on the chalan (owner's request, D34).
 SHOP_PAN = env("SHOP_PAN", "")
 
 BARCODES = {
@@ -182,7 +184,7 @@ BARCODES = {
     "ACTIVE_FILTER": {"is_active": True},
     "DETAIL_URL": "inventory:product_detail",
     "BACK_URL": "inventory:product_list",
-    "SHOP_NAME": env("SHOP_NAME", ""),  # labels, top bar, bills, page titles
+    "SHOP_NAME": SHOP_NAME,
     "CURRENCY": "NPR",
     "CAN_MANAGE": "core.roles.can_manage_barcodes",
     # Former SKUs on printed labels still find their product (D17).
