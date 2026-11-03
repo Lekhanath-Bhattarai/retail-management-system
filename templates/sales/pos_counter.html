@@ -104,6 +104,8 @@
                 <input type="tel" name="customer_phone" placeholder="98XXXXXXXX" maxlength="30" inputmode="tel" class="pos-input"
                     data-customer-url="{% url 'sales:pos_customer' %}"></label>
             <p class="pos-customer" data-customer-hint hidden></p>
+            <label>Address <span class="pos-muted">(optional, printed on the bill)</span>
+                <input type="text" name="customer_address" placeholder="e.g. Kadaghari-5, Kathmandu" maxlength="200" class="pos-input"></label>
         </fieldset>
 
         <fieldset class="pos-fields">

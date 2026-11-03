@@ -19,6 +19,7 @@ class Customer(models.Model):
 
     name = models.CharField(max_length=150)
     phone = models.CharField(max_length=30, unique=True)
+    address = models.CharField(max_length=200, blank=True, help_text="Where the customer lives or the site; printed on bills.")
     notes = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(db_default=Now(), editable=False)
@@ -128,6 +129,9 @@ class Sale(ChainedRecord):
     # Snapshot of what was typed on the bill (the customer record may change later).
     customer_name = models.CharField(max_length=150, default="Walk-in Customer")
     customer_phone = models.CharField(max_length=30, blank=True)
+    # Null, not "", when not given: chained rows hash without nulls, so bills made
+    # before this column existed keep their hashes.
+    customer_address = models.CharField(max_length=200, blank=True, null=True)
 
     subtotal = models.DecimalField(**MONEY, validators=[MinValueValidator(Decimal("0.00"))])
     discount_amount = models.DecimalField(

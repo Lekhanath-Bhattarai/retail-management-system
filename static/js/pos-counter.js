@@ -198,6 +198,7 @@
     updateTotals();
 
     var phoneInput = field("[name=customer_phone]"), nameInput = field("[name=customer_name]");
+    var addressInput = field("[name=customer_address]");
     var customerHint = field("[data-customer-hint]"), lookedUp = "", lookupTimer = null;
     function showCustomer(found) {
       customerHint.textContent = "";
@@ -213,6 +214,7 @@
       customerHint.hidden = false;
       var typed = nameInput.value.trim();
       if (!typed || typed === "Walk-in Customer") nameInput.value = found.name;
+      if (!addressInput.value.trim() && found.address) addressInput.value = found.address;
     }
     function lookUpCustomer() {
       var phone = phoneInput.value.replace(/[\s\-().]/g, "");

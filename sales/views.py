@@ -231,6 +231,7 @@ def pos_checkout(request):
             discount=request.POST.get("discount_amount", "0"),
             customer_name=request.POST.get("customer_name", ""),
             customer_phone=request.POST.get("customer_phone", ""),
+            customer_address=request.POST.get("customer_address", ""),
             notes=request.POST.get("notes", ""),
         )
     except (counter.AlreadyBilled, services.DuplicateCheckout) as dup:
@@ -504,6 +505,7 @@ def pos_customer(request):
     return JsonResponse({
         "found": True,
         "name": customer.name,
+        "address": customer.address,
         "due": f"{customer.due:.2f}",
         "url": reverse("sales:customer_detail", args=[customer.pk]),
     })

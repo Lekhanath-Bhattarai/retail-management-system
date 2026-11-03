@@ -731,6 +731,21 @@ class CustomerAccountTests(TestCase):
         for phone in ("9800000000", "abc", ""):
             self.assertEqual(self.client.get(reverse("sales:pos_customer"), {"phone": phone}).json(), {"found": False})
 
+    def test_address_is_kept_on_the_bill_and_the_customer(self):
+        walk_in = sell(self.cashier, self.product)
+        self.assertIsNone(walk_in.customer_address)  # null, so the row hashes as before the column existed
+        first = self.credit(customer_address="  Kadaghari-5,   Kathmandu ")
+        self.assertEqual(first.customer_address, "Kadaghari-5, Kathmandu")
+        self.assertEqual(self.customer().address, "Kadaghari-5, Kathmandu")
+        self.credit()  # no address typed: the customer keeps theirs
+        self.assertEqual(self.customer().address, "Kadaghari-5, Kathmandu")
+        self.credit(customer_address="Force Park")  # moved: the latest one
+        self.assertEqual(self.customer().address, "Force Park")
+        self.client.force_login(self.cashier)
+        found = self.client.get(reverse("sales:pos_customer"), {"phone": self.PHONE}).json()
+        self.assertEqual(found["address"], "Force Park")
+        self.assertEqual(first.__class__.objects.get(pk=first.pk).customer_address, "Kadaghari-5, Kathmandu")  # old bill unchanged
+
 
 class CustomerStatementTests(TransactionTestCase):
     """Each step commits on its own, so every row has its own time, as in the shop."""
@@ -924,7 +939,7 @@ class ReturnScreenTests(TestCase):
         }, follow=True)
         sale_return = SaleReturn.objects.get()
         self.assertRedirects(response, reverse("sales:return_detail", args=[sale_return.pk]) + "?print=1")
-        self.assertContains(response, "RETURN SLIP")
+        self.assertContains(response, "Return Slip")
         self.assertContains(response, "Refunded by Cash")
         self.assertContains(response, self.sale.bill_number)
         detail = self.client.get(reverse("sales:sale_detail", args=[self.sale.pk]))
@@ -937,7 +952,7 @@ class ReturnScreenTests(TestCase):
             "kind": "REPLACEMENT", "reason": "Screen faulty",
             f"qty_{self.line(self.tv)}": "1", f"condition_{self.line(self.tv)}": "CLAIM",
         }, follow=True)
-        self.assertContains(response, "WARRANTY REPLACEMENT")
+        self.assertContains(response, "Warranty Replacement")
         self.assertContains(response, "Faulty: claim from supplier")
         self.tv.refresh_from_db()
         self.assertEqual(self.tv.current_stock, Decimal("3.000"))
@@ -984,19 +999,23 @@ class ChalanTests(TestCase):
         return self.client.get(reverse("sales:sale_detail", args=[sale.pk]), params)
 
     def test_contents(self):
-        sale = sell(self.cashier, self.product, "5", customer_name="Ram Shrestha")
+        sale = sell(
+            self.cashier, self.product, "5", customer_name="Ram Shrestha",
+            customer_phone="9800000001", customer_address="Kadaghari-5, Kathmandu",
+        )
         with override_settings(SHOP_PAN="601234567"):
             page = self.chalan(sale).content.decode()
         self.assertIn("चलानी बिल", page)
-        self.assertIn("Not a tax invoice", page)
+        self.assertIn("This is not a tax invoice", page)
         self.assertNotIn("Tax Invoice", page)  # Rule 17: only a tax invoice may say so
         self.assertNotIn("VAT 13", page)
-        self.assertIn("601234567", page)
+        self.assertNotIn("601234567", page)  # owner asked: no shop PAN/VAT number on the chalan (D34)
+        self.assertNotIn(self.cashier.username, page.split('<section class="ch-copy')[1])  # "Printed by" the shop
+        self.assertIn("Kadaghari-5, Kathmandu", page)
         self.assertIn(sale.bill_number, page)
         self.assertIn(bs_date(timezone.localtime(sale.created_at).date()), page)
         self.assertIn("Rupees One Thousand Two Hundred Fifty Only", page)
-        self.assertIn("VAT Bill No.", page)  # the handwritten tax invoice number goes here
-        self.assertIn("Consumer Protection Act 2075, section 14", page)
+        self.assertIn("within 7 days with this bill (sealed goods within 15 days", page)  # Consumer Protection Act s.14
         self.assertEqual(page.count('<section class="ch-copy'), 2)
         self.assertIn("Customer Copy", page)
         self.assertIn("Shop Copy", page)
@@ -1011,7 +1030,7 @@ class ChalanTests(TestCase):
         self.assertContains(self.chalan(credit), "Due (udharo)")
         services.void_sale(sale=credit, voided_by=self.manager)
         page = self.chalan(credit)
-        self.assertContains(page, "VOID · रद्द")
+        self.assertContains(page, '<div class="ch-void-mark" aria-hidden="true">VOID</div>', html=False)
         self.assertNotContains(page, "Due (udharo)")
 
     def test_amount_in_words_uses_lakh_and_crore(self):
