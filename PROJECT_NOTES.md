@@ -447,6 +447,34 @@ Owner asked for backups the shop can manage itself, off the PC in case it fails.
   26 h old (the launcher backs up at start after 24 h).
 - Tested 2026-11-03 against PostgreSQL 17 on a throwaway database: backup, encrypted copy,
   check, restore and a wrong key.
+
+### D33 — Staff choose their own password at the first sign-in (2026-11-03)
+`manage.py add_staff <username> --role Owner|Manager|Cashier` makes an account with the
+password `!set-at-first-login`: unusable (Django never accepts it) and marking "not chosen
+yet". On the sign-in page that username with an empty password opens *Choose your
+password* (Django's password rules); then it is a normal account. Only on the shop
+computer (as the Backups restore, D32), so nobody on the Wi-Fi claims an account first;
+until then anyone at the shop PC could, so the person signs in soon after the account is
+made. Go-live 2026-11-03: owner `samrachana`, `cashier`; the developer's `aash` stays for
+testing. Bills and return slips say "Printed by <shop name>", not the cashier's username
+(owner's request); the cashier stays on the bill page and in Reports.
+
+### D34 — Bill layout, customer address (2026-11-03)
+Owner found the chalan cluttered and asked for it "more professional". Now a plain
+black-on-white shop bill: centred shop name, address and phones, the title चलानी बिल; customer
+(name, address, phone) left, bill number, BS date and payment right; S.N., Particulars,
+Qty (with unit), Rate, Amount; amount in words beside the totals; two signature lines; a
+two-line footer (return policy, "Printed by <shop>", "This is not a tax invoice").
+Removed at the owner's request: the shop PAN/VAT number. Also removed: the bilingual
+label pairs, the coloured "not a tax invoice" box (the footer line keeps that statement,
+D25), product codes from the print (still on screen, the code of the bill's day, D28), the blank VAT Bill No. / customer PAN lines. Model numbers stay (D25).
+Amounts have thousands separators. Printing uses a zero page margin so the browser has no
+room for its own header and footer (page address, date, "1/2"); the bill keeps its own
+margin. Return slips use the same layout.
+**Customer address** ("location"): typed at the POS, filled from the customer record when
+the phone is known, printed on the bill and slip. `Sale.customer_address` is nullable
+(sales 0006): empty is NULL, so bills made before it keep their hashes (D7);
+`Customer.address` takes the latest address given.
 ## Requirements status
 
 **Confirmed:** Inventory management is needed (owner's original request).

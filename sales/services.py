@@ -99,13 +99,16 @@ def normalize_phone(raw: str) -> str:
     return phone
 
 
-def _get_or_create_customer(name: str, phone: str) -> Customer:
+def _get_or_create_customer(name: str, phone: str, address: str = "") -> Customer:
     customer = Customer.objects.filter(phone=phone).first()
     if customer:
+        if address and customer.address != address:  # moved, or now known: the latest bill's address
+            customer.address = address
+            customer.save(update_fields=["address", "updated_at"])
         return customer
     try:
         with ledger_transaction():
-            return Customer.objects.create(name=name, phone=phone)
+            return Customer.objects.create(name=name, phone=phone, address=address)
     except IntegrityError:
         return Customer.objects.get(phone=phone)
 
@@ -119,6 +122,7 @@ def checkout(
     discount="0",
     customer_name: str = "",
     customer_phone: str = "",
+    customer_address: str = "",
     notes: str = "",
 ) -> Sale:
     if not lines:
@@ -128,6 +132,7 @@ def checkout(
     discount = parse_money(discount if str(discount).strip() else "0", label="Discount")
     customer_name = (customer_name or "").strip() or DEFAULT_CUSTOMER_NAME
     phone = normalize_phone(customer_phone)
+    address = " ".join((customer_address or "").split())[:200]
     if payment_method == Sale.PaymentMethod.CREDIT and not phone:
         raise ValidationError("A credit (udharo) bill needs the customer's phone number.")
 
@@ -189,7 +194,7 @@ def checkout(
                 )
             total = subtotal - discount
 
-            customer = _get_or_create_customer(customer_name, phone) if phone else None
+            customer = _get_or_create_customer(customer_name, phone, address) if phone else None
 
             sale = Sale.objects.create(
                 fiscal_year=fiscal_year,
@@ -198,6 +203,7 @@ def checkout(
                 customer=customer,
                 customer_name=customer_name,
                 customer_phone=phone,
+                customer_address=address or None,
                 subtotal=subtotal,
                 discount_amount=discount,
                 total_amount=total,

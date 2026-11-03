@@ -1,45 +1,36 @@
-{# One copy of the chalani bill (D25). Not a tax invoice: no VAT line, never titled "Tax Invoice" (VAT Rules 2053, Rule 17). #}
+{# One copy of the chalani bill (D25, layout D34). Not a tax invoice: no VAT line, never titled "Tax Invoice" (VAT Rules 2053, Rule 17). #}
 <section class="ch-copy{% if sale.is_voided %} ch-voided{% endif %}">
-    {% if sale.is_voided %}<div class="ch-void-mark" aria-hidden="true">VOID · रद्द</div>{% endif %}
+    {% if sale.is_voided %}<div class="ch-void-mark" aria-hidden="true">VOID</div>{% endif %}
+    <p class="ch-copy-label">{{ copy }}</p>
 
     <header class="ch-head">
-        <div class="ch-shop">
-            <h1 class="ch-shop-name">{{ shop_name }}</h1>
-            {% if shop_address %}<p>{{ shop_address }}</p>{% endif %}
-            {% if shop_phone %}<p>Phone: {{ shop_phone }}</p>{% endif %}
-            {% if shop_pan %}<p class="ch-pan">PAN / VAT No.: <strong>{{ shop_pan }}</strong></p>{% endif %}
-        </div>
-        <div class="ch-title">
-            <p class="ch-copy-label">{{ copy }}</p>
-            <h2>चलानी बिल</h2>
-            <p class="ch-title-en">CHALANI BILL</p>
-            <p class="ch-not-tax">Not a tax invoice · कर बीजक होइन</p>
-        </div>
+        <h1 class="ch-shop-name">{{ shop_name }}</h1>
+        {% if shop_address %}<p>{{ shop_address }}</p>{% endif %}
+        {% if shop_phone %}<p>Phone: {{ shop_phone }}</p>{% endif %}
+        <h2 class="ch-title">चलानी बिल</h2>
     </header>
 
     <div class="ch-meta">
-        <div>
-            <p><span class="ch-label">Bill No. / चलानी नं.:</span> <strong class="ch-mono">{{ sale.bill_number }}</strong></p>
-            <p><span class="ch-label">Date / मिति:</span> <strong>{{ bs_date }}</strong> BS <span class="ch-muted">({{ issued|date:"Y-m-d" }} AD, {{ issued|date:"H:i" }})</span></p>
-            <p><span class="ch-label">Payment:</span> {{ sale.get_payment_method_display }}</p>
-        </div>
-        <div>
-            <p><span class="ch-label">Customer / ग्राहक:</span> <strong>{{ sale.customer_name }}</strong></p>
-            <p><span class="ch-label">Phone:</span> {% if sale.customer_phone %}{{ sale.customer_phone }}{% else %}<span class="ch-fill"></span>{% endif %}</p>
-            <p><span class="ch-label">Address / ठेगाना:</span> <span class="ch-fill"></span></p>
-            <p><span class="ch-label">Customer PAN:</span> <span class="ch-fill"></span></p>
-        </div>
+        <table>
+            <tr><th>Name</th><td>{{ sale.customer_name }}</td></tr>
+            {% if sale.customer_address %}<tr><th>Address</th><td>{{ sale.customer_address }}</td></tr>{% endif %}
+            {% if sale.customer_phone %}<tr><th>Phone</th><td>{{ sale.customer_phone }}</td></tr>{% endif %}
+        </table>
+        <table class="ch-meta-right">
+            <tr><th>Bill No.</th><td><strong>{{ sale.bill_number }}</strong></td></tr>
+            <tr><th>Date</th><td>{{ bs_date }} <span class="ch-muted">({{ issued|date:"d M Y" }})</span></td></tr>
+            <tr><th>Payment</th><td>{{ sale.get_payment_method_display }}</td></tr>
+        </table>
     </div>
 
     <table class="ch-items">
         <thead>
             <tr>
                 <th class="ch-sn">S.N.</th>
-                <th>Description / विवरण</th>
+                <th>Particulars</th>
                 <th class="ch-num">Qty</th>
-                <th>Unit</th>
-                <th class="ch-num">Rate (Rs)</th>
-                <th class="ch-num">Amount (Rs)</th>
+                <th class="ch-num">Rate</th>
+                <th class="ch-num">Amount</th>
             </tr>
         </thead>
         <tbody>
@@ -47,53 +38,44 @@
             <tr>
                 <td class="ch-sn">{{ forloop.counter }}</td>
                 <td>
-                    <strong>{{ item.product.name }}</strong>
-                    {% if item.product.brand or item.product.model_number %}<div class="ch-muted">{{ item.product.brand }}{% if item.product.brand and item.product.model_number %} · {% endif %}{{ item.product.model_number }}</div>{% endif %}
+                    {{ item.product.name }}
+                    {% if item.product.model_number %}<div class="ch-muted">Model {{ item.product.model_number }}</div>{% endif %}
                     {% if item.description %}<div class="ch-muted">{{ item.description }}</div>{% endif %}
-                    <div class="ch-muted ch-mono">{{ item.sku_at_sale }}</div>
+                    <div class="no-print ch-muted">Code {{ item.sku_at_sale }}</div>
                 </td>
-                <td class="ch-num">{{ item.bill_quantity|floatformat:-3 }}</td>
-                <td>{{ item.bill_unit }}</td>
-                <td class="ch-num">{{ item.bill_price|floatformat:2 }}
-                    {% if item.price_changed %}<div class="no-print ch-muted">normal {{ item.list_price|floatformat:2 }}</div>{% endif %}</td>
-                <td class="ch-num">{{ item.line_total|floatformat:2 }}</td>
+                <td class="ch-num">{{ item.bill_quantity|floatformat:-3 }} {{ item.bill_unit }}</td>
+                <td class="ch-num">{{ item.bill_price|floatformat:"2g" }}
+                    {% if item.price_changed %}<div class="no-print ch-muted">normal {{ item.list_price|floatformat:"2g" }}</div>{% endif %}</td>
+                <td class="ch-num">{{ item.line_total|floatformat:"2g" }}</td>
             </tr>
             {% endfor %}
         </tbody>
-        <tfoot>
-            <tr><td colspan="5" class="ch-num">Subtotal</td><td class="ch-num">{{ sale.subtotal|floatformat:2 }}</td></tr>
-            {% if sale.discount_amount > 0 %}
-            <tr><td colspan="5" class="ch-num">Discount</td><td class="ch-num">- {{ sale.discount_amount|floatformat:2 }}</td></tr>
-            {% endif %}
-            <tr class="ch-grand"><td colspan="5" class="ch-num">Grand Total / जम्मा</td><td class="ch-num">Rs {{ sale.total_amount|floatformat:2 }}</td></tr>
-            {% if sale.payment_method_at_sale == 'CREDIT' and not sale.is_voided %}
-            {% if sale.amount_returned > 0 %}<tr><td colspan="5" class="ch-num">Returned (see return slips)</td><td class="ch-num">- {{ sale.amount_returned|floatformat:2 }}</td></tr>{% endif %}
-            <tr><td colspan="5" class="ch-num">Paid</td><td class="ch-num">{{ sale.amount_paid|floatformat:2 }}</td></tr>
-            <tr><td colspan="5" class="ch-num"><strong>Due (udharo)</strong></td><td class="ch-num"><strong>{{ sale.amount_due|floatformat:2 }}</strong></td></tr>
-            {% endif %}
-        </tfoot>
     </table>
 
-    <p class="ch-words"><span class="ch-label">In words / अक्षरमा:</span> {{ amount_words }}</p>
-    {% if sale.notes %}<p class="ch-words"><span class="ch-label">Note:</span> {{ sale.notes }}</p>{% endif %}
-    {% if sale.is_voided %}<p class="ch-words ch-void-text">This bill was voided{% if sale.void.reason %}: {{ sale.void.reason }}{% endif %}. The goods were returned to stock.</p>{% endif %}
+    <div class="ch-bottom">
+        <p class="ch-words"><span class="ch-label">Amount in words:</span><br>{{ amount_words }}</p>
+        <table class="ch-totals">
+            <tr><th>Sub Total</th><td>{{ sale.subtotal|floatformat:"2g" }}</td></tr>
+            {% if sale.discount_amount > 0 %}<tr><th>Discount</th><td>- {{ sale.discount_amount|floatformat:"2g" }}</td></tr>{% endif %}
+            <tr class="ch-grand"><th>Grand Total</th><td>Rs. {{ sale.total_amount|floatformat:"2g" }}</td></tr>
+            {% if sale.payment_method_at_sale == 'CREDIT' and not sale.is_voided %}
+            {% if sale.amount_returned > 0 %}<tr><th>Returned</th><td>- {{ sale.amount_returned|floatformat:"2g" }}</td></tr>{% endif %}
+            <tr><th>Paid</th><td>{{ sale.amount_paid|floatformat:"2g" }}</td></tr>
+            <tr class="ch-due"><th>Due (udharo)</th><td>{{ sale.amount_due|floatformat:"2g" }}</td></tr>
+            {% endif %}
+        </table>
+    </div>
 
-    <p class="ch-vat-ref"><span class="ch-label">VAT Bill No. (कर बीजक नं.):</span> <span class="ch-fill"></span></p>
+    {% if sale.notes %}<p class="ch-note"><span class="ch-label">Note:</span> {{ sale.notes }}</p>{% endif %}
+    {% if sale.is_voided %}<p class="ch-note ch-void-text">This bill was voided{% if sale.void.reason %}: {{ sale.void.reason }}{% endif %}. The goods were returned to stock.</p>{% endif %}
 
     <div class="ch-sign">
-        <div>
-            <span class="ch-sign-line"></span>
-            <p>Received in good condition by<br>सामान बुझिलिनेको सही</p>
-        </div>
-        <div>
-            <span class="ch-sign-line"></span>
-            <p>For {{ shop_name }} (served by {{ sale.cashier.username }})<br>आधिकारिक सही</p>
-        </div>
+        <div><span class="ch-sign-line"></span>Customer's Signature</div>
+        <div><span class="ch-sign-line"></span>Authorised Signature</div>
     </div>
 
     <footer class="ch-foot">
-        <p>Return or exchange within 7 days with this bill, as per the Consumer Protection Act 2075, section 14 (sealed goods: 15 days with the seal unbroken).
-            Not for goods that were used, altered, or had their seal broken.</p>
-        <p>This chalan is a delivery note and receipt, not a tax invoice. The VAT tax invoice (कर बीजक) is issued separately.</p>
+        <p>Goods may be returned or exchanged within 7 days with this bill (sealed goods within 15 days, seal unbroken).</p>
+        <p>Thank you for your business. · Printed by {{ shop_name }} · This is not a tax invoice.</p>
     </footer>
 </section>
