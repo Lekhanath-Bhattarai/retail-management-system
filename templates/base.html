@@ -35,6 +35,7 @@
                     <a href="{% url 'inventory:category_list' %}" class="rounded-md px-2.5 py-1.5 hover:bg-slate-800">Categories</a>
                     <a href="{% url 'inventory:movement_list' %}" class="rounded-md px-2.5 py-1.5 hover:bg-slate-800">Stock Ledger</a>
                     <a href="{% url 'sales:sales_report' %}" class="rounded-md px-2.5 py-1.5 hover:bg-slate-800">Reports</a>
+                    {% if user.is_superuser %}<a href="{% url 'backups' %}" class="rounded-md px-2.5 py-1.5 hover:bg-slate-800{% if backup_overdue %} text-red-500{% endif %}">Backups{% if backup_overdue %} !{% endif %}</a>{% endif %}
                 </nav>
             </div>
             <div class="flex items-center gap-3 text-sm">
@@ -59,6 +60,11 @@
 
     <!-- Main Content Container -->
     <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        {% if backup_overdue %}
+        <div class="no-print mb-6 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
+            No backup for over a day. <a href="{% url 'backups' %}" class="font-semibold hover:underline">Open Backups</a> and click Back Up Now.
+        </div>
+        {% endif %}
         {% if messages %}
         <div class="no-print mb-6 space-y-2">
             {% for message in messages %}

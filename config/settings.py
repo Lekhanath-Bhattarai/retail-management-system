@@ -53,6 +53,15 @@ HTTPS_PORT = int(env("RMS_HTTPS_PORT", "0") or 0) if MOBILE_ACCESS else 0
 HTTP_PORT = int(env("RMS_HTTP_PORT", "0") or 0)
 TLS_DIR = env("RMS_TLS_DIR", "")
 
+# Backups page (D32), set by the launcher, which makes every backup and restore:
+# its main backup folder, the folder where the page and the launcher exchange
+# requests and status, the extra folders the owner chose, and the recovery key
+# for encrypted copies. Empty when the server was started without the launcher.
+BACKUP_DIR = env("RMS_BACKUP_DIR", "")
+BACKUP_CONTROL_DIR = env("RMS_BACKUP_CONTROL_DIR", "")
+BACKUP_SETTINGS_FILE = env("RMS_BACKUP_SETTINGS", "")
+BACKUP_KEY_FILE = env("RMS_BACKUP_KEY_FILE", "")
+
 
 # --- Applications -----------------------------------------------------------
 
@@ -98,6 +107,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "core.context_processors.https",
                 "core.context_processors.shop",
+                "core.context_processors.backups",
             ],
         },
     },

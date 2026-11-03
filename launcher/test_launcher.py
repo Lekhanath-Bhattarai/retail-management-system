@@ -8,7 +8,8 @@ from pathlib import Path
 from unittest import mock
 
 from launcher.rms_launcher import (
-    WINDOWS, Config, Launcher, LauncherError, _clip, backup_drive_present, backups_to_keep, load_config, pick_port, rotate_log,
+    WINDOWS, Config, Launcher, LauncherError, _clip, apply_retention, backup_drive_present, backup_stamp, backups_to_keep,
+    command_error, load_config, pick_port, rotate_log,
 )
 
 NOW = dt.datetime(2026, 10, 26, 18, 0)
@@ -164,6 +165,121 @@ class ExtraBackupDriveTests(unittest.TestCase):
         with mock.patch("os.path.ismount", return_value=True):
             self.assertTrue(backup_drive_present(Path("/Volumes/RMS-USB/RMS-backups")))
         self.assertTrue(backup_drive_present(Path.home() / "RMS-backups"))
+
+
+class BackupsPageRequestTests(unittest.TestCase):
+    """The Backups page asks, the launcher does the job and answers in backup_status.json (D32)."""
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        cfg = Config(
+            project_dir=self.folder, postgres_bin=self.folder, postgres_data=self.folder,
+            backup_dir=self.folder / "backups", backup_settings=self.folder / "backup_settings.json",
+            recovery_key_file=self.folder / "secrets" / "backup-recovery-key.txt",
+        )
+        with mock.patch("launcher.rms_launcher.read_dotenv", return_value={"DB_NAME": "rms", "DB_USER": "rms_owner", "DB_PASSWORD": "x"}):
+            self.launcher = Launcher(cfg)
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    def ask(self, action, **details):
+        self.launcher.request_file.parent.mkdir(parents=True, exist_ok=True)
+        self.launcher.request_file.write_text(json.dumps({"id": "r1", "action": action, "by": "owner", **details}), encoding="utf-8")
+        self.launcher.handle_request()
+        return self.launcher.read_status()["job"]
+
+    def test_back_up_now(self):
+        made = self.folder / "backups" / "rms_rms_2026-11-03_140000.dump"
+        with mock.patch.object(Launcher, "backup", return_value=made) as backup:
+            job = self.ask("backup")
+        backup.assert_called_once()
+        self.assertEqual((job["state"], job["by"]), ("done", "owner"))
+        self.assertIn(made.name, job["message"])
+        self.assertFalse(self.launcher.request_file.exists())
+
+    def test_a_failure_is_shown_on_the_page_and_the_shop_keeps_running(self):
+        with mock.patch.object(Launcher, "backup", side_effect=LauncherError("BACKUP FAILED: pg_dump did not finish.")):
+            job = self.ask("backup")
+        self.assertEqual((job["state"], job["message"]), ("failed", "BACKUP FAILED: pg_dump did not finish."))
+
+    def test_restore_only_the_backup_that_was_checked(self):
+        with mock.patch.object(Launcher, "backup") as backup, mock.patch.object(Launcher, "stop_server") as stop:
+            job = self.ask("restore", check_id="r1")
+            self.assertEqual((job["state"], job["message"]), ("failed", "Check the backup first, then restore it."))
+            self.launcher.checked = {"id": "another", "scratch": "rms_restore_x", "file": "f.dump"}
+            self.assertEqual(self.ask("restore", check_id="r1")["state"], "failed")
+        backup.assert_not_called()
+        stop.assert_not_called()
+
+    def test_restore_swaps_databases_and_keeps_the_old_one(self):
+        self.launcher.checked = {"id": "c1", "scratch": "rms_restore_1", "file": "/x/rms_rms_2026-11-01_100000.dump"}
+        sql = []
+        with mock.patch.object(Launcher, "backup"), mock.patch.object(Launcher, "stop_server"), \
+                mock.patch.object(Launcher, "start_server") as start, mock.patch.object(Launcher, "prepare"), \
+                mock.patch.object(Launcher, "psql", side_effect=lambda q, db="postgres": sql.append(q)):
+            job = self.ask("restore", check_id="c1")
+        self.assertEqual(job["state"], "done")
+        self.assertRegex(sql[0], r'ALTER DATABASE "rms" RENAME TO "rms_before_restore_\d{8}_\d{6}"')
+        self.assertEqual(sql[1], 'ALTER DATABASE "rms_restore_1" RENAME TO "rms"')
+        start.assert_called_once()
+        self.assertIsNone(self.launcher.checked)
+
+    def test_failed_swap_puts_the_live_database_back_and_restarts(self):
+        self.launcher.checked = {"id": "c1", "scratch": "rms_restore_1", "file": "f.dump"}
+        sql = []
+
+        def psql(q, db="postgres"):
+            sql.append(q)
+            if "rms_restore_1" in q:
+                raise LauncherError("Database step failed: no such database")
+
+        with mock.patch.object(Launcher, "backup"), mock.patch.object(Launcher, "stop_server"), \
+                mock.patch.object(Launcher, "start_server") as start, mock.patch.object(Launcher, "psql", side_effect=psql):
+            job = self.ask("restore", check_id="c1")
+        self.assertEqual(job["state"], "failed")
+        self.assertRegex(sql[-1], r'ALTER DATABASE "rms_before_restore_\d{8}_\d{6}" RENAME TO "rms"')
+        start.assert_called_once()
+
+    def test_unfinished_job_from_a_closed_session_is_marked_failed(self):
+        self.launcher.write_status(job={"id": "r1", "action": "check", "state": "done", "scratch": "rms_restore_1"})
+        with mock.patch.object(Launcher, "psql") as psql:
+            self.launcher.clear_stale_requests()
+        psql.assert_called_once_with('DROP DATABASE IF EXISTS "rms_restore_1"')
+        self.assertEqual(self.launcher.read_status()["job"]["state"], "failed")
+
+    def test_folders_from_the_page_join_the_settings_file_ones(self):
+        self.launcher.cfg.extra_backup_dirs = [Path("/Volumes/USB/RMS-backups")]
+        self.launcher.cfg.backup_settings.write_text(json.dumps({"folders": [
+            {"path": "/Users/me/Library/CloudStorage/OneDrive/RMS-backups", "encrypt": True},
+            {"path": "/Volumes/USB/RMS-backups", "encrypt": True},  # already listed: kept plain
+            {"path": "relative/folder"},
+        ]}), encoding="utf-8")
+        self.assertEqual(self.launcher.backup_folders(), [
+            (Path("/Volumes/USB/RMS-backups"), False),
+            (Path("/Users/me/Library/CloudStorage/OneDrive/RMS-backups"), True),
+        ])
+
+    def test_encrypted_copy_needs_the_recovery_key(self):
+        with self.assertRaisesRegex(LauncherError, "no recovery key"):
+            self.launcher.encrypt_copy(Path("a.dump"), Path("a.dump.enc"))
+
+
+class EncryptedBackupFileTests(unittest.TestCase):
+    def test_encrypted_copies_are_dated_and_trimmed_like_plain_ones(self):
+        self.assertEqual(backup_stamp(Path("rms_rms_2026-11-03_140000.dump.enc")), dt.datetime(2026, 11, 3, 14, 0))
+        with tempfile.TemporaryDirectory() as folder:
+            old = [Path(folder, f"rms_rms_2020-03-{d:02d}_120000.dump.enc") for d in (5, 6, 7)]
+            for f in old:
+                f.write_text("x")
+            apply_retention(Path(folder), 30, 730)
+            self.assertEqual([f.exists() for f in old], [True, False, True])  # first of the year, and the newest
+
+    def test_error_line_of_a_failed_command(self):
+        result = mock.Mock(stderr="Traceback...\nCommandError: This backup was encrypted with a different recovery key.\n")
+        self.assertEqual(command_error(result), "This backup was encrypted with a different recovery key.")
+        self.assertEqual(command_error(mock.Mock(stderr="")), "")
 
 
 if __name__ == "__main__":

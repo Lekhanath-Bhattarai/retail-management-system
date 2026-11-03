@@ -1,0 +1,45 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Recovery Sheet — {{ shop_name }}</title>
+    <link rel="stylesheet" href="{% static 'css/app.css' %}">
+    <style>
+        @page { size: A4; margin: 15mm; }
+        @media print {
+            .no-print { display: none !important; }
+            body { background: #ffffff !important; }
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+    <div class="no-print mx-auto flex max-w-2xl items-center justify-between gap-4 px-4 py-3">
+        <a href="{% url 'backups' %}" class="text-sm font-medium text-blue-600 hover:underline">&larr; Back to Backups</a>
+        <button type="button" onclick="window.print()" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500">
+            Print Sheet
+        </button>
+    </div>
+
+    <main class="mx-auto max-w-2xl rounded-lg border border-slate-200 bg-white p-8 shadow-sm">
+        <h1 class="text-2xl font-bold text-slate-900">{{ shop_name }}</h1>
+        <p class="mt-1 text-lg font-semibold text-slate-700">Backup recovery key</p>
+
+        <p class="mt-6 text-center text-2xl font-bold font-mono text-slate-900">{{ recovery_key }}</p>
+        <p class="mt-2 text-center text-xs text-slate-500">Made {{ made|date:"Y-m-d" }}. 0 and O, 1 and I count as the same.</p>
+
+        <div class="mt-6 space-y-3 text-sm text-slate-700">
+            <p><span class="font-bold text-slate-900">What it is for.</span>
+               The backup copies in Google Drive, OneDrive or on a USB drive are encrypted. Without this key nobody can open them:
+               not a thief, not the cloud company, and not this system either.</p>
+            <p><span class="font-bold text-slate-900">When you need it.</span>
+               Only if this computer is lost, broken or replaced. On the new computer: install the system, open
+               Backups &rarr; Restore, choose the backup file from Drive or the USB drive, and type this key.</p>
+            <p><span class="font-bold text-slate-900">Keep it safe.</span>
+               Keep this sheet at home or in a locker, not next to the shop computer. Anyone with this sheet and the
+               cloud account can read the shop's records. If it is lost while the computer still works, the computer
+               still has the key: print the sheet again from Backups.</p>
+        </div>
+    </main>
+</body>
+</html>
