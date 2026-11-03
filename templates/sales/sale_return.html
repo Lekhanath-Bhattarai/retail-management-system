@@ -17,7 +17,8 @@
     </a>
 </div>
 
-<form method="post" class="space-y-4" data-return-form>
+<form method="post" class="space-y-4" data-return-form data-popup-yes="Save &amp; Print Slip"
+    data-popup-confirm="Save this and print the slip? It cannot be undone.">
     {% csrf_token %}
     <fieldset class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <legend class="px-1 text-sm font-bold text-slate-900">What is happening?</legend>
@@ -104,8 +105,7 @@
     </div>
 
     <div class="flex justify-end">
-        <button type="submit" class="rounded-md bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-500"
-            data-confirm="Save this and print the slip? It cannot be undone.">
+        <button type="submit" class="rounded-md bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-500">
             Save &amp; Print Slip
         </button>
     </div>

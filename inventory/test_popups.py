@@ -12,7 +12,7 @@ POPUP = {"HTTP_X_POPUP": "1"}
 
 
 def popup_links(html):
-    return set(re.findall(r'data-popup(?:="go")? href="([^"]+)"', html))
+    return set(re.findall(r'data-popup(?:="go")?(?: data-popup-wide)? href="([^"]+)"', html))
 
 
 class PopupPageTests(TestCase):
@@ -37,7 +37,8 @@ class PopupPageTests(TestCase):
                              popup_links(detail))
         listing = self.client.get(reverse("inventory:product_list")).content.decode()
         self.assertLessEqual({self.adjust, self.edit, reverse("inventory:product_create")}, popup_links(listing))
-        self.assertIn('data-popup="go" href="/products/add/"', listing)  # a new product: go to its page
+        self.assertIn('data-popup="go" data-popup-wide href="/products/add/"', listing)  # then the new product's page
+        self.assertIn(f'data-popup data-popup-wide href="{self.edit}"', listing)  # product forms: the wide popup
         self.assertIn("js/popup-form.js", listing)
 
     def test_the_form_pages_mark_what_the_popup_shows(self):
@@ -155,3 +156,14 @@ class PopupSectionTests(TestCase):
         response = self.client.post(reverse("inventory:category_list"), {"name": ""})
         self.assertContains(response, "errorlist")
         self.assertContains(response, 'data-popup-section="Add a category"')
+
+    def test_cart_and_return_slip_ask_in_the_popup_not_the_browser_box(self):
+        from sales import counter
+
+        counter.add(self.switch, "1")
+        page = self.client.get(reverse("sales:pos_counter")).content.decode()
+        self.assertIn('data-popup-confirm="Clear the cart?', page)
+        self.assertNotIn("data-confirm=", page)
+        sale = counter.checkout(cashier=self.owner, payment_method="CASH", customer_name="Walk-in")
+        page = self.client.get(reverse("sales:sale_return", args=[sale.pk])).content.decode()
+        self.assertIn('data-popup-confirm="Save this and print the slip?', page)

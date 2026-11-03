@@ -5,7 +5,8 @@
         <div class="pos-card-head">
             <h2>Cart{% if cart_items %} <span class="pos-muted">&middot; {{ cart_items|length }} item{{ cart_items|length|pluralize }}</span>{% endif %}</h2>
             {% if cart_items %}
-            <form method="post" action="{% url 'sales:pos_clear_cart' %}" data-confirm="Clear the cart? It is emptied on every screen, phones included.">
+            <form method="post" action="{% url 'sales:pos_clear_cart' %}" data-popup-danger data-popup-yes="Clear Cart"
+                data-popup-confirm="Clear the cart? It is emptied on every screen, phones included.">
                 {% csrf_token %}
                 <button type="submit" class="pos-link-danger">Clear Cart</button>
             </form>

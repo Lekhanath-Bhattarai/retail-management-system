@@ -5,7 +5,8 @@
       the same way: mistakes come back into the popup; when it is done the server answers
       204 (core.middleware.PopupMiddleware) and this page reloads, showing the message and
       the new numbers. data-popup="go" goes to the saved thing instead (a new product).
-      Anything unexpected opens the normal page.
+      data-popup-wide: a wider popup whose fields stay side by side (product form,
+      Adjust Stock). Anything unexpected opens the normal page.
    2. <div id="x" data-popup-section="Title">: a form on the page itself. It is hidden and
       its <button data-popup-open="x" hidden> is shown; the button opens it in the popup.
       It posts the normal way. A section with mistakes in it (.errorlist, or
@@ -13,6 +14,7 @@
    3. <form data-popup-confirm="Delete {name}?">: asks first, in a small popup.
       {field} is replaced by what is typed in that field (empty: its placeholder). data-popup-yes="Delete" names
       the button, data-popup-danger makes it red.
+   4. window.rmsTell("...") shows a message with OK, instead of the browser's alert().
    Inside a popup, [data-popup-close] (Cancel) closes it; so do × and Esc.
    Without this script every form simply shows and works on its page. */
 (function () {
@@ -73,6 +75,7 @@
     if (heading) heading.classList.add("pp-moved");
     popup.title.textContent = label;
     popup.dialog.setAttribute("aria-label", label || "Form");
+    popup.dialog.classList.toggle("pp-wide", !!(state && state.wide));
     if (window.rmsSearchableSelects) window.rmsSearchableSelects(popup.body);
     if (window.rmsBarcodeInputs) window.rmsBarcodeInputs(popup.body);
     if (!popup.dialog.open) popup.dialog.showModal();
@@ -118,7 +121,7 @@
     if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
     event.preventDefault();
     reset();
-    state = { url: link.href, go: link.dataset.popup === "go" };
+    state = { url: link.href, go: link.dataset.popup === "go", wide: link.hasAttribute("data-popup-wide") };
     send(link.href, { method: "GET" }, function () { location.href = link.href; });
   });
 
@@ -131,36 +134,49 @@
     });
   }
 
-  function confirmFirst(form, submitter) {
+  // The small popup: a title, a sentence, and Cancel + the button (or OK alone).
+  function smallPopup(title, sentence, button, kind, then) {
     ask.body.innerHTML = "";
     var text = document.createElement("p");
     text.className = "pp-question";
-    text.textContent = question(form);
+    text.textContent = sentence;
     var actions = document.createElement("div");
     actions.className = "pp-actions";
-    var no = document.createElement("button");
-    no.type = "button";
-    no.className = "pp-btn pp-btn-no";
-    no.textContent = "Cancel";
-    no.addEventListener("click", function () { ask.dialog.close(); });
+    if (then) {
+      var no = document.createElement("button");
+      no.type = "button";
+      no.className = "pp-btn pp-btn-no";
+      no.textContent = "Cancel";
+      no.addEventListener("click", function () { ask.dialog.close(); });
+      actions.appendChild(no);
+    }
     var yes = document.createElement("button");
     yes.type = "button";
-    yes.className = "pp-btn " + (form.hasAttribute("data-popup-danger") ? "pp-btn-danger" : "pp-btn-yes");
-    yes.textContent = form.dataset.popupYes || "Yes";
+    yes.className = "pp-btn pp-btn-" + kind;
+    yes.textContent = button;
     yes.addEventListener("click", function () {
       ask.dialog.close();
-      form.dataset.popupAsked = "1";
-      if (submitter) form.requestSubmit(submitter); else form.requestSubmit();
+      if (then) then();
     });
-    actions.appendChild(no);
     actions.appendChild(yes);
     ask.body.appendChild(text);
     ask.body.appendChild(actions);
-    ask.title.textContent = "Please confirm";
-    ask.dialog.setAttribute("aria-label", text.textContent);
-    ask.dialog.showModal();
+    ask.title.textContent = title;
+    ask.dialog.setAttribute("aria-label", sentence);
+    if (!ask.dialog.open) ask.dialog.showModal();
     yes.focus();
   }
+
+  function confirmFirst(form, submitter) {
+    smallPopup("Please confirm", question(form), form.dataset.popupYes || "Yes",
+      form.hasAttribute("data-popup-danger") ? "danger" : "yes", function () {
+        form.dataset.popupAsked = "1";
+        if (submitter) form.requestSubmit(submitter); else form.requestSubmit();
+      });
+  }
+
+  // Instead of the browser's alert() box: window.rmsTell("Could not reach ...").
+  window.rmsTell = function (sentence) { smallPopup("Please note", sentence, "OK", "yes"); };
 
   document.addEventListener("submit", function (event) {
     var form = event.target;
@@ -190,7 +206,7 @@
     section.parentNode.insertBefore(home, section);
     popup.body.appendChild(section);
     section.hidden = false;
-    state = { section: section, home: home };
+    state = { section: section, home: home, wide: section.hasAttribute("data-popup-wide") };
     showPopup(section.dataset.popupSection);
   }
 

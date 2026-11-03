@@ -31,9 +31,5 @@
   form.addEventListener("change", function (event) {
     if (event.target.name === "kind") update();
   });
-  form.addEventListener("submit", function (event) {
-    var button = form.querySelector("[data-confirm]");
-    if (button && !confirm(button.dataset.confirm)) event.preventDefault();
-  });
   update();
 })();
