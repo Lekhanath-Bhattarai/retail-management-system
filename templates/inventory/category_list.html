@@ -47,6 +47,7 @@
                         <th class="px-4 py-3">Description</th>
                         <th class="px-4 py-3 text-center">Products</th>
                         <th class="px-4 py-3 text-center">Status</th>
+                        {% if perms.inventory.delete_category %}<th class="px-4 py-3"></th>{% endif %}
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200">
@@ -56,16 +57,35 @@
                         <td class="px-4 py-3 text-slate-600">{{ cat.description|default:"—" }}</td>
                         <td class="px-4 py-3 text-center font-semibold text-slate-900">{{ cat.product_count }}</td>
                         <td class="px-4 py-3 text-center">
-                            {% if cat.is_active %}
+                            {% if perms.inventory.change_category %}
+                            <form method="post" action="{% url 'inventory:category_status' cat.pk %}">
+                                {% csrf_token %}
+                                <select name="is_active" onchange="this.form.submit()" aria-label="Status of {{ cat.name }}"
+                                    class="rounded-md border px-2 py-1 text-xs font-semibold {% if cat.is_active %}border-emerald-300 bg-emerald-50 text-emerald-800{% else %}border-slate-300 bg-slate-100 text-slate-700{% endif %}">
+                                    <option value="1" {% if cat.is_active %}selected{% endif %}>Active</option>
+                                    <option value="0" {% if not cat.is_active %}selected{% endif %}>Inactive</option>
+                                </select>
+                            </form>
+                            {% elif cat.is_active %}
                             <span class="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">Active</span>
                             {% else %}
                             <span class="inline-flex rounded-full bg-slate-200 px-2.5 py-0.5 text-xs font-semibold text-slate-700">Inactive</span>
                             {% endif %}
                         </td>
+                        {% if perms.inventory.delete_category %}
+                        <td class="px-4 py-3 text-right">
+                            <form method="post" action="{% url 'inventory:category_delete' cat.pk %}"
+                                onsubmit="return confirm('Remove the category \'{{ cat.name|escapejs }}\'?');">
+                                {% csrf_token %}
+                                <button type="submit" class="rounded-md border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
+                                    {% if cat.product_count %}title="Has products: move them first, or set it to Inactive"{% endif %}>Remove</button>
+                            </form>
+                        </td>
+                        {% endif %}
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="4" class="px-4 py-6 text-center text-slate-500">No categories created yet.</td>
+                        <td colspan="5" class="px-4 py-6 text-center text-slate-500">No categories created yet.</td>
                     </tr>
                     {% endfor %}
                 </tbody>

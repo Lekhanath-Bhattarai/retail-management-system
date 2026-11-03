@@ -688,6 +688,42 @@ class PriceChangeTests(TestCase):
         self.assertContains(listing, reverse("inventory:price_change") + "?q=berger")
 
 
+class CategoryStatusAndRemoveTests(TestCase):
+    """Status dropdown and Remove on the Categories page."""
+
+    def setUp(self):
+        self.cables = make_product().category  # "Test Category", with one product
+        self.empty = Category.objects.create(name="Old Stuff")
+
+    def test_manager_switches_status_from_the_dropdown(self):
+        self.client.force_login(make_user("Manager"))
+        page = self.client.get(reverse("inventory:category_list"))
+        self.assertContains(page, reverse("inventory:category_status", args=[self.cables.pk]))
+        self.assertNotContains(page, reverse("inventory:category_delete", args=[self.empty.pk]))  # owner only
+        self.client.post(reverse("inventory:category_status", args=[self.cables.pk]), {"is_active": "0"})
+        self.cables.refresh_from_db()
+        self.assertFalse(self.cables.is_active)
+        self.client.post(reverse("inventory:category_status", args=[self.cables.pk]), {"is_active": "1"})
+        self.cables.refresh_from_db()
+        self.assertTrue(self.cables.is_active)
+        self.client.post(reverse("inventory:category_delete", args=[self.empty.pk]))
+        self.assertTrue(Category.objects.filter(pk=self.empty.pk).exists())
+
+    def test_cashier_cannot_change_status(self):
+        self.client.force_login(make_user("Cashier"))
+        self.client.post(reverse("inventory:category_status", args=[self.cables.pk]), {"is_active": "0"})
+        self.cables.refresh_from_db()
+        self.assertTrue(self.cables.is_active)
+
+    def test_owner_removes_only_a_category_without_products(self):
+        self.client.force_login(make_user(superuser=True))
+        response = self.client.post(reverse("inventory:category_delete", args=[self.cables.pk]), follow=True)
+        self.assertContains(response, "still has 1 product")
+        self.assertTrue(Category.objects.filter(pk=self.cables.pk).exists())
+        self.client.post(reverse("inventory:category_delete", args=[self.empty.pk]))
+        self.assertFalse(Category.objects.filter(pk=self.empty.pk).exists())
+
+
 class CategoryQuickAddTests(TestCase):
     """Category added from the product form without leaving it (D19)."""
 

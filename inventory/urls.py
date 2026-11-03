@@ -23,5 +23,7 @@ urlpatterns = [
     path("products/<int:pk>/packs/<int:pack_pk>/remove/", views.pack_remove, name="pack_remove"),
     path("categories/", views.category_list, name="category_list"),
     path("categories/quick-add/", views.category_quick_add, name="category_quick_add"),
+    path("categories/<int:pk>/status/", views.category_status, name="category_status"),
+    path("categories/<int:pk>/remove/", views.category_delete, name="category_delete"),
     path("movements/", views.movement_list, name="movement_list"),
 ]

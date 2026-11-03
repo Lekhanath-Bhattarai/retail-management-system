@@ -411,6 +411,43 @@ def category_list(request):
 
 @login_required
 @require_POST
+@permission_required("inventory.change_category")
+def category_status(request, pk):
+    """The Status dropdown on Categories: an inactive category is hidden when choosing one for a product."""
+    category = get_object_or_404(Category, pk=pk)
+    active = request.POST.get("is_active") == "1"
+    if category.is_active != active:
+        with ledger_transaction():
+            set_audit_user(request.user.pk)
+            category.is_active = active
+            category.save(update_fields=["is_active", "updated_at"])
+        messages.success(request, f"Category '{category.name}' is now {'active' if active else 'inactive'}.")
+    return redirect("inventory:category_list")
+
+
+@login_required
+@require_POST
+@permission_required("inventory.delete_category")
+def category_delete(request, pk):
+    """Remove a category with no products; one with products is moved off first, or set Inactive."""
+    category = get_object_or_404(Category, pk=pk)
+    count = category.products.count()
+    if count:
+        messages.error(
+            request,
+            f"'{category.name}' still has {count} product{'s' if count != 1 else ''}. Move them to another "
+            "category first, or set it to Inactive instead.",
+        )
+        return redirect("inventory:category_list")
+    with ledger_transaction():
+        set_audit_user(request.user.pk)
+        category.delete()
+    messages.success(request, f"Category '{category.name}' removed.")
+    return redirect("inventory:category_list")
+
+
+@login_required
+@require_POST
 def category_quick_add(request):
     """
     Add a category from the product form without leaving it (searchable
