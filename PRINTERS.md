@@ -98,6 +98,7 @@ stickers) as one page, or only one column gets printed and the rest drifts.
 | Two receipts come out | **Paper** next to Print must say Receipt, not A4 |
 | Page address or date printed at the top/bottom | Print window: **Headers and footers off**, **Margins: None** |
 | Stickers drift or print across two stickers | Calibrate the gaps (step 4 above); printer paper size = one **row** (all stickers across), media = labels with gaps |
+| Stickers come out sideways (turned 90°) | On the sticker page, under the paper choice: **Turn right**; if upside down, **Turn left**. Keep the printer's paper at the row size |
 | Only one column of a 2-across roll is printed | **Stickers side by side: 2** on the sticker page, and the row size as the printer's paper size |
 | Sticker barcode does not scan | Bigger sticker size, switch off Shop name, or raise **Darkness** in printer preferences |
 

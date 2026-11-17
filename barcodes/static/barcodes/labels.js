@@ -16,7 +16,7 @@
   var maxLabels = parseInt(form.dataset.maxLabels, 10) || 600;
   var A4 = { w: 210, h: 297 };
   var PREFS_KEY = "barcodeStickerPrefs";
-  var PREF_FIELDS = ["layout", "cw", "ch", "ckind", "across", "gap", "shop", "name", "price", "code", "text"];
+  var PREF_FIELDS = ["layout", "cw", "ch", "ckind", "across", "gap", "turn", "shop", "name", "price", "code", "text"];
   var root = document.documentElement;
   var body = document.body;
   var $ = function (id) { return document.getElementById(id); };
@@ -138,7 +138,13 @@
     root.style.setProperty("--h", paper.h + "mm");
     root.style.setProperty("--gap", paper.gap + "mm");
     root.style.setProperty("--pw", rowWidth(paper) + "mm");
-    $("page-size").textContent = "@page { size: " + (paper.kind === "roll" ? rowWidth(paper) + "mm " + paper.h + "mm" : "A4") + "; margin: 0; }";
+    // A driver that turns the page: send it tall and narrow, the stickers turned back (D47).
+    var turn = paper.kind === "roll" ? (checked("turn") || "0") : "0";
+    body.classList.toggle("turn-90", turn === "90");
+    body.classList.toggle("turn-270", turn === "270");
+    var size = paper.kind !== "roll" ? "A4"
+      : turn === "0" ? rowWidth(paper) + "mm " + paper.h + "mm" : paper.h + "mm " + rowWidth(paper) + "mm";
+    $("page-size").textContent = "@page { size: " + size + "; margin: 0; }";
     $("custom-size").hidden = !paper.custom;
     $("roll-across").hidden = checked("ckind") !== "roll";
     $("roll-paper").textContent = trim(rowWidth(paper)) + " × " + trim(paper.h) + " mm";
@@ -219,6 +225,7 @@
         params.set("gap", field("gap").value);
       }
     }
+    if (checked("turn") && checked("turn") !== "0") params.set("turn", checked("turn"));
     params.set("mode", mode);
     params.set("copies", field("copies").value);
     if (mode === "each") items.forEach(function (item) { params.set("q_" + item.id, field("q_" + item.id).value); });

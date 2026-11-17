@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Print Barcode Stickers — {{ shop_name }}</title>
   <link rel="stylesheet" href="{% static 'barcodes/labels.css' %}">
-  <style id="page-size">@page { size: {% if layout.kind == "roll" %}{{ layout.page_w|stringformat:"g" }}mm {{ layout.h|stringformat:"g" }}mm{% else %}A4{% endif %}; margin: 0; }</style>
+  <style id="page-size">@page { size: {% if layout.kind == "roll" %}{% if turn %}{{ layout.h|stringformat:"g" }}mm {{ layout.page_w|stringformat:"g" }}mm{% else %}{{ layout.page_w|stringformat:"g" }}mm {{ layout.h|stringformat:"g" }}mm{% endif %}{% else %}A4{% endif %}; margin: 0; }</style>
   <style>:root { --cols: {{ layout.cols }}; --rows: {{ layout.rows }}; --w: {{ layout.w|stringformat:"g" }}mm; --h: {{ layout.h|stringformat:"g" }}mm; --gap: {{ layout.gap|stringformat:"g" }}mm; --pw: {{ layout.page_w|stringformat:"g" }}mm; }</style>
 </head>
-<body class="kind-{{ layout.kind }}{% if not show.shop %} hide-shop{% endif %}{% if not show.name %} hide-name{% endif %}{% if not show.price %} hide-price{% endif %}{% if not show.code %} hide-code{% endif %}{% if big_text %} big-text{% endif %}">
+<body class="kind-{{ layout.kind }}{% if not show.shop %} hide-shop{% endif %}{% if not show.name %} hide-name{% endif %}{% if not show.price %} hide-price{% endif %}{% if not show.code %} hide-code{% endif %}{% if big_text %} big-text{% endif %}{% if turn and layout.kind == "roll" %} turn-{{ turn }}{% endif %}">
 <div class="app">
 
   <form class="panel noprint" id="settings" method="get" data-shop="{{ shop_name }}" data-max-labels="{{ max_labels }}">
@@ -68,6 +68,16 @@
           </div>
         </div>
         <p class="note" id="custom-fit"></p>
+      </div>
+
+      <div class="only-roll turn-box">
+        <p class="sub">Comes out sideways? Turn it</p>
+        <div class="segmented" role="radiogroup" aria-label="Turn the print">
+          <label><input type="radio" name="turn" value="0" {% if turn == 0 %}checked{% endif %}><span>Normal</span></label>
+          <label><input type="radio" name="turn" value="90" {% if turn == 90 %}checked{% endif %}><span>Turn right</span></label>
+          <label><input type="radio" name="turn" value="270" {% if turn == 270 %}checked{% endif %}><span>Turn left</span></label>
+        </div>
+        <p class="note">Some label printers turn the page by themselves. Try <strong>Turn right</strong>; if it comes out upside down, <strong>Turn left</strong>. The preview stays upright.</p>
       </div>
     </section>
 

@@ -7,6 +7,7 @@ body { margin: 0; background: #e2e8f0; color: #0f172a; font: 15px/1.45 ui-sans-s
 [hidden] { display: none !important; }
 button { font: inherit; cursor: pointer; }
 .kind-roll .only-sheet, .kind-sheet .only-roll { display: none !important; }
+.turn-box { margin-top: 14px; }
 
 .app { display: grid; grid-template-columns: 400px minmax(0, 1fr); min-height: 100vh; }
 
@@ -161,6 +162,15 @@ input[type=number]:focus { outline: 3px solid #bfdbfe; border-color: #2563eb; }
   .page { break-after: page; }
   .page:last-child { break-after: auto; }
   .kind-roll .page { width: var(--pw); height: var(--h); overflow: hidden; justify-content: start; }
+  /* Turned (D47): the page goes out tall and narrow, each sticker turned a quarter, so a driver
+     that turns the page itself prints the row the right way round. Sticker n starts n × (w + gap) down. */
+  .turn-90 .page, .turn-270 .page { position: relative; display: block; width: var(--h); height: var(--pw); }
+  .turn-90 .label, .turn-270 .label { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+  .turn-90 .label { transform: translate(var(--h), calc(var(--n, 0) * (var(--w) + var(--gap)))) rotate(90deg); }
+  .turn-270 .label { transform: translate(0, calc(var(--n, 0) * (var(--w) + var(--gap)) + var(--w))) rotate(-90deg); }
+  .turn-90 .label:nth-child(2), .turn-270 .label:nth-child(2) { --n: 1; }
+  .turn-90 .label:nth-child(3), .turn-270 .label:nth-child(3) { --n: 2; }
+  .turn-90 .label:nth-child(4), .turn-270 .label:nth-child(4) { --n: 3; }
   .label { outline: none; }
   .label.used { background: none; }
 }

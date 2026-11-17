@@ -672,6 +672,10 @@ sticker per page, so only one column was used and the print drifted onto the nex
 `labels.roll_width`) and one sticker high, sent as `@page size`; the last row is filled
 with blanks so every page has the same width. The panel tells the paper size to set in the
 printer driver (one row). Presets are unchanged (one sticker across). Setup: `PRINTERS.md`.
+The XP-365B driver then printed the row turned 90° whatever its Orientation said. For rolls the
+page has **Normal / Turn right / Turn left** (`turn=90|270`): the page goes out tall and narrow
+(sticker height × row width) with each sticker turned a quarter in CSS (print only; the preview
+stays upright), so the driver's own turn puts the row the right way round.
 
 ## Requirements status
 

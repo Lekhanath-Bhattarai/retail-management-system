@@ -173,6 +173,10 @@ class ManagerOnlyTests(TestCase):
                    **{f"q_{self.product.pk}": "1", f"q_{other.pk}": "0"})
         self.assertEqual(odd.count('class="label empty"'), 1)  # the right-hand sticker of the last row stays blank
         self.assertIn("size: 38mm 25mm", page(layout="custom", cw="38", ch="25", ckind="roll", across="1", gap="5"))
+        turned = page(layout="custom", cw="38", ch="25", ckind="roll", across="2", gap="2", turn="90")
+        self.assertIn("size: 25mm 78mm", turned)  # a driver that turns the page turns it back
+        self.assertIn(" turn-90", turned)
+        self.assertNotIn("turn-90", page(turn="90"))  # only for label printer rolls, not A4 sheets
         hidden = page(price="0", code="0", text="big")
         self.assertIn("hide-price hide-code big-text", hidden)
         self.assertEqual(page(skip="999").count("label empty used"), 23)  # at most the whole sheet but one

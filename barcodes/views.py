@@ -105,6 +105,8 @@ def labels(request):
     }
     layout = custom_layout(**custom) if layout_key == "custom" else {"gap": 0, **LAYOUTS[layout_key]}
     layout["page_w"] = roll_width(layout)
+    # A label printer driver that turns the page: the system turns it back (D47).
+    turn = int(get.get("turn")) if get.get("turn") in ("90", "270") else 0
     per_page = layout["cols"] * layout["rows"]
     skip = int(_number(get.get("skip"), 0, per_page - 1, 0)) if layout["kind"] == "sheet" else 0
 
@@ -170,6 +172,7 @@ def labels(request):
         "custom": custom,
         "custom_limits": CUSTOM_MM,
         "across_max": ACROSS_MAX,
+        "turn": turn,
         "gap_limits": GAP_MM,
         "skip": skip,
         "slot_numbers": range(1, per_page + 1),
