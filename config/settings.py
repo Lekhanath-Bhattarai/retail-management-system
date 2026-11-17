@@ -172,6 +172,10 @@ SHOP_ADDRESS = env("SHOP_ADDRESS", "Kageshwari, Bistagau")
 SHOP_PHONE = env("SHOP_PHONE", "")
 # The shop's PAN / VAT registration number. Not printed on the chalan (owner's request, D34).
 SHOP_PAN = env("SHOP_PAN", "")
+# Paper the bill prints on when a computer has not chosen yet (D46): "a4" (two copies on
+# A4), "80" or "58" (one receipt on an 80 mm / 58 mm roll printer). Each counter can switch
+# it next to the Print button; that choice is remembered on that computer.
+BILL_PAPER = env("BILL_PAPER", "a4") if env("BILL_PAPER", "a4") in ("a4", "80", "58") else "a4"
 
 BARCODES = {
     "PRODUCT_MODEL": "inventory.Product",

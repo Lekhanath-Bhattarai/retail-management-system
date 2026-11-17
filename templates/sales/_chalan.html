@@ -86,10 +86,12 @@
     {% if sale.notes %}<p class="ch-note"><span class="ch-label">Note:</span> {{ sale.notes }}</p>{% endif %}
     {% if sale.is_voided %}<p class="ch-note ch-void-text">This bill was voided{% if sale.void.reason %}: {{ sale.void.reason }}{% endif %}. The goods were returned to stock.</p>{% endif %}
 
+    {# No signature lines (owner's request, D46), except the customer's on udharo: proof of the debt. #}
+    {% if sale.payment_method_at_sale == 'CREDIT' and not sale.is_voided %}
     <div class="ch-sign">
         <div><span class="ch-sign-line"></span>Customer's Signature</div>
-        <div><span class="ch-sign-line"></span>Authorised Signature</div>
     </div>
+    {% endif %}
 
     <footer class="ch-foot">
         <p>Goods may be returned or exchanged within 7 days with this bill (sealed goods within 15 days, seal unbroken).</p>

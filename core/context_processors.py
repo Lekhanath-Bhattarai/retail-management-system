@@ -8,6 +8,7 @@ def shop(request):
         "shop_address": settings.SHOP_ADDRESS,
         "shop_phone": settings.SHOP_PHONE,
         "shop_pan": settings.SHOP_PAN,
+        "bill_paper": settings.BILL_PAPER,
     }
 
 

@@ -1026,6 +1026,26 @@ class ChalanTests(TestCase):
         self.assertNotContains(self.chalan(sale), "chalan-print.js")
         self.assertContains(self.chalan(sale, print="1"), "chalan-print.js")
 
+    def test_paper_choice_a4_or_receipt_printer(self):
+        """A4 (two copies) or one receipt on an 80/58 mm roll (D46); the computer remembers the choice."""
+        sale = sell(self.cashier, self.product)
+        page = self.chalan(sale).content.decode()
+        self.assertIn("bill-paper.js", page)
+        self.assertLess(page.index("bill-paper.js"), page.index("data-bill-paper"))  # before any print starts
+        self.assertIn('data-default="a4"', page)
+        for value in ("a4", "80", "58"):
+            self.assertIn(f'<option value="{value}">', page)
+        with override_settings(BILL_PAPER="80"):
+            self.assertContains(self.chalan(sale), 'data-default="80"')
+
+    def test_signature_line_only_on_udharo(self):
+        cash = self.chalan(sell(self.cashier, self.product)).content.decode()
+        self.assertNotIn("Signature", cash)
+        credit = sell(self.cashier, self.product, payment_method="CREDIT", customer_phone="9800000002")
+        page = self.chalan(credit).content.decode()
+        self.assertIn("Customer's Signature", page)
+        self.assertNotIn("Authorised Signature", page)
+
     def test_credit_shows_amount_due_and_void_is_marked(self):
         credit = sell(self.cashier, self.product, "2", payment_method="CREDIT", customer_phone="9800000000")
         self.assertContains(self.chalan(credit), "Due on this bill")

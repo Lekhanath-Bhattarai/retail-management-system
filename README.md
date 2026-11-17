@@ -11,6 +11,8 @@ In-house only (shop LAN), single shop, Windows. Also runs on a Mac (see
 [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md). Download the ZIP from GitHub, extract it,
 double-click **Install Retail Management**.
 
+**Receipt printer and barcode stickers:** see [PRINTERS.md](PRINTERS.md).
+
 ## Technology
 
 - Python 3.12
