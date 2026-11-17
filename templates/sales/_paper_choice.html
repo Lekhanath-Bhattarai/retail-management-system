@@ -1,0 +1,12 @@
+{# Paper for the printed bill or slip (D46): chosen here, remembered on this computer (static/js/bill-paper.js). #}
+<label class="flex items-center gap-2 text-sm font-medium text-slate-700">
+    Paper
+    <select data-bill-paper data-default="{{ bill_paper }}" class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
+        <option value="a4">A4 (2 copies)</option>
+        <option value="80">Receipt printer 80 mm</option>
+        <option value="58">Receipt printer 58 mm</option>
+    </select>
+</label>
+<button type="button" onclick="window.print()" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500">
+    <span data-print-label>{{ print_label }}</span>
+</button>

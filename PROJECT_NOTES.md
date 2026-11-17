@@ -646,6 +646,23 @@ browser remembers the paper and what shows (not the counts). Older `per_stock=1`
   without the script they are ordinary number boxes.
 - Totals and bills keep two decimals (NPR 750.00). Stock messages no longer print 10 as `1E+1`.
 
+
+### D46 — Bills on a receipt printer (80 / 58 mm) (2026-11-17)
+The owner bought a small roll printer (receipts like a supermarket's, and barcode stickers).
+The bill and return slip get a **Paper** choice next to Print: *A4 (2 copies)*, *Receipt
+printer 80 mm*, *Receipt printer 58 mm* (`templates/sales/_paper_choice.html`). It is kept
+in the browser (`localStorage`), so each counter PC chooses once and the print right after
+checkout uses it; `BILL_PAPER` in `.env` is the starting choice (default `a4`).
+`static/js/bill-paper.js` puts `paper-80` / `paper-58` on the page and sets `@page`: A4 for
+A4; for a receipt no size, so the printer driver's roll decides the length. The receipt
+layout is CSS only (`static/css/chalan.css`, section "Receipt printer"): one column at
+`--receipt-width` (72 mm / 48 mm printable), dashed rules, totals before the amount in words,
+one copy; 58 mm drops the Rate column. Same content as the A4 bill (D25, D34): nothing is
+left out that the law or the udharo needs. Stickers needed no change: the sticker page already
+has label-printer rolls and a custom size (D44). Setup and fixes: `PRINTERS.md`.
+Signature lines removed from bills and return slips (owner's request), except the
+customer's on an udharo bill: the signed shop copy is the proof of the debt.
+
 ## Requirements status
 
 **Confirmed:** Inventory management is needed (owner's original request).
