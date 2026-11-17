@@ -677,6 +677,15 @@ page has **Normal / Turn right / Turn left** (`turn=90|270`): the page goes out 
 (sticker height × row width) with each sticker turned a quarter in CSS (print only; the preview
 stays upright), so the driver's own turn puts the row the right way round.
 
+
+### D48 — Sticker page only for the shop's roll (2026-11-17)
+Once the XP-365B printed correctly (D47; the real fault was the driver's Stock height, 2.50 in
+typed for 2.5 cm, not the system), the owner asked to keep only that roll. The sticker page now
+has two choices: **Both stickers** (2 per row) and **One sticker only** (left sticker of each
+row, the right one empty). Gone: A4 sheets, other roll sizes, own size, side-by-side count,
+Turn, partly used sheet. The roll is `labels.ROLL` (35 × 25 mm, 2 across, 2 mm gap: 72 × 25 mm
+rows); old links with another `layout` print on it. Working driver settings: `PRINTERS.md`.
+
 ## Requirements status
 
 **Confirmed:** Inventory management is needed (owner's original request).

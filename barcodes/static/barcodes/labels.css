@@ -7,7 +7,6 @@ body { margin: 0; background: #e2e8f0; color: #0f172a; font: 15px/1.45 ui-sans-s
 [hidden] { display: none !important; }
 button { font: inherit; cursor: pointer; }
 .kind-roll .only-sheet, .kind-sheet .only-roll { display: none !important; }
-.turn-box { margin-top: 14px; }
 
 .app { display: grid; grid-template-columns: 400px minmax(0, 1fr); min-height: 100vh; }
 
@@ -38,15 +37,13 @@ button { font: inherit; cursor: pointer; }
 .choice:has(input:checked)::after { content: "✓"; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #2563eb; color: #fff; font-size: 13px; font-weight: 700; }
 .choice:has(input:focus-visible) { outline: 3px solid #93c5fd; outline-offset: 2px; }
 .choice-text { display: flex; flex-direction: column; padding-right: 26px; }
+/* The two stickers of a row (D48); "One sticker only" shows the right one empty. */
+.pic.pic-pair { display: flex; gap: 3px; width: auto; height: auto; padding: 5px; border: 0; border-radius: 4px; background: #e2e8f0; }
+.pic-pair i { width: 22px; height: 16px; border-radius: 2px; background: #fff; box-shadow: inset 0 -5px 0 -2px #0f172a; }
+.pic-single i + i { background: transparent; box-shadow: inset 0 0 0 1px #94a3b8; }
 .choice-text strong { font-size: 15px; }
 .choice-text small { color: #64748b; font-size: 13px; }
 .pic { flex: none; width: 34px; height: 46px; border: 1.5px solid #64748b; border-radius: 3px; background: #fff; }
-.pic-sheet {
-  background-image: linear-gradient(to right, #94a3b8 1px, transparent 1px), linear-gradient(to bottom, #94a3b8 1px, transparent 1px);
-  background-size: calc(100% / var(--c)) calc(100% / var(--r));
-}
-.pic-roll { width: 46px; height: 30px; margin: 8px 0; border-radius: 14px 3px 3px 14px; background: repeating-linear-gradient(to right, #fff 0 12px, #94a3b8 12px 13.5px); }
-.pic-ruler { height: 18px; width: 46px; margin: 14px 0; background: repeating-linear-gradient(to right, #64748b 0 1px, transparent 1px 6px) bottom / 100% 7px no-repeat, #fef9c3; }
 
 .custom { margin-top: 12px; padding: 12px; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; }
 .custom .note:first-child { margin-top: 0; }
@@ -162,15 +159,6 @@ input[type=number]:focus { outline: 3px solid #bfdbfe; border-color: #2563eb; }
   .page { break-after: page; }
   .page:last-child { break-after: auto; }
   .kind-roll .page { width: var(--pw); height: var(--h); overflow: hidden; justify-content: start; }
-  /* Turned (D47): the page goes out tall and narrow, each sticker turned a quarter, so a driver
-     that turns the page itself prints the row the right way round. Sticker n starts n × (w + gap) down. */
-  .turn-90 .page, .turn-270 .page { position: relative; display: block; width: var(--h); height: var(--pw); }
-  .turn-90 .label, .turn-270 .label { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
-  .turn-90 .label { transform: translate(var(--h), calc(var(--n, 0) * (var(--w) + var(--gap)))) rotate(90deg); }
-  .turn-270 .label { transform: translate(0, calc(var(--n, 0) * (var(--w) + var(--gap)) + var(--w))) rotate(-90deg); }
-  .turn-90 .label:nth-child(2), .turn-270 .label:nth-child(2) { --n: 1; }
-  .turn-90 .label:nth-child(3), .turn-270 .label:nth-child(3) { --n: 2; }
-  .turn-90 .label:nth-child(4), .turn-270 .label:nth-child(4) { --n: 3; }
   .label { outline: none; }
   .label.used { background: none; }
 }

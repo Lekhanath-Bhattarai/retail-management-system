@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Print Barcode Stickers — {{ shop_name }}</title>
   <link rel="stylesheet" href="{% static 'barcodes/labels.css' %}">
-  <style id="page-size">@page { size: {% if layout.kind == "roll" %}{% if turn %}{{ layout.h|stringformat:"g" }}mm {{ layout.page_w|stringformat:"g" }}mm{% else %}{{ layout.page_w|stringformat:"g" }}mm {{ layout.h|stringformat:"g" }}mm{% endif %}{% else %}A4{% endif %}; margin: 0; }</style>
-  <style>:root { --cols: {{ layout.cols }}; --rows: {{ layout.rows }}; --w: {{ layout.w|stringformat:"g" }}mm; --h: {{ layout.h|stringformat:"g" }}mm; --gap: {{ layout.gap|stringformat:"g" }}mm; --pw: {{ layout.page_w|stringformat:"g" }}mm; }</style>
+  <style id="page-size">@page { size: {{ layout.page_w|stringformat:"g" }}mm {{ layout.h|stringformat:"g" }}mm; margin: 0; }</style>
+  <style>:root { --cols: {{ layout.cols }}; --rows: 1; --w: {{ layout.w|stringformat:"g" }}mm; --h: {{ layout.h|stringformat:"g" }}mm; --gap: {{ layout.gap|stringformat:"g" }}mm; --pw: {{ layout.page_w|stringformat:"g" }}mm; }</style>
 </head>
-<body class="kind-{{ layout.kind }}{% if not show.shop %} hide-shop{% endif %}{% if not show.name %} hide-name{% endif %}{% if not show.price %} hide-price{% endif %}{% if not show.code %} hide-code{% endif %}{% if big_text %} big-text{% endif %}{% if turn and layout.kind == "roll" %} turn-{{ turn }}{% endif %}">
+<body class="kind-{{ layout.kind }}{% if not show.shop %} hide-shop{% endif %}{% if not show.name %} hide-name{% endif %}{% if not show.price %} hide-price{% endif %}{% if not show.code %} hide-code{% endif %}{% if big_text %} big-text{% endif %}">
 <div class="app">
 
   <form class="panel noprint" id="settings" method="get" data-shop="{{ shop_name }}" data-max-labels="{{ max_labels }}">
@@ -25,60 +25,18 @@
 
     {% if items %}
     <section class="step">
-      <h2><span class="num">1</span> Which paper are you printing on?</h2>
+      <h2><span class="num">1</span> Which stickers of the roll?</h2>
       <div class="choices">
         {% for key, l in layouts.items %}
         <label class="choice">
           <input type="radio" name="layout" value="{{ key }}" {% if key == layout_key %}checked{% endif %}
-                 data-kind="{{ l.kind }}" data-cols="{{ l.cols }}" data-rows="{{ l.rows }}" data-w="{{ l.w|stringformat:'g' }}" data-h="{{ l.h|stringformat:'g' }}">
-          <span class="pic pic-{{ l.kind }}" style="--c: {{ l.cols }}; --r: {{ l.rows }}" aria-hidden="true"></span>
+                 data-single="{% if l.single %}1{% endif %}">
+          <span class="pic pic-pair{% if l.single %} pic-single{% endif %}" aria-hidden="true"><i></i><i></i></span>
           <span class="choice-text"><strong>{{ l.title }}</strong><small>{{ l.detail }}</small></span>
         </label>
         {% endfor %}
-        <label class="choice">
-          <input type="radio" name="layout" value="custom" {% if layout_key == "custom" %}checked{% endif %}>
-          <span class="pic pic-ruler" aria-hidden="true"></span>
-          <span class="choice-text"><strong>My own sticker size</strong><small>Type the size of your stickers</small></span>
-        </label>
       </div>
-
-      <div class="custom" id="custom-size" {% if layout_key != "custom" %}hidden{% endif %}>
-        <p class="note">Measure one sticker with a ruler (1 cm = 10 mm).</p>
-        <div class="two">
-          <label class="field">Width
-            <span class="unit"><input type="number" name="cw" value="{{ custom.w|stringformat:'g' }}" min="{{ custom_limits.w.0 }}" max="{{ custom_limits.w.1 }}" step="0.1" inputmode="decimal"> mm</span>
-          </label>
-          <label class="field">Height
-            <span class="unit"><input type="number" name="ch" value="{{ custom.h|stringformat:'g' }}" min="{{ custom_limits.h.0 }}" max="{{ custom_limits.h.1 }}" step="0.1" inputmode="decimal"> mm</span>
-          </label>
-        </div>
-        <div class="segmented" role="radiogroup" aria-label="Printed on">
-          <label><input type="radio" name="ckind" value="sheet" {% if custom.kind == "sheet" %}checked{% endif %}><span>On an A4 sheet</span></label>
-          <label><input type="radio" name="ckind" value="roll" {% if custom.kind == "roll" %}checked{% endif %}><span>On a label printer</span></label>
-        </div>
-        <div id="roll-across" {% if custom.kind != "roll" %}hidden{% endif %}>
-          <p class="note">Some rolls have 2 stickers side by side. Count them across the roll, and measure the space between them.</p>
-          <div class="two">
-            <label class="field">Stickers side by side
-              <span class="unit"><input type="number" name="across" value="{{ custom.across }}" min="1" max="{{ across_max }}" step="1" inputmode="numeric"></span>
-            </label>
-            <label class="field">Space between them
-              <span class="unit"><input type="number" name="gap" value="{{ custom.gap|stringformat:'g' }}" min="{{ gap_limits.0 }}" max="{{ gap_limits.1 }}" step="0.5" inputmode="decimal"> mm</span>
-            </label>
-          </div>
-        </div>
-        <p class="note" id="custom-fit"></p>
-      </div>
-
-      <div class="only-roll turn-box">
-        <p class="sub">Comes out sideways? Turn it</p>
-        <div class="segmented" role="radiogroup" aria-label="Turn the print">
-          <label><input type="radio" name="turn" value="0" {% if turn == 0 %}checked{% endif %}><span>Normal</span></label>
-          <label><input type="radio" name="turn" value="90" {% if turn == 90 %}checked{% endif %}><span>Turn right</span></label>
-          <label><input type="radio" name="turn" value="270" {% if turn == 270 %}checked{% endif %}><span>Turn left</span></label>
-        </div>
-        <p class="note">Some label printers turn the page by themselves. Try <strong>Turn right</strong>; if it comes out upside down, <strong>Turn left</strong>. The preview stays upright.</p>
-      </div>
+      <p class="note">Roll of {{ layout.w|stringformat:"g" }} × {{ layout.h|stringformat:"g" }} mm stickers, 2 side by side.</p>
     </section>
 
     <section class="step">
@@ -140,16 +98,6 @@
       </div>
     </section>
 
-    <section class="step only-sheet">
-      <h2><span class="num">4</span> Sheet already partly used?</h2>
-      <p class="note">If some stickers are already peeled off, tap the <strong>first empty sticker</strong> on your sheet. Printing starts there.</p>
-      <input type="hidden" name="skip" value="{{ skip }}">
-      <div class="sheet-map" id="sheet-map" data-cols="{{ layout.cols }}" style="--c: {{ layout.cols }}">
-        {% for n in slot_numbers %}<button type="button" data-slot="{{ forloop.counter0 }}" class="{% if forloop.counter0 < skip %}used{% elif forloop.counter0 == skip %}start{% endif %}" aria-label="Start at sticker {{ n }}">{{ n }}</button>{% endfor %}
-      </div>
-      <p class="note" id="skip-text"></p>
-      <button type="button" class="link" id="skip-reset" {% if not skip %}hidden{% endif %}>Use a new sheet (start at the top)</button>
-    </section>
     {% endif %}
 
     <footer class="panel-foot">
@@ -161,16 +109,10 @@
       <noscript><button type="submit" class="secondary">Update preview</button></noscript>
       <details class="tips">
         <summary>How to print so the stickers line up</summary>
-        <ol class="only-sheet">
-          <li>Put the sticker sheet in the printer.</li>
-          <li>In the print window set <strong>Scale</strong> to <strong>100%</strong> (or “Actual size”).</li>
-          <li>Set <strong>Margins</strong> to <strong>None</strong>.</li>
-          <li>The first time, print on plain paper and hold it against a sticker sheet to check.</li>
-        </ol>
-        <ol class="only-roll">
-          <li>In the printer's <strong>Printing preferences</strong> (Windows), set the paper size to <strong id="roll-paper">{{ layout.page_w|stringformat:"g" }} × {{ layout.h|stringformat:"g" }} mm</strong>: one row of the roll.</li>
-          <li>In the print window choose your <strong>label printer</strong>, <strong>Margins: None</strong>, <strong>Scale: Default</strong>.</li>
-          <li>Each row of the roll is one page. If the printing creeps onto the next sticker, let the printer learn the gaps (hold its FEED button; see PRINTERS.md).</li>
+        <ol>
+          <li>Printer: <strong>Xprinter XP-365B</strong>, sticker roll in, paper <strong>USER (2.83 × 0.98 in)</strong> in its Printing preferences.</li>
+          <li>In the print window: <strong>Margins: None</strong>, <strong>Scale: Default</strong>.</li>
+          <li>Each row of the roll is one page. If the print creeps onto the next sticker, hold the printer's FEED button until it feeds a few stickers (PRINTERS.md).</li>
         </ol>
       </details>
     </footer>
@@ -189,10 +131,10 @@
     {% endif %}
     <div class="pages" id="pages">
       {% for page in pages %}
-      <section class="page" data-caption="{% if layout.kind == 'sheet' %}Sheet {{ forloop.counter }} of {{ pages|length }}{% endif %}">
+      <section class="page">
         {% for item in page %}
         {% if item %}<div class="label"><div class="shop">{{ shop_name }}</div><div class="name">{{ item.name }}</div>{% if item.price %}<div class="price">{{ item.price }}</div>{% endif %}{{ item.svg }}<div class="code">{{ item.value }}</div></div>
-        {% else %}<div class="label empty{% if forloop.parentloop.first and forloop.counter0 < skip %} used{% endif %}"></div>{% endif %}
+        {% else %}<div class="label empty"></div>{% endif %}
         {% endfor %}
       </section>
       {% endfor %}

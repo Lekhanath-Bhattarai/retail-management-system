@@ -43,49 +43,41 @@ system again. Every Print then goes straight to the default printer.
 add a line `BILL_PAPER=80` (or `58`) to `C:\RMS\app\.env` and restart the system. A choice
 made next to the Print button still wins on that computer.
 
-## 3. Barcode stickers
+## 3. Barcode stickers (the shop's roll)
 
-Many small printers print **either** receipts **or** stickers, with a different roll
-(sticker rolls have gaps between the stickers). To print stickers:
+The shop uses one sticker roll: **35 × 25 mm stickers, 2 side by side, 2 mm apart**, on the
+Xprinter XP-365B. The sticker page is made for exactly that roll; each row of the roll
+(both stickers, 72 × 25 mm) is one printed page.
 
-1. Put in the **sticker roll**. If the printer has a receipt/label switch or setting
-   ("label mode", "gap mode"), switch it to label. Most printers then need to learn the
-   gaps once: hold the **FEED** button until it feeds a few stickers (see its manual:
-   "calibration").
-2. In the printer's **Printing preferences**, set the paper to the **sticker size**
-   (e.g. 50 × 25 mm). Measure one sticker with a ruler if unsure: width × height in mm.
-3. In the system: **Products →** search (e.g. `acron`) **→ Print Labels** prints the
-   products shown on the page; or open one product **→ Print Label**. Under **1. Which paper are you printing on?** choose:
-   - **Label printer, 50 × 25 mm** or **38 × 25 mm**, or
-   - **My own sticker size** → type width and height → **On a label printer**.
-4. Choose how many, what each sticker shows (switch off **Shop name** on small stickers),
-   then **Print**. In Chrome's print window: the printer, **Margins: None**, **Scale: Default**.
+**Printer settings that work** (Printing preferences of the XP-365B):
+
+| Where | Setting |
+|---|---|
+| Page Setup → Stock → **Edit…** | Type **Die-Cut Labels**, Width **2.83 in**, Height **0.98 in**, Exposed liner Left **0.00**, Right **0.00** |
+| Page Setup | Stock **USER (2.83 in x 0.98 in)**, Orientation **Portrait**, no Mirror / Negative |
+| Page Setup → Advanced Options → Printing Position | Horizontal **0.00**, Vertical **0.04 in** (moves the print 1 mm down), Default Orientation **0°** |
+
+Careful: the boxes are in **inches**. 25 mm is 0.98 in, not 2.50.
+
+**Printing:**
+1. Put in the sticker roll. The first time (and after changing rolls) hold the **FEED**
+   button until it feeds a few stickers and stops: the printer learns the gaps.
+2. **Products →** search (e.g. `acron`) **→ Print Labels** prints the products shown on the
+   page; or open one product **→ Print Label**.
+3. **1. Which stickers of the roll?**
+   - **Both stickers**: fills the left and right sticker of every row (normal printing).
+   - **One sticker only**: only the left sticker of each row, the right one stays empty
+     (e.g. one sticker for a new product).
+4. Choose how many and what each sticker shows, then **Print**. In Chrome's print window:
+   the XP-365B, **Margins: None**, **Scale: Default**.
 5. Scan a printed sticker at the POS to check it.
 
-Put the receipt roll back (and the printer back to receipt mode) before billing.
+Put the receipt roll back before billing.
 
-### A roll with 2 stickers side by side (e.g. Xprinter XP-365B rolls)
-
-Many rolls have **two columns** of stickers. The system must print a whole row (both
-stickers) as one page, or only one column gets printed and the rest drifts.
-
-1. **Measure** with a ruler: one sticker's **width** and **height**, and the **space
-   between the two columns** (the strip of backing paper between them, often 2 mm).
-2. On the sticker page: **My own sticker size** → width and height of **one** sticker →
-   **On a label printer** → **Stickers side by side: 2** → **Space between them**.
-   The page then says how big one row is, e.g. *"each row is 78 × 25 mm"* (38 + 2 + 38).
-3. In the printer's **Printing preferences**: **Paper size → New / Custom**, name it
-   e.g. `Stickers 2-across`, width and height = **that row size** (78 × 25). If there is
-   a **Media type**, choose **Label with gaps** (not "continuous"). Make that the paper.
-4. Let the printer learn the gaps once with the sticker roll in: in label mode, **hold the
-   FEED button** until it beeps / the light blinks, then let go. It feeds a few stickers
-   and stops at the start of one. (XP-365B: also explained in its manual and in the
-   *Xprinter* utility on its CD, "Label calibration".)
-5. Print 2 stickers to test. **If the print sits too far left or right on the row**, the
-   roll's backing paper is wider than the two stickers: add the extra to **Space between**
-   (only if the stickers are off by the same amount in opposite directions), or set the
-   paper width in step 3 to the full backing-paper width and tell me the numbers.
-6. The numbers are remembered on that computer for next time.
+**Another roll later?** The size is in one place: `barcodes/labels.py`, the line
+`ROLL = {"kind": "roll", "cols": 2, "rows": 1, "w": 35, "h": 25, "gap": 2}` (cols = stickers
+side by side, w and h = one sticker in mm, gap = space between them in mm). Then set the
+printer's Stock to the new row size (cols × w + gaps, by h).
 
 ## If the size is wrong
 
@@ -98,8 +90,8 @@ stickers) as one page, or only one column gets printed and the rest drifts.
 | Two receipts come out | **Paper** next to Print must say Receipt, not A4 |
 | Page address or date printed at the top/bottom | Print window: **Headers and footers off**, **Margins: None** |
 | Stickers drift or print across two stickers | Calibrate the gaps (step 4 above); printer paper size = one **row** (all stickers across), media = labels with gaps |
-| Stickers come out sideways (turned 90°) | On the sticker page, under the paper choice: **Turn right**; if upside down, **Turn left**. Keep the printer's paper at the row size |
-| Only one column of a 2-across roll is printed | **Stickers side by side: 2** on the sticker page, and the row size as the printer's paper size |
+| Stickers come out sideways, squeezed, or on one column only | The printer's Stock must be **2.83 × 0.98 in** (Height 0.98, not 2.50), Orientation **Portrait** |
+| Top line cut off / print too high or low | Advanced Options → **Vertical Offset**, in steps of 0.02 in |
 | Sticker barcode does not scan | Bigger sticker size, switch off Shop name, or raise **Darkness** in printer preferences |
 
 **Where the receipt size is set** (the only place): the file
@@ -117,5 +109,4 @@ save, then in the bill page press **Ctrl + F5** (on the shop PC also close and r
 system) and print again. Change it in the project on GitHub too, or the next update puts
 the old number back.
 
-**Sticker sizes** need no file change: use **My own sticker size**. To add a size as a
-fixed button, add it to `LAYOUTS` in `barcodes/labels.py` (copy the `roll-50x25` line).
+**Sticker size**: see "Another roll later?" in section 3 (`ROLL` in `barcodes/labels.py`).

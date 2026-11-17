@@ -6,7 +6,7 @@ from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_GET, require_POST
 
 from . import conf, products, reader
-from .labels import ACROSS_MAX, CUSTOM_MM, GAP_MM, LAYOUTS, MAX_COPIES, MAX_LABELS, barcode_svg, custom_layout, roll_width
+from .labels import LAYOUTS, MAX_COPIES, MAX_LABELS, barcode_svg, roll_width
 from .templatetags.barcode_tags import money
 
 
@@ -95,20 +95,10 @@ def labels(request):
     for value in get.getlist("ids"):
         ids += [part.strip() for part in value.split(",") if part.strip().isdigit()]
 
-    layout_key = get.get("layout") if get.get("layout") in [*LAYOUTS, "custom"] else "a4-24"
-    custom = {
-        "w": _number(get.get("cw"), *CUSTOM_MM["w"], 50),
-        "h": _number(get.get("ch"), *CUSTOM_MM["h"], 25),
-        "kind": "roll" if get.get("ckind") == "roll" else "sheet",
-        "across": int(_number(get.get("across"), 1, ACROSS_MAX, 1)),
-        "gap": _number(get.get("gap"), *GAP_MM, 2),
-    }
-    layout = custom_layout(**custom) if layout_key == "custom" else {"gap": 0, **LAYOUTS[layout_key]}
-    layout["page_w"] = roll_width(layout)
-    # A label printer driver that turns the page: the system turns it back (D47).
-    turn = int(get.get("turn")) if get.get("turn") in ("90", "270") else 0
-    per_page = layout["cols"] * layout["rows"]
-    skip = int(_number(get.get("skip"), 0, per_page - 1, 0)) if layout["kind"] == "sheet" else 0
+    # The shop's roll only (D48): both stickers of each row, or only the left one.
+    layout_key = get.get("layout") if get.get("layout") in LAYOUTS else "both"
+    layout = {**LAYOUTS[layout_key], "page_w": roll_width(LAYOUTS[layout_key])}
+    per_page = layout["cols"]
 
     stock_field = conf.get("STOCK_FIELD")
     price_field = conf.get("PRICE_FIELD")
@@ -150,10 +140,13 @@ def labels(request):
         items.append(item)
         sheet += [item] * count
 
-    slots = [None] * skip + sheet[:MAX_LABELS]
-    pages = [slots[start:start + per_page] for start in range(0, len(slots), per_page)]
-    if pages:
-        pages[-1] += [None] * (per_page - len(pages[-1]))  # empty stickers left on the last sheet or row
+    slots = sheet[:MAX_LABELS]
+    if layout.get("single"):
+        pages = [[item, None] for item in slots]  # the right-hand sticker of each row stays empty
+    else:
+        pages = [slots[start:start + per_page] for start in range(0, len(slots), per_page)]
+        if pages:
+            pages[-1] += [None] * (per_page - len(pages[-1]))  # the last row may have one empty sticker
     back = conf.get("BACK_URL")
     return render(request, "barcodes/labels.html", {
         "pages": pages,
@@ -169,13 +162,6 @@ def labels(request):
         "layout_key": layout_key,
         "layout": layout,
         "layouts": LAYOUTS,
-        "custom": custom,
-        "custom_limits": CUSTOM_MM,
-        "across_max": ACROSS_MAX,
-        "turn": turn,
-        "gap_limits": GAP_MM,
-        "skip": skip,
-        "slot_numbers": range(1, per_page + 1),
         "mode": mode,
         "copies": copies,
         "can_per_stock": bool(stock_field),
