@@ -157,17 +157,22 @@ class ManagerOnlyTests(TestCase):
 
         each = page(mode="each", **{f"q_{self.product.pk}": "2", f"q_{other.pk}": "0"})
         self.assertEqual(each.count('class="label"'), 2)  # 0 leaves a product out
-        used = page(skip="4")  # 4 stickers already peeled off the sheet
-        self.assertEqual(used.count('class="label empty used"'), 4)
-        self.assertEqual(used.count('class="label empty"'), 24 - 4 - 2)
-        custom = page(layout="custom", cw="100", ch="50", ckind="sheet")
-        self.assertIn("--cols: 2; --rows: 5; --w: 100mm; --h: 50mm", custom)
-        roll = page(layout="custom", cw="40", ch="30", ckind="roll")
-        self.assertIn("size: 40mm 30mm", roll)
+        # The shop's roll only (D48): 35 x 25 mm stickers, 2 side by side, 2 mm apart = 72 x 25 mm rows.
+        both = page(copies="3")  # 2 products x 3 = 6 stickers
+        self.assertIn("size: 72mm 25mm", both)
+        self.assertEqual(both.count('<section class="page">'), 3)
+        self.assertEqual(both.count('class="label empty"'), 0)
+        odd = page(mode="each", **{f"q_{self.product.pk}": "1", f"q_{other.pk}": "0"})
+        self.assertEqual(odd.count('class="label empty"'), 1)  # the right-hand sticker of the last row
+        one = page(layout="single", copies="2")  # 4 stickers, each on its own row
+        self.assertEqual(one.count('<section class="page">'), 4)
+        self.assertEqual(one.count('class="label empty"'), 4)
+        for old in ("a4-24", "custom", "roll-50x25"):  # old links and bookmarks print on the roll
+            self.assertIn("size: 72mm 25mm", page(layout=old))
+        self.assertNotIn("My own sticker size", both)
+        self.assertNotIn("A4 sheet", both)
         hidden = page(price="0", code="0", text="big")
         self.assertIn("hide-price hide-code big-text", hidden)
-        self.assertEqual(page(skip="999").count("label empty used"), 23)  # at most the whole sheet but one
-        self.assertIn("--w: 50mm", page(layout="custom", cw="nan"))
 
     def test_fill_from_photo_is_gone(self):
         self.client.force_login(make_user("Manager"))

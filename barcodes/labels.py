@@ -60,28 +60,19 @@ def barcode_svg(value, module_px=None, height_px=None):
     )
 
 
-# "sheet": stickers on an A4 page (cols × rows of them); "roll": a label printer, one sticker per page.
+# The shop's sticker roll (D47, D48): Xprinter XP-365B, 35 × 25 mm stickers, 2 side by side,
+# 2 mm apart. One row of the roll is one printed page (72 × 25 mm), so the printer driver's
+# paper is that row (PRINTERS.md). TO USE ANOTHER ROLL: change these numbers.
+ROLL = {"kind": "roll", "cols": 2, "rows": 1, "w": 35, "h": 25, "gap": 2}
 LAYOUTS = {
-    "a4-24": {"title": "A4 sheet, 24 stickers", "detail": "3 across, 8 down · each 70 × 37 mm",
-              "kind": "sheet", "cols": 3, "rows": 8, "w": 70, "h": 37},
-    "a4-40": {"title": "A4 sheet, 40 stickers", "detail": "4 across, 10 down · each 52.5 × 29.7 mm",
-              "kind": "sheet", "cols": 4, "rows": 10, "w": 52.5, "h": 29.7},
-    "roll-50x25": {"title": "Label printer, 50 × 25 mm", "detail": "A roll of single stickers",
-                   "kind": "roll", "cols": 1, "rows": 1, "w": 50, "h": 25},
-    "roll-38x25": {"title": "Label printer, 38 × 25 mm", "detail": "A roll of small single stickers",
-                   "kind": "roll", "cols": 1, "rows": 1, "w": 38, "h": 25},
+    "both": {**ROLL, "title": "Both stickers", "detail": "Fills the left and right sticker of each row"},
+    "single": {**ROLL, "title": "One sticker only", "single": True,
+               "detail": "Only the left sticker of each row; the right one stays empty"},
 }
-A4_MM = (210, 297)
-CUSTOM_MM = {"w": (20, 210), "h": (10, 297)}  # smallest and largest custom sticker
 MAX_LABELS = 600
 MAX_COPIES = 100
 
 
-def custom_layout(w, h, kind):
-    """A sticker size typed by the user. On A4 as many fit as the page allows, centred."""
-    w = min(max(w, CUSTOM_MM["w"][0]), CUSTOM_MM["w"][1])
-    h = min(max(h, CUSTOM_MM["h"][0]), CUSTOM_MM["h"][1])
-    if kind == "roll":
-        return {"title": "My own size", "kind": "roll", "cols": 1, "rows": 1, "w": w, "h": h}
-    return {"title": "My own size", "kind": "sheet", "w": w, "h": h,
-            "cols": max(int((A4_MM[0] + .01) // w), 1), "rows": max(int((A4_MM[1] + .01) // h), 1)}
+def roll_width(layout):
+    """Width of one printed page on the roll: the stickers of a row and the gaps between them."""
+    return layout["cols"] * layout["w"] + (layout["cols"] - 1) * layout["gap"]
