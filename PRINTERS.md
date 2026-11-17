@@ -64,6 +64,29 @@ Many small printers print **either** receipts **or** stickers, with a different 
 
 Put the receipt roll back (and the printer back to receipt mode) before billing.
 
+### A roll with 2 stickers side by side (e.g. Xprinter XP-365B rolls)
+
+Many rolls have **two columns** of stickers. The system must print a whole row (both
+stickers) as one page, or only one column gets printed and the rest drifts.
+
+1. **Measure** with a ruler: one sticker's **width** and **height**, and the **space
+   between the two columns** (the strip of backing paper between them, often 2 mm).
+2. On the sticker page: **My own sticker size** → width and height of **one** sticker →
+   **On a label printer** → **Stickers side by side: 2** → **Space between them**.
+   The page then says how big one row is, e.g. *"each row is 78 × 25 mm"* (38 + 2 + 38).
+3. In the printer's **Printing preferences**: **Paper size → New / Custom**, name it
+   e.g. `Stickers 2-across`, width and height = **that row size** (78 × 25). If there is
+   a **Media type**, choose **Label with gaps** (not "continuous"). Make that the paper.
+4. Let the printer learn the gaps once with the sticker roll in: in label mode, **hold the
+   FEED button** until it beeps / the light blinks, then let go. It feeds a few stickers
+   and stops at the start of one. (XP-365B: also explained in its manual and in the
+   *Xprinter* utility on its CD, "Label calibration".)
+5. Print 2 stickers to test. **If the print sits too far left or right on the row**, the
+   roll's backing paper is wider than the two stickers: add the extra to **Space between**
+   (only if the stickers are off by the same amount in opposite directions), or set the
+   paper width in step 3 to the full backing-paper width and tell me the numbers.
+6. The numbers are remembered on that computer for next time.
+
 ## If the size is wrong
 
 | What happens | Fix |
@@ -74,7 +97,8 @@ Put the receipt roll back (and the printer back to receipt mode) before billing.
 | Paper keeps feeding blank after the receipt | Printer preferences: a **roll/receipt** paper size, not A4 or Letter |
 | Two receipts come out | **Paper** next to Print must say Receipt, not A4 |
 | Page address or date printed at the top/bottom | Print window: **Headers and footers off**, **Margins: None** |
-| Stickers drift or print across two stickers | Calibrate the gaps (step 3.1); paper size = sticker size (step 3.2) |
+| Stickers drift or print across two stickers | Calibrate the gaps (step 4 above); printer paper size = one **row** (all stickers across), media = labels with gaps |
+| Only one column of a 2-across roll is printed | **Stickers side by side: 2** on the sticker page, and the row size as the printer's paper size |
 | Sticker barcode does not scan | Bigger sticker size, switch off Shop name, or raise **Darkness** in printer preferences |
 
 **Where the receipt size is set** (the only place): the file

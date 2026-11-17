@@ -663,6 +663,16 @@ has label-printer rolls and a custom size (D44). Setup and fixes: `PRINTERS.md`.
 Signature lines removed from bills and return slips (owner's request), except the
 customer's on an udharo bill: the signed shop copy is the proof of the debt.
 
+
+### D47 — Sticker rolls with 2 stickers side by side (2026-11-17)
+The shop's Xprinter XP-365B roll has two columns of stickers. The sticker page printed one
+sticker per page, so only one column was used and the print drifted onto the next sticker.
+**My own sticker size → On a label printer** now also asks **Stickers side by side** (1–4) and
+**Space between them** (mm). One row is one page: `--pw` wide (stickers + gaps,
+`labels.roll_width`) and one sticker high, sent as `@page size`; the last row is filled
+with blanks so every page has the same width. The panel tells the paper size to set in the
+printer driver (one row). Presets are unchanged (one sticker across). Setup: `PRINTERS.md`.
+
 ## Requirements status
 
 **Confirmed:** Inventory management is needed (owner's original request).

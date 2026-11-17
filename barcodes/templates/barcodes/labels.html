@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Print Barcode Stickers — {{ shop_name }}</title>
   <link rel="stylesheet" href="{% static 'barcodes/labels.css' %}">
-  <style id="page-size">@page { size: {% if layout.kind == "roll" %}{{ layout.w|stringformat:"g" }}mm {{ layout.h|stringformat:"g" }}mm{% else %}A4{% endif %}; margin: 0; }</style>
-  <style>:root { --cols: {{ layout.cols }}; --rows: {{ layout.rows }}; --w: {{ layout.w|stringformat:"g" }}mm; --h: {{ layout.h|stringformat:"g" }}mm; }</style>
+  <style id="page-size">@page { size: {% if layout.kind == "roll" %}{{ layout.page_w|stringformat:"g" }}mm {{ layout.h|stringformat:"g" }}mm{% else %}A4{% endif %}; margin: 0; }</style>
+  <style>:root { --cols: {{ layout.cols }}; --rows: {{ layout.rows }}; --w: {{ layout.w|stringformat:"g" }}mm; --h: {{ layout.h|stringformat:"g" }}mm; --gap: {{ layout.gap|stringformat:"g" }}mm; --pw: {{ layout.page_w|stringformat:"g" }}mm; }</style>
 </head>
 <body class="kind-{{ layout.kind }}{% if not show.shop %} hide-shop{% endif %}{% if not show.name %} hide-name{% endif %}{% if not show.price %} hide-price{% endif %}{% if not show.code %} hide-code{% endif %}{% if big_text %} big-text{% endif %}">
 <div class="app">
@@ -55,6 +55,17 @@
         <div class="segmented" role="radiogroup" aria-label="Printed on">
           <label><input type="radio" name="ckind" value="sheet" {% if custom.kind == "sheet" %}checked{% endif %}><span>On an A4 sheet</span></label>
           <label><input type="radio" name="ckind" value="roll" {% if custom.kind == "roll" %}checked{% endif %}><span>On a label printer</span></label>
+        </div>
+        <div id="roll-across" {% if custom.kind != "roll" %}hidden{% endif %}>
+          <p class="note">Some rolls have 2 stickers side by side. Count them across the roll, and measure the space between them.</p>
+          <div class="two">
+            <label class="field">Stickers side by side
+              <span class="unit"><input type="number" name="across" value="{{ custom.across }}" min="1" max="{{ across_max }}" step="1" inputmode="numeric"></span>
+            </label>
+            <label class="field">Space between them
+              <span class="unit"><input type="number" name="gap" value="{{ custom.gap|stringformat:'g' }}" min="{{ gap_limits.0 }}" max="{{ gap_limits.1 }}" step="0.5" inputmode="decimal"> mm</span>
+            </label>
+          </div>
         </div>
         <p class="note" id="custom-fit"></p>
       </div>
@@ -147,9 +158,9 @@
           <li>The first time, print on plain paper and hold it against a sticker sheet to check.</li>
         </ol>
         <ol class="only-roll">
-          <li>In the print window choose your <strong>label printer</strong>.</li>
-          <li>Set the paper size to your sticker size, and <strong>Margins</strong> to <strong>None</strong>.</li>
-          <li>Each sticker comes out as its own page.</li>
+          <li>In the printer's <strong>Printing preferences</strong> (Windows), set the paper size to <strong id="roll-paper">{{ layout.page_w|stringformat:"g" }} × {{ layout.h|stringformat:"g" }} mm</strong>: one row of the roll.</li>
+          <li>In the print window choose your <strong>label printer</strong>, <strong>Margins: None</strong>, <strong>Scale: Default</strong>.</li>
+          <li>Each row of the roll is one page. If the printing creeps onto the next sticker, let the printer learn the gaps (hold its FEED button; see PRINTERS.md).</li>
         </ol>
       </details>
     </footer>

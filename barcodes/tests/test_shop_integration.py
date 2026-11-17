@@ -164,6 +164,15 @@ class ManagerOnlyTests(TestCase):
         self.assertIn("--cols: 2; --rows: 5; --w: 100mm; --h: 50mm", custom)
         roll = page(layout="custom", cw="40", ch="30", ckind="roll")
         self.assertIn("size: 40mm 30mm", roll)
+        # A roll with 2 stickers side by side (Xprinter XP-365B rolls): one row is one page (D47).
+        two = page(layout="custom", cw="38", ch="25", ckind="roll", across="2", gap="2", copies="3")
+        self.assertIn("size: 78mm 25mm", two)  # 38 + 2 + 38
+        self.assertIn("--cols: 2;", two)
+        self.assertEqual(two.count('<section class="page"'), 3)  # 2 products x 3 = 6 stickers, 2 per row
+        odd = page(layout="custom", cw="38", ch="25", ckind="roll", across="2", gap="2", mode="each",
+                   **{f"q_{self.product.pk}": "1", f"q_{other.pk}": "0"})
+        self.assertEqual(odd.count('class="label empty"'), 1)  # the right-hand sticker of the last row stays blank
+        self.assertIn("size: 38mm 25mm", page(layout="custom", cw="38", ch="25", ckind="roll", across="1", gap="5"))
         hidden = page(price="0", code="0", text="big")
         self.assertIn("hide-price hide-code big-text", hidden)
         self.assertEqual(page(skip="999").count("label empty used"), 23)  # at most the whole sheet but one

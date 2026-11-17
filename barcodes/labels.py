@@ -60,7 +60,8 @@ def barcode_svg(value, module_px=None, height_px=None):
     )
 
 
-# "sheet": stickers on an A4 page (cols × rows of them); "roll": a label printer, one sticker per page.
+# "sheet": stickers on an A4 page (cols × rows of them); "roll": a label printer, one row of the
+# roll per page: `cols` stickers side by side with `gap` mm between them (D47).
 LAYOUTS = {
     "a4-24": {"title": "A4 sheet, 24 stickers", "detail": "3 across, 8 down · each 70 × 37 mm",
               "kind": "sheet", "cols": 3, "rows": 8, "w": 70, "h": 37},
@@ -73,15 +74,25 @@ LAYOUTS = {
 }
 A4_MM = (210, 297)
 CUSTOM_MM = {"w": (20, 210), "h": (10, 297)}  # smallest and largest custom sticker
+ACROSS_MAX = 4  # stickers side by side on a roll
+GAP_MM = (0, 10)  # space between them
 MAX_LABELS = 600
 MAX_COPIES = 100
 
 
-def custom_layout(w, h, kind):
-    """A sticker size typed by the user. On A4 as many fit as the page allows, centred."""
+def custom_layout(w, h, kind, across=1, gap=0):
+    """A sticker size typed by the user. On A4 as many fit as the page allows, centred.
+    On a roll: `across` stickers side by side (a 2-across roll), `gap` mm apart."""
     w = min(max(w, CUSTOM_MM["w"][0]), CUSTOM_MM["w"][1])
     h = min(max(h, CUSTOM_MM["h"][0]), CUSTOM_MM["h"][1])
     if kind == "roll":
-        return {"title": "My own size", "kind": "roll", "cols": 1, "rows": 1, "w": w, "h": h}
-    return {"title": "My own size", "kind": "sheet", "w": w, "h": h,
+        across = int(min(max(across, 1), ACROSS_MAX))
+        gap = min(max(gap, GAP_MM[0]), GAP_MM[1]) if across > 1 else 0
+        return {"title": "My own size", "kind": "roll", "cols": across, "rows": 1, "w": w, "h": h, "gap": gap}
+    return {"title": "My own size", "kind": "sheet", "w": w, "h": h, "gap": 0,
             "cols": max(int((A4_MM[0] + .01) // w), 1), "rows": max(int((A4_MM[1] + .01) // h), 1)}
+
+
+def roll_width(layout):
+    """Width of one printed page on a roll: the stickers of a row and the gaps between them."""
+    return layout["cols"] * layout["w"] + (layout["cols"] - 1) * layout.get("gap", 0)

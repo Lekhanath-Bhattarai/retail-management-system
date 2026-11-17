@@ -124,7 +124,7 @@ input[type=number]:focus { outline: 3px solid #bfdbfe; border-color: #2563eb; }
 .empty-state p { margin: 4px 0; }
 .pages { display: flex; flex-direction: column; align-items: center; gap: 44px; padding-top: 22px; zoom: var(--zoom, 1); }
 
-.page { position: relative; display: grid; grid-template-columns: repeat(var(--cols), var(--w)); grid-auto-rows: var(--h); align-content: center; justify-content: center; background: #fff; }
+.page { position: relative; display: grid; grid-template-columns: repeat(var(--cols), var(--w)); grid-auto-rows: var(--h); column-gap: var(--gap, 0mm); align-content: center; justify-content: center; background: #fff; }
 .kind-sheet .page { width: 210mm; height: 297mm; overflow: hidden; }
 .page::before { content: attr(data-caption); position: absolute; left: 0; bottom: 100%; margin-bottom: 4px; color: #475569; font: 600 13px/1.4 ui-sans-serif, system-ui, "Segoe UI", sans-serif; }
 .kind-roll .pages { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 12px; padding-top: 0; }
@@ -160,7 +160,7 @@ input[type=number]:focus { outline: 3px solid #bfdbfe; border-color: #2563eb; }
   .pages { display: block; padding: 0; zoom: 1; }
   .page { break-after: page; }
   .page:last-child { break-after: auto; }
-  .kind-roll .page { width: var(--w); height: var(--h); overflow: hidden; }
+  .kind-roll .page { width: var(--pw); height: var(--h); overflow: hidden; justify-content: start; }
   .label { outline: none; }
   .label.used { background: none; }
 }

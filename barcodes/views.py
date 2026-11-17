@@ -6,7 +6,7 @@ from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_GET, require_POST
 
 from . import conf, products, reader
-from .labels import CUSTOM_MM, LAYOUTS, MAX_COPIES, MAX_LABELS, barcode_svg, custom_layout
+from .labels import ACROSS_MAX, CUSTOM_MM, GAP_MM, LAYOUTS, MAX_COPIES, MAX_LABELS, barcode_svg, custom_layout, roll_width
 from .templatetags.barcode_tags import money
 
 
@@ -100,8 +100,11 @@ def labels(request):
         "w": _number(get.get("cw"), *CUSTOM_MM["w"], 50),
         "h": _number(get.get("ch"), *CUSTOM_MM["h"], 25),
         "kind": "roll" if get.get("ckind") == "roll" else "sheet",
+        "across": int(_number(get.get("across"), 1, ACROSS_MAX, 1)),
+        "gap": _number(get.get("gap"), *GAP_MM, 2),
     }
-    layout = custom_layout(**custom) if layout_key == "custom" else LAYOUTS[layout_key]
+    layout = custom_layout(**custom) if layout_key == "custom" else {"gap": 0, **LAYOUTS[layout_key]}
+    layout["page_w"] = roll_width(layout)
     per_page = layout["cols"] * layout["rows"]
     skip = int(_number(get.get("skip"), 0, per_page - 1, 0)) if layout["kind"] == "sheet" else 0
 
@@ -147,8 +150,8 @@ def labels(request):
 
     slots = [None] * skip + sheet[:MAX_LABELS]
     pages = [slots[start:start + per_page] for start in range(0, len(slots), per_page)]
-    if pages and layout["kind"] == "sheet":
-        pages[-1] += [None] * (per_page - len(pages[-1]))  # empty stickers left on the last sheet
+    if pages:
+        pages[-1] += [None] * (per_page - len(pages[-1]))  # empty stickers left on the last sheet or row
     back = conf.get("BACK_URL")
     return render(request, "barcodes/labels.html", {
         "pages": pages,
@@ -166,6 +169,8 @@ def labels(request):
         "layouts": LAYOUTS,
         "custom": custom,
         "custom_limits": CUSTOM_MM,
+        "across_max": ACROSS_MAX,
+        "gap_limits": GAP_MM,
         "skip": skip,
         "slot_numbers": range(1, per_page + 1),
         "mode": mode,

@@ -16,7 +16,7 @@
   var maxLabels = parseInt(form.dataset.maxLabels, 10) || 600;
   var A4 = { w: 210, h: 297 };
   var PREFS_KEY = "barcodeStickerPrefs";
-  var PREF_FIELDS = ["layout", "cw", "ch", "ckind", "shop", "name", "price", "code", "text"];
+  var PREF_FIELDS = ["layout", "cw", "ch", "ckind", "across", "gap", "shop", "name", "price", "code", "text"];
   var root = document.documentElement;
   var body = document.body;
   var $ = function (id) { return document.getElementById(id); };
@@ -59,11 +59,15 @@
     if (key !== "custom") {
       var radio = form.querySelector("[name=layout]:checked");
       var d = radio.dataset;
-      return { kind: d.kind, cols: +d.cols, rows: +d.rows, w: +d.w, h: +d.h };
+      return { kind: d.kind, cols: +d.cols, rows: +d.rows, w: +d.w, h: +d.h, gap: 0 };
     }
     var w = number(field("cw"), 50), h = number(field("ch"), 25);
-    if (checked("ckind") === "roll") return { kind: "roll", cols: 1, rows: 1, w: w, h: h, custom: true };
-    return { kind: "sheet", w: w, h: h, custom: true,
+    if (checked("ckind") === "roll") {
+      // A roll may have 2 (or more) stickers side by side: one row of it is one page (D47).
+      var across = Math.round(number(field("across"), 1));
+      return { kind: "roll", cols: across, rows: 1, w: w, h: h, gap: across > 1 ? number(field("gap"), 2) : 0, custom: true };
+    }
+    return { kind: "sheet", w: w, h: h, gap: 0, custom: true,
              cols: Math.max(Math.floor((A4.w + 0.01) / w), 1), rows: Math.max(Math.floor((A4.h + 0.01) / h), 1) };
   }
 
@@ -105,8 +109,10 @@
     $("skip-reset").hidden = !skip;
   }
 
+  function rowWidth(paper) { return paper.cols * paper.w + (paper.cols - 1) * paper.gap; }
+
   function fitPreview(paper) {
-    var pageWidthPx = (paper.kind === "sheet" ? A4.w : paper.w) * 96 / 25.4;
+    var pageWidthPx = (paper.kind === "sheet" ? A4.w : rowWidth(paper)) * 96 / 25.4;
     var room = pagesBox.parentNode.clientWidth - 48;
     var zoom = paper.kind === "roll" ? Math.min(2, room / pageWidthPx) : Math.min(1, room / pageWidthPx);
     zoom = Math.max(zoom, 0.3);
@@ -130,11 +136,18 @@
     root.style.setProperty("--rows", paper.rows);
     root.style.setProperty("--w", paper.w + "mm");
     root.style.setProperty("--h", paper.h + "mm");
-    $("page-size").textContent = "@page { size: " + (paper.kind === "roll" ? paper.w + "mm " + paper.h + "mm" : "A4") + "; margin: 0; }";
+    root.style.setProperty("--gap", paper.gap + "mm");
+    root.style.setProperty("--pw", rowWidth(paper) + "mm");
+    $("page-size").textContent = "@page { size: " + (paper.kind === "roll" ? rowWidth(paper) + "mm " + paper.h + "mm" : "A4") + "; margin: 0; }";
     $("custom-size").hidden = !paper.custom;
+    $("roll-across").hidden = checked("ckind") !== "roll";
+    $("roll-paper").textContent = trim(rowWidth(paper)) + " × " + trim(paper.h) + " mm";
     $("custom-fit").innerHTML = paper.kind === "sheet"
       ? "Fits <strong>" + paper.cols + " across × " + paper.rows + " down = " + perPage + "</strong> stickers on each A4 sheet."
-      : "One sticker of " + trim(paper.w) + " × " + trim(paper.h) + " mm at a time.";
+      : paper.cols > 1
+        ? "<strong>" + paper.cols + " stickers</strong> of " + trim(paper.w) + " × " + trim(paper.h) + " mm side by side: each row is " +
+          "<strong>" + trim(rowWidth(paper)) + " × " + trim(paper.h) + " mm</strong>. Set that paper size in the printer's preferences."
+        : "One sticker of " + trim(paper.w) + " × " + trim(paper.h) + " mm at a time.";
 
     // What each sticker shows
     form.querySelectorAll("[data-hide]").forEach(function (box) {
@@ -157,7 +170,7 @@
     var slots = new Array(skip).fill(null).concat(wanted);
     var pages = [];
     for (var start = 0; start < slots.length; start += perPage) pages.push(slots.slice(start, start + perPage));
-    if (pages.length && paper.kind === "sheet") {
+    if (pages.length) {  // the last sheet, or the last row of a 2-across roll, is filled with blanks
       var last = pages[pages.length - 1];
       while (last.length < perPage) last.push(undefined);
     }
@@ -201,6 +214,10 @@
       params.set("cw", field("cw").value);
       params.set("ch", field("ch").value);
       params.set("ckind", checked("ckind"));
+      if (checked("ckind") === "roll") {
+        params.set("across", field("across").value);
+        params.set("gap", field("gap").value);
+      }
     }
     params.set("mode", mode);
     params.set("copies", field("copies").value);
