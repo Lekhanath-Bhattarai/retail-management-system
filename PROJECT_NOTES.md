@@ -706,6 +706,12 @@ The product list has a tick box per product (and "all on this page"); ticks are 
 computer across searches (`label-pick.js`, localStorage `rms.labelPick`) and used up when
 printed. "Print Labels (n chosen)" prints those; with none ticked it prints the page, as before.
 
+### D51 — Sticker writing centred (2026-11-18)
+After calibrating, long prints still cut the number under the barcode on the first rows: it was
+pinned to the sticker's bottom edge. The writing now sits together in the middle, the number
+right under the bars, and the bars are 7 mm high (5 mm with a 2-line name), so both edges stay
+blank and a little drift cuts nothing.
+
 ## Requirements status
 
 **Confirmed:** Inventory management is needed (owner's original request).
