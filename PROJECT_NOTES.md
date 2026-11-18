@@ -697,6 +697,15 @@ A scanner is told from typing by key speed (under 50 ms a key): a scan with the 
 goes to the page's scan box, and in a `fill` box (product form) the scanner's Enter does not
 save the form. The POS phone button "Scan Items with Camera" is unchanged.
 
+### D50 — Stickers: left or right only, a safe edge, choose the products (2026-11-18)
+Printing 8 at a time cut the shop name or number on some rows: the roll shifts a little from
+row to row and the writing filled the sticker to its edges. Every sticker now keeps a blank edge
+(`--safe`, 2.2 mm) and the writing is a little smaller. Three choices: Both, **Left sticker
+only** (was "One sticker only"; old `layout=single` links = left) and **Right sticker only**.
+The product list has a tick box per product (and "all on this page"); ticks are kept on this
+computer across searches (`label-pick.js`, localStorage `rms.labelPick`) and used up when
+printed. "Print Labels (n chosen)" prints those; with none ticked it prints the page, as before.
+
 ## Requirements status
 
 **Confirmed:** Inventory management is needed (owner's original request).

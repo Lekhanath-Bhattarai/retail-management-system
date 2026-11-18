@@ -40,7 +40,7 @@ button { font: inherit; cursor: pointer; }
 /* The two stickers of a row (D48); "One sticker only" shows the right one empty. */
 .pic.pic-pair { display: flex; gap: 3px; width: auto; height: auto; padding: 5px; border: 0; border-radius: 4px; background: #e2e8f0; }
 .pic-pair i { width: 22px; height: 16px; border-radius: 2px; background: #fff; box-shadow: inset 0 -5px 0 -2px #0f172a; }
-.pic-single i + i { background: transparent; box-shadow: inset 0 0 0 1px #94a3b8; }
+.pic-left i + i, .pic-right i:first-child { background: transparent; box-shadow: inset 0 0 0 1px #94a3b8; }
 .choice-text strong { font-size: 15px; }
 .choice-text small { color: #64748b; font-size: 13px; }
 .pic { flex: none; width: 34px; height: 46px; border: 1.5px solid #64748b; border-radius: 3px; background: #fff; }
@@ -127,18 +127,21 @@ input[type=number]:focus { outline: 3px solid #bfdbfe; border-color: #2563eb; }
 .page::before { content: attr(data-caption); position: absolute; left: 0; bottom: 100%; margin-bottom: 4px; color: #475569; font: 600 13px/1.4 ui-sans-serif, system-ui, "Segoe UI", sans-serif; }
 .kind-roll .pages { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 12px; padding-top: 0; }
 
-.label { width: var(--w); height: var(--h); padding: 1.6mm 2.4mm; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; color: #000; outline: 1px dashed #cbd5e1; font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
+/* --safe: blank edge inside every sticker, so the roll's small shift from row to row (worse on
+   long prints) never cuts the shop name or the number. Bigger = more room for drift. */
+:root { --safe: 2.2mm; }
+.label { width: var(--w); height: var(--h); padding: var(--safe) calc(var(--safe) + 0.6mm); overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; color: #000; outline: 1px dashed #cbd5e1; font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
 .label.used { background: repeating-linear-gradient(45deg, #f1f5f9 0 6px, #fff 6px 12px); }
 .shop, .name, .price, .code { flex: none; max-width: 100%; }
-.shop { font-size: 2.1mm; line-height: 1; color: #333; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.name { font-size: 2.8mm; font-weight: 600; line-height: 1.15; max-height: 2.3em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.price { font-size: 4mm; font-weight: 800; line-height: 1.1; }
-.barcode { display: block; width: 100%; height: 30%; min-height: 5mm; flex: 1 1 auto; max-height: 45%; margin: .4mm 0; }
-.code { font: 600 2.4mm/1 ui-monospace, Consolas, monospace; letter-spacing: .05em; }
-.big-text .shop { font-size: 2.5mm; }
-.big-text .name { font-size: 3.4mm; }
-.big-text .price { font-size: 5mm; }
-.big-text .code { font-size: 2.8mm; }
+.shop { font-size: 1.9mm; line-height: 1; color: #333; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.name { font-size: 2.5mm; font-weight: 600; line-height: 1.15; max-height: 2.3em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.price { font-size: 3.5mm; font-weight: 800; line-height: 1.1; }
+.barcode { display: block; width: 100%; height: 30%; min-height: 5mm; flex: 1 1 auto; max-height: 42%; margin: .3mm 0; }
+.code { font: 600 2.1mm/1 ui-monospace, Consolas, monospace; letter-spacing: .05em; }
+.big-text .shop { font-size: 2.2mm; }
+.big-text .name { font-size: 3mm; }
+.big-text .price { font-size: 4.3mm; }
+.big-text .code { font-size: 2.5mm; }
 .hide-shop .shop, .hide-name .name, .hide-price .price, .hide-code .code { display: none; }
 
 /* Tablets and phones: settings on top, preview below, print button pinned to the bottom. */

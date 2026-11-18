@@ -164,9 +164,13 @@ class ManagerOnlyTests(TestCase):
         self.assertEqual(both.count('class="label empty"'), 0)
         odd = page(mode="each", **{f"q_{self.product.pk}": "1", f"q_{other.pk}": "0"})
         self.assertEqual(odd.count('class="label empty"'), 1)  # the right-hand sticker of the last row
-        one = page(layout="single", copies="2")  # 4 stickers, each on its own row
-        self.assertEqual(one.count('<section class="page">'), 4)
-        self.assertEqual(one.count('class="label empty"'), 4)
+        for key in ("left", "right", "single"):  # single: older links, = left
+            one = page(layout=key, copies="2")  # 4 stickers, each on its own row
+            self.assertEqual(one.count('<section class="page">'), 4)
+            self.assertEqual(one.count('class="label empty"'), 4)
+            first_row = one.split('<section class="page">')[1]
+            empty_first = first_row.index('label empty') < first_row.index('class="label"')
+            self.assertEqual(empty_first, key == "right")
         for old in ("a4-24", "custom", "roll-50x25"):  # old links and bookmarks print on the roll
             self.assertIn("size: 72mm 25mm", page(layout=old))
         self.assertNotIn("My own sticker size", both)

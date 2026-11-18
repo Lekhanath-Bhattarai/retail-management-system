@@ -92,8 +92,8 @@
    is cut off, make it smaller; if there is a wide empty strip on the right, make it bigger.
    --receipt-font is the size of the writing. --receipt-left is the space from the paper's left
    edge (printed receipts start at the left, not centred): bigger moves it right, 0 = at the edge. */
-body.paper-80 { --receipt-width: 72mm; --receipt-font: 11.5px; --receipt-left: 1mm; }
-body.paper-58 { --receipt-width: 48mm; --receipt-font: 10.5px; --receipt-left: 1mm; }
+body.paper-80 { --receipt-width: 72mm; --receipt-font: 11.5px; --receipt-left: 3mm; }
+body.paper-58 { --receipt-width: 48mm; --receipt-font: 10.5px; --receipt-left: 3mm; }
 
 body.paper-80 .ch-copy, body.paper-58 .ch-copy {
     width: var(--receipt-width); max-width: none; padding: 3mm 0; border: none;

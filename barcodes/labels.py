@@ -64,11 +64,15 @@ def barcode_svg(value, module_px=None, height_px=None):
 # 2 mm apart. One row of the roll is one printed page (72 × 25 mm), so the printer driver's
 # paper is that row (PRINTERS.md). TO USE ANOTHER ROLL: change these numbers.
 ROLL = {"kind": "roll", "cols": 2, "rows": 1, "w": 35, "h": 25, "gap": 2}
+# "side": which sticker of each row is printed when only one is (the other stays empty).
 LAYOUTS = {
     "both": {**ROLL, "title": "Both stickers", "detail": "Fills the left and right sticker of each row"},
-    "single": {**ROLL, "title": "One sticker only", "single": True,
-               "detail": "Only the left sticker of each row; the right one stays empty"},
+    "left": {**ROLL, "title": "Left sticker only", "side": "left",
+             "detail": "Only the left sticker of each row; the right one stays empty"},
+    "right": {**ROLL, "title": "Right sticker only", "side": "right",
+              "detail": "Only the right sticker of each row; the left one stays empty"},
 }
+OLD_LAYOUTS = {"single": "left"}  # older links and bookmarks
 MAX_LABELS = 600
 MAX_COPIES = 100
 

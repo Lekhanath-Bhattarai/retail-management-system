@@ -80,6 +80,14 @@ class ShopBarcodeTests(TestCase):
         labels = self.client.get(reverse("barcodes:labels"), {"ids": self.switch.pk})
         self.assertContains(labels, self.switch.barcode)
 
+    def test_product_list_tick_boxes_choose_products_for_stickers(self):
+        """D50: tick products (kept across searches) and print only those."""
+        self.client.force_login(self.cashier)
+        page = self.client.get(reverse("inventory:product_list")).content.decode()
+        self.assertIn(f'data-label-pick value="{self.switch.pk}"', page)
+        self.assertIn("data-label-pick-all", page)
+        self.assertIn("label-pick.js", page)
+
 
 class DuplicateTests(TestCase):
     def setUp(self):
