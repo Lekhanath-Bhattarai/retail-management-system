@@ -130,13 +130,16 @@ input[type=number]:focus { outline: 3px solid #bfdbfe; border-color: #2563eb; }
 /* --safe: blank edge inside every sticker, so the roll's small shift from row to row (worse on
    long prints) never cuts the shop name or the number. Bigger = more room for drift. */
 :root { --safe: 2.2mm; }
-.label { width: var(--w); height: var(--h); padding: var(--safe) calc(var(--safe) + 0.6mm); overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; color: #000; outline: 1px dashed #cbd5e1; font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
+.label { width: var(--w); height: var(--h); padding: var(--safe) calc(var(--safe) + 0.6mm); overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .25mm; text-align: center; color: #000; outline: 1px dashed #cbd5e1; font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
 .label.used { background: repeating-linear-gradient(45deg, #f1f5f9 0 6px, #fff 6px 12px); }
 .shop, .name, .price, .code { flex: none; max-width: 100%; }
 .shop { font-size: 1.9mm; line-height: 1; color: #333; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .name { font-size: 2.5mm; font-weight: 600; line-height: 1.15; max-height: 2.3em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .price { font-size: 3.5mm; font-weight: 800; line-height: 1.1; }
-.barcode { display: block; width: 100%; height: 30%; min-height: 5mm; flex: 1 1 auto; max-height: 42%; margin: .3mm 0; }
+/* The writing sits together in the middle of the sticker, the number right under the bars, so
+   the edges stay blank: a little drift of the roll then cuts nothing (D51). The barcode is 7 mm
+   high and gives up height (down to 5 mm) when a long name needs 2 lines. */
+.barcode { display: block; width: 100%; flex: 0 1 7mm; height: 7mm; min-height: 5mm; margin: .3mm 0 0; }
 .code { font: 600 2.1mm/1 ui-monospace, Consolas, monospace; letter-spacing: .05em; }
 .big-text .shop { font-size: 2.2mm; }
 .big-text .name { font-size: 3mm; }
