@@ -686,6 +686,17 @@ row, the right one empty). Gone: A4 sheets, other roll sizes, own size, side-by-
 Turn, partly used sheet. The roll is `labels.ROLL` (35 × 25 mm, 2 across, 2 mm gap: 72 × 25 mm
 rows); old links with another `layout` print on it. Working driver settings: `PRINTERS.md`.
 
+### D49 — Receipt: one copy per print; barcode scanner first (2026-11-18)
+A receipt roll is one strip, so the two copies are printed separately: **Print Customer Copy**
+(also the print after checkout) and **Print Shop Copy** (`body.print-shop-copy`, set by
+`bill-paper.js`); each receipt names its copy at the top and starts `--receipt-left` from the
+left edge. Its length is the driver's: Stock type "Continuous – Variable Length". A4 unchanged.
+The shop has a wireless barcode scanner, so the button next to every `[data-barcode-scan]` box is
+now **Scan** for the scanner (box turns green and waits); the camera is "Use camera instead".
+A scanner is told from typing by key speed (under 50 ms a key): a scan with the cursor in no box
+goes to the page's scan box, and in a `fill` box (product form) the scanner's Enter does not
+save the form. The POS phone button "Scan Items with Camera" is unchanged.
+
 ## Requirements status
 
 **Confirmed:** Inventory management is needed (owner's original request).

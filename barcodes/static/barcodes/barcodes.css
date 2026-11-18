@@ -35,6 +35,12 @@
 .bc-btn-quiet { border-color: transparent; background: transparent; box-shadow: none; }
 .bc-btn:disabled { opacity: .5; cursor: default; }
 .bc-camera { flex-shrink: 0; }
+/* The box waiting for the USB barcode scanner (scanner.js, readyForScanner). */
+.bc-ready { outline: 3px solid var(--bc-ok) !important; outline-offset: 1px; animation: bc-ready 1.2s ease-in-out infinite; }
+@keyframes bc-ready { 50% { outline-color: rgba(5, 150, 105, .35); } }
+.bc-toast.bc-ready-note { background: var(--bc-ok); }
+.bc-ready-note .bc-link { margin-left: .35rem; color: #fff; text-decoration: underline; }
+@media (prefers-reduced-motion: reduce) { .bc-ready { animation: none; } }
 .bc-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .bc-actions form { margin: 0; }
 .bc-muted { color: var(--bc-muted); font-size: .875rem; }

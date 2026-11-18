@@ -1,6 +1,10 @@
 /* Barcode scanning in the browser. Loaded by templates/barcodes/_assets.html.
 
-   1. Any <input data-barcode-scan> gets a camera button next to it.
+   1. Any <input data-barcode-scan> gets a button next to it.
+      - It is a "Scan" button for the shop's (wireless/USB) barcode scanner, on every device:
+        pressing it puts the cursor in the box and waits ("Ready: scan now"); the scanner types
+        the code and presses Enter.
+      - The camera is in that message, "Use camera instead":
       - Live scanning wherever the page may use the camera (https, or localhost on the
         counter PC): the browser reads the barcode itself where it can (Chrome on Mac and
         Android), elsewhere (Windows, iPhone) the camera sends a frame to the server a few
@@ -14,7 +18,11 @@
       Optional data-photo-target="#id": where to list close matches when a photo has no barcode.
       Before the default action an event "barcode:scanned" fires on the input
       (detail: {code, product}); call event.preventDefault() to handle it yourself.
-   A USB barcode scanner needs none of this: it types the code and presses Enter. */
+   2. A USB scanner works without pressing anything too: a code scanned while the cursor is in
+      no box at all goes to the page's first [data-barcode-scan] box. A scanner types far faster
+      than a person (a few ms per key), which is how it is told apart from typing.
+   3. data-barcode-scan="fill": Enter from the scanner does not submit the whole form (the
+      product form); the code stays in the box and the cursor moves to the next field. */
 (function () {
   "use strict";
 
@@ -34,9 +42,8 @@
   var liveScan = "BarcodeDetector" in window && cameraAllowed;
   var liveFormats = liveScan ? BarcodeDetector.getSupportedFormats().catch(function () { return []; }) : Promise.resolve([]);
   var escapeHtml = function (s) { var d = document.createElement("div"); d.textContent = s == null ? "" : s; return d.innerHTML; };
-  var CAMERA_ICON = "<svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" " +
-    "stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z\"/>" +
-    "<circle cx=\"12\" cy=\"13\" r=\"3\"/></svg>";
+  var BARCODE_ICON = "<svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" " +
+    "stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M3 5v14M6 5v14M10 5v14M13 5v14M17 5v14M21 5v14\"/></svg>";
 
   function toast(text, kind) {
     var box = document.getElementById("bc-toast");
@@ -258,10 +265,54 @@
     });
   }
 
-  // 1. Camera button on every [data-barcode-scan] input, also in forms shown later (popup-form.js).
+  // The USB scanner: "Ready" on the box until a code arrives or the cursor leaves it.
+  var readyNote = null, readyInput = null;
+  function readyForScanner(input, useCamera) {
+    if (!readyNote) {
+      readyNote = document.createElement("div");
+      readyNote.className = "bc-toast bc-ready-note";
+      readyNote.setAttribute("role", "status");
+      document.body.appendChild(readyNote);
+    }
+    readyNote.innerHTML = "<strong>Ready: scan the barcode now</strong> with the barcode scanner." +
+      " <button type=\"button\" class=\"bc-link\">Use camera instead</button>";
+    readyNote.querySelector("button").addEventListener("mousedown", function (event) {
+      event.preventDefault();  // the box keeps the cursor until the camera opens
+      stopReady(input);
+      useCamera();
+    });
+    readyNote.hidden = false;
+    readyInput = input;
+    input.classList.add("bc-ready");
+    input.value = "";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.focus();
+  }
+  function stopReady(input) {
+    input.classList.remove("bc-ready");
+    if (readyNote && readyInput === input) readyNote.hidden = true;
+  }
+
+  // Tells scanner bursts from typing: the time between keys, per box or page.
+  function burstTracker() {
+    var last = 0, fast = 0;
+    return {
+      key: function () {
+        var now = Date.now();
+        fast = now - last < 50 ? fast + 1 : 0;
+        last = now;
+      },
+      scanner: function () { return fast >= 3 && Date.now() - last < 100; },
+      reset: function () { fast = 0; last = 0; }
+    };
+  }
+
+  // 1. A button on every [data-barcode-scan] input, also in forms shown later (popup-form.js).
   window.rmsBarcodeInputs = function (root) {
     if (!urls.photoFind) return;
     root.querySelectorAll("[data-barcode-scan]").forEach(function (input) {
+      if (input._bcDone) return;
+      input._bcDone = true;
       var picker = document.createElement("input");
       picker.type = "file";
       picker.accept = "image/*";
@@ -271,24 +322,69 @@
         if (picker.files[0]) findByPhoto(input, picker.files[0]);
         picker.value = "";
       });
-      var button = document.createElement("button");
-      button.type = "button";
-      button.className = "bc-btn bc-camera";
-      button.title = "Scan a barcode or photograph the product";
-      button.setAttribute("aria-label", "Scan with camera or photo");
-      button.innerHTML = CAMERA_ICON;
-      input.insertAdjacentElement("afterend", button);
-      input.insertAdjacentElement("afterend", picker);
       var usePhoto = function () { getPhoto(picker, function (file) { findByPhoto(input, file); }); };
-      button.addEventListener("click", function () {
+      var useCamera = function () {
         liveFormats.then(function (formats) {
           if (formats.length) scanInto(input, function () { return browserReader(formats); }, usePhoto, 200);
           else if (cameraAllowed && urls.frameFind) scanInto(input, function (status) { return serverReader(input, status); }, usePhoto, 250);
           else usePhoto();
         });
+      };
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "bc-btn bc-camera";
+      // The shop's wireless barcode scanner is the normal way, on every device (owner's
+      // choice); the camera is one tap further: "Use camera instead".
+      button.title = "Scan with the barcode scanner";
+      button.setAttribute("aria-label", "Scan with the barcode scanner");
+      button.innerHTML = BARCODE_ICON + "<span>Scan</span>";
+      button.addEventListener("click", function () { readyForScanner(input, useCamera); });
+      input.insertAdjacentElement("afterend", button);
+      input.insertAdjacentElement("afterend", picker);
+
+      var burst = burstTracker();
+      input.addEventListener("blur", function () { stopReady(input); });
+      input.addEventListener("keydown", function (event) {
+        if (event.key !== "Enter") { if (event.key.length === 1) burst.key(); return; }
+        var fromScanner = burst.scanner() || input.classList.contains("bc-ready");
+        burst.reset();
+        if (!fromScanner || !input.value.trim()) return;
+        stopReady(input);
+        if ((input.dataset.barcodeScan || "submit") !== "fill") return;  // Enter submits, as before
+        // "fill": keep the code, do not save the form; go on to the next field.
+        event.preventDefault();
+        toast("Barcode " + input.value.trim() + " read.", "ok");
+        var fields = Array.prototype.filter.call(input.form ? input.form.elements : [], function (f) {
+          return !f.disabled && f.type !== "hidden" && !f.hidden && f.offsetParent !== null && f.tagName !== "BUTTON" && f.type !== "file";
+        });
+        var next = fields[fields.indexOf(input) + 1];
+        if (next) next.focus();
       });
     });
   };
   window.rmsBarcodeInputs(document);
+
+  // 2. A scan while the cursor is in no box goes to the page's scan box.
+  var typed = "", lastKey = 0;
+  var typingPlace = function (el) {
+    return el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+  };
+  document.addEventListener("keydown", function (event) {
+    if (event.ctrlKey || event.metaKey || event.altKey || typingPlace(event.target)) { typed = ""; return; }
+    var now = Date.now(), quick = now - lastKey < 50;
+    lastKey = now;
+    if (event.key === "Enter") {
+      var code = typed;
+      typed = "";
+      if (!quick || code.length < 4 || document.querySelector("dialog[open]")) return;
+      var input = Array.prototype.find.call(document.querySelectorAll("[data-barcode-scan]"), function (el) { return el.offsetParent !== null; });
+      if (!input) return;
+      event.preventDefault();
+      input.focus();
+      deliver(input, code, null);
+      return;
+    }
+    if (event.key.length === 1) typed = quick ? typed + event.key : event.key;
+  });
 
 })();
