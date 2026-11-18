@@ -1037,6 +1037,9 @@ class ChalanTests(TestCase):
             self.assertIn(f'<option value="{value}">', page)
         with override_settings(BILL_PAPER="80"):
             self.assertContains(self.chalan(sale), 'data-default="80"')
+        # A receipt prints one copy per press: customer copy, then the shop copy on its own.
+        self.assertIn('data-print-copy="customer"', page)
+        self.assertIn('data-print-copy="shop"', page)
 
     def test_signature_line_only_on_udharo(self):
         cash = self.chalan(sell(self.cashier, self.product)).content.decode()

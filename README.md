@@ -322,11 +322,14 @@ Details: D22.
 
 ## Barcodes
 
-- **USB scanner:** plug it in, no setup. Scanning at the POS adds the product to the
-  cart; scanning in a product search opens the product.
-- **Camera:** the camera button next to the search boxes. Live scanning works in Chrome
+- **Barcode scanner (wireless or USB):** plug in its receiver, no setup. Press **Scan** next
+  to a box (the box turns green: "Ready: scan the barcode now"), or just scan: a scan while
+  the cursor is in no box goes to the page's scan box. At the POS it adds the product to the
+  cart; in a product search it opens the product.
+- **Camera:** press **Scan**, then **Use camera instead**. Live scanning works in Chrome
   on Android; on a PC it takes a webcam photo, which the system reads (offline).
-- **New product:** scan the box into the Barcode field (USB scanner or camera button).
+- **New product:** press **Scan** next to the Barcode field and scan the box. The code stays
+  in the field and the cursor moves on; the product is saved only with **Save**.
   SKU is your own code: leave it empty and one is made from the name, e.g.
   `PHILIPS-1001`.
 - **Changing a SKU:** allowed any time, also after sales. Every change is recorded,

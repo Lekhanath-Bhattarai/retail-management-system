@@ -23,14 +23,17 @@ in one place if the first test print is off (see "If the size is wrong").
 
 1. Make a sale (or open any bill: **Sales History →** a bill).
 2. Next to the Print button, set **Paper** to **Receipt printer 80 mm** (or 58 mm).
-   The bill on the screen turns into a narrow receipt; the button says **Print Receipt**.
+   The bill on the screen turns into a narrow receipt. There are now two buttons:
+   **Print Customer Copy** and **Print Shop Copy**.
    The choice is **remembered on this computer**: from now on every bill, and the print
    that opens right after checkout, is a receipt. Return slips follow the same choice.
-3. Click **Print Receipt**. In Chrome's print window:
+3. Click **Print Customer Copy** (right after checkout this one prints by itself). Tear it
+   off and give it to the customer, then click **Print Shop Copy** for the shop's own copy.
+   Each receipt says at the top which copy it is. In Chrome's print window:
    - **Destination**: the receipt printer.
    - **More settings → Margins: None**, **Scale: Default**, **Headers and footers: off**.
    - Chrome remembers these for next time.
-4. One receipt comes out (A4 gives two copies; a receipt gives one).
+4. One receipt comes out per press (A4 prints both copies at once).
 
 To go back to A4: set **Paper** to **A4 (2 copies)**.
 
@@ -87,7 +90,7 @@ printer's Stock to the new row size (cols × w + gaps, by h).
 | Wide empty strip on the right of the receipt | Make `--receipt-width` bigger |
 | Receipt writing too small / too big | Change `--receipt-font` |
 | Paper keeps feeding blank after the receipt | Printer preferences: a **roll/receipt** paper size, not A4 or Letter |
-| Two receipts come out | **Paper** next to Print must say Receipt, not A4 |
+| Two receipts come out at once | **Paper** next to Print must say Receipt, not A4 |
 | Page address or date printed at the top/bottom | Print window: **Headers and footers off**, **Margins: None** |
 | Stickers drift or print across two stickers | Calibrate the gaps (step 4 above); printer paper size = one **row** (all stickers across), media = labels with gaps |
 | Stickers come out sideways, squeezed, or on one column only | The printer's Stock must be **2.83 × 0.98 in** (Height 0.98, not 2.50), Orientation **Portrait** |
@@ -99,9 +102,12 @@ printer's Stock to the new row size (cols × w + gaps, by h).
 the section **"Receipt printer (D46)"**:
 
 ```css
-body.paper-80 { --receipt-width: 72mm; --receipt-font: 11.5px; }
-body.paper-58 { --receipt-width: 48mm; --receipt-font: 10.5px; }
+body.paper-80 { --receipt-width: 72mm; --receipt-font: 11.5px; --receipt-left: 1mm; }
+body.paper-58 { --receipt-width: 48mm; --receipt-font: 10.5px; --receipt-left: 1mm; }
 ```
+
+`--receipt-left` is the space from the paper's left edge: make it bigger to move the receipt
+right, 0 to start right at the edge.
 
 The width is what the printer can print, a little less than the paper: 80 mm paper
 prints about 72 mm (some 76 mm), 58 mm paper about 48 mm. Change the number in Notepad,

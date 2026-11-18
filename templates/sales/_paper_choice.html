@@ -7,6 +7,11 @@
         <option value="58">Receipt printer 58 mm</option>
     </select>
 </label>
-<button type="button" onclick="window.print()" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500">
+{# A4 prints both copies at once. A receipt prints one copy per press: the customer copy first,
+   then "Print Shop Copy" when the shop wants its own (bill-paper.js). #}
+<button type="button" data-print-copy="customer" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500">
     <span data-print-label>{{ print_label }}</span>
+</button>
+<button type="button" data-print-copy="shop" hidden class="rounded-md border border-blue-600 bg-white px-4 py-2 text-sm font-semibold text-blue-700 shadow-sm hover:bg-blue-50">
+    Print Shop Copy
 </button>
