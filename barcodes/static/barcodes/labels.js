@@ -2,8 +2,8 @@
    setting changes, so nobody has to press "update". The pages drawn here match the ones
    views.labels draws for the first load. The address bar keeps the settings (a reload or a
    bookmark prints the same), and this browser remembers what stickers show.
-   Only the shop's roll (D48): 2 stickers side by side, one row per printed page; "One
-   sticker only" leaves the right-hand sticker of every row empty. */
+   Only the shop's roll (D48): 2 stickers side by side, one row per printed page; "Left
+   sticker only" / "Right sticker only" leave the other sticker of every row empty. */
 (function () {
   "use strict";
 
@@ -54,9 +54,9 @@
     stickers[item.id] = label;
   });
 
-  function single() {
+  function side() {  // "left", "right", or "" for both stickers
     var radio = form.querySelector("[name=layout]:checked");
-    return !!(radio && radio.dataset.single);
+    return (radio && radio.dataset.side) || "";
   }
 
   function counts() {
@@ -98,10 +98,10 @@
     wanted = wanted.slice(0, maxLabels);
     $("too-many").hidden = total <= maxLabels;
 
-    // Rows of the roll: two stickers each, or the left one only
-    var rows = [];
-    if (single()) {
-      wanted.forEach(function (id) { rows.push([id, null]); });
+    // Rows of the roll: two stickers each, or only the left or the right one
+    var rows = [], only = side();
+    if (only) {
+      wanted.forEach(function (id) { rows.push(only === "left" ? [id, null] : [null, id]); });
     } else {
       for (var start = 0; start < wanted.length; start += 2) rows.push([wanted[start], wanted[start + 1] || null]);
     }
@@ -167,6 +167,7 @@
       var radio = form.querySelector("input[type=radio][name='" + name + "'][value='" + value + "']");
       if (box) box.checked = value === "1";
       else if (radio) radio.checked = true;  // an old choice (A4, own size) is simply not found
+      else if (name === "layout" && value === "single") form.querySelector("[name=layout][value=left]").checked = true;
     });
   }
 

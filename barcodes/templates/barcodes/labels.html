@@ -30,8 +30,8 @@
         {% for key, l in layouts.items %}
         <label class="choice">
           <input type="radio" name="layout" value="{{ key }}" {% if key == layout_key %}checked{% endif %}
-                 data-single="{% if l.single %}1{% endif %}">
-          <span class="pic pic-pair{% if l.single %} pic-single{% endif %}" aria-hidden="true"><i></i><i></i></span>
+                 data-side="{{ l.side|default:'' }}">
+          <span class="pic pic-pair{% if l.side %} pic-{{ l.side }}{% endif %}" aria-hidden="true"><i></i><i></i></span>
           <span class="choice-text"><strong>{{ l.title }}</strong><small>{{ l.detail }}</small></span>
         </label>
         {% endfor %}

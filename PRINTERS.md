@@ -65,12 +65,15 @@ Careful: the boxes are in **inches**. 25 mm is 0.98 in, not 2.50.
 **Printing:**
 1. Put in the sticker roll. The first time (and after changing rolls) hold the **FEED**
    button until it feeds a few stickers and stops: the printer learns the gaps.
-2. **Products →** search (e.g. `acron`) **→ Print Labels** prints the products shown on the
-   page; or open one product **→ Print Label**.
+2. **Products →** tick the products you want (the box at the start of each row). You can
+   search again and tick more: the ticks are kept. **Print Labels (3 chosen)** prints only
+   those. With nothing ticked, **Print Labels (this page)** prints every product shown; or
+   open one product **→ Print Label**.
 3. **1. Which stickers of the roll?**
    - **Both stickers**: fills the left and right sticker of every row (normal printing).
-   - **One sticker only**: only the left sticker of each row, the right one stays empty
-     (e.g. one sticker for a new product).
+   - **Left sticker only**: only the left sticker of each row, the right one stays empty.
+   - **Right sticker only**: only the right sticker of each row (when the left stickers of
+     the roll are already used).
 4. Choose how many and what each sticker shows, then **Print**. In Chrome's print window:
    the XP-365B, **Margins: None**, **Scale: Default**.
 5. Scan a printed sticker at the POS to check it.
@@ -92,6 +95,7 @@ printer's Stock to the new row size (cols × w + gaps, by h).
 | Paper keeps feeding blank after the receipt | Printer preferences: a **roll/receipt** paper size, not A4 or Letter |
 | Two receipts come out at once | **Paper** next to Print must say Receipt, not A4 |
 | Page address or date printed at the top/bottom | Print window: **Headers and footers off**, **Margins: None** |
+| Writing cut at the top or bottom on long prints | Every sticker has a blank edge (`--safe: 2.2mm` in `barcodes/static/barcodes/labels.css`); make it bigger, e.g. 2.8mm. Also calibrate (FEED button) |
 | Stickers drift or print across two stickers | Calibrate the gaps (step 4 above); printer paper size = one **row** (all stickers across), media = labels with gaps |
 | Stickers come out sideways, squeezed, or on one column only | The printer's Stock must be **2.83 × 0.98 in** (Height 0.98, not 2.50), Orientation **Portrait** |
 | Top line cut off / print too high or low | Advanced Options → **Vertical Offset**, in steps of 0.02 in |
@@ -102,8 +106,8 @@ printer's Stock to the new row size (cols × w + gaps, by h).
 the section **"Receipt printer (D46)"**:
 
 ```css
-body.paper-80 { --receipt-width: 72mm; --receipt-font: 11.5px; --receipt-left: 1mm; }
-body.paper-58 { --receipt-width: 48mm; --receipt-font: 10.5px; --receipt-left: 1mm; }
+body.paper-80 { --receipt-width: 72mm; --receipt-font: 11.5px; --receipt-left: 3mm; }
+body.paper-58 { --receipt-width: 48mm; --receipt-font: 10.5px; --receipt-left: 3mm; }
 ```
 
 `--receipt-left` is the space from the paper's left edge: make it bigger to move the receipt

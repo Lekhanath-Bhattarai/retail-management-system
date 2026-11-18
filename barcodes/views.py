@@ -6,7 +6,7 @@ from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_GET, require_POST
 
 from . import conf, products, reader
-from .labels import LAYOUTS, MAX_COPIES, MAX_LABELS, barcode_svg, roll_width
+from .labels import LAYOUTS, MAX_COPIES, OLD_LAYOUTS, MAX_LABELS, barcode_svg, roll_width
 from .templatetags.barcode_tags import money
 
 
@@ -95,8 +95,9 @@ def labels(request):
     for value in get.getlist("ids"):
         ids += [part.strip() for part in value.split(",") if part.strip().isdigit()]
 
-    # The shop's roll only (D48): both stickers of each row, or only the left one.
-    layout_key = get.get("layout") if get.get("layout") in LAYOUTS else "both"
+    # The shop's roll only (D48): both stickers of each row, or only the left or right one.
+    layout_key = OLD_LAYOUTS.get(get.get("layout"), get.get("layout"))
+    layout_key = layout_key if layout_key in LAYOUTS else "both"
     layout = {**LAYOUTS[layout_key], "page_w": roll_width(LAYOUTS[layout_key])}
     per_page = layout["cols"]
 
@@ -141,8 +142,10 @@ def labels(request):
         sheet += [item] * count
 
     slots = sheet[:MAX_LABELS]
-    if layout.get("single"):
+    if layout.get("side") == "left":
         pages = [[item, None] for item in slots]  # the right-hand sticker of each row stays empty
+    elif layout.get("side") == "right":
+        pages = [[None, item] for item in slots]  # the left-hand sticker stays empty
     else:
         pages = [slots[start:start + per_page] for start in range(0, len(slots), per_page)]
         if pages:
