@@ -711,6 +711,9 @@ After calibrating, long prints still cut the number under the barcode on the fir
 pinned to the sticker's bottom edge. The writing now sits together in the middle, the number
 right under the bars, and the bars are 7 mm high (5 mm with a 2-line name), so both edges stay
 blank and a little drift cuts nothing.
+Then (2026-11-19) a long name still pushed the number off on Windows: the price is now 2.9 mm
+(3.6 mm with Bigger writing) and the bars may shrink to 4 mm. PRINTERS.md section 1 is the
+whole printer setup for a new computer (one XP-365B added twice: Stickers and Receipt, COM4).
 
 ## Requirements status
 

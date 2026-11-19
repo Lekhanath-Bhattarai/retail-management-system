@@ -1,23 +1,56 @@
 # Printers: receipt bills and barcode stickers
 
-For setting up the shop's small printer (like the receipts at Bhatbhateni) and its
-barcode sticker printing. No code change is needed for either; sizes can be adjusted
-in one place if the first test print is off (see "If the size is wrong").
+For setting up the shop's Xprinter XP-365B for receipt bills (like the ones at Bhatbhateni)
+and barcode stickers. No code change is needed for either; sizes can be adjusted in one
+place if the first test print is off (see "If the size is wrong").
 
-## 1. Install the printer in Windows (once)
+## 1. Set up the Xprinter XP-365B on a new computer (once)
 
-1. Plug the printer in by USB and switch it on. Load the **receipt roll** first.
-2. Install its driver from the CD or the maker's website (the model is on the sticker
-   under the printer, e.g. Xprinter XP-…, Rongta, Epson TM-…). Windows' own "generic"
-   driver often prints blank or tiny.
-3. **Settings → Bluetooth & devices → Printers & scanners →** the printer **→ Printing
-   preferences**:
-   - Paper size: **80 mm × receipt / roll** (or "72 mm × 3276 mm", "80 × 297"; any
-     *roll* size). For a 58 mm printer: **58 mm**.
-   - If there is a **Cut** option: "cut at end of document".
-4. Print a Windows test page from the same screen. If it prints, the printer is ready.
-5. If the shop also prints A4 on another printer, **do not** make the small one the
-   default printer; choose it in the print window instead (step 2.4).
+The shop has **one** printer (Xprinter XP-365B) for both jobs, added to Windows **twice**:
+"Stickers" and "Receipt". Each keeps its own settings, and Chrome remembers its paper per
+printer, so nothing has to be switched between bills and stickers.
+
+**a) Driver and port**
+1. Connect the printer and switch it on. Install the **Xprinter XP-365B** driver (CD or
+   Xprinter's website). Windows' own generic driver prints blank or tiny.
+2. Port: **COM4** (the port that printed a test page; not "USB…"). Check it in **Printer
+   properties → Ports**.
+
+**b) Add it a second time**
+1. **Settings → Bluetooth & devices → Printers & scanners → Add device → Add manually →
+   "Add a local printer or network printer with manual settings"**.
+2. **Use an existing port: COM4**.
+3. Driver **Xprinter XP-365B → "Use the driver that is currently installed"**.
+4. Name it **Xprinter XP-365B Receipt**. Rename the first one **Xprinter XP-365B Stickers**
+   (**Printer properties → General**).
+
+**c) Stickers printer** (Printing preferences of *Xprinter XP-365B Stickers*):
+
+| Where | Setting |
+|---|---|
+| Page Setup → Stock → **Edit…** | Type **Die-Cut Labels**, Width **2.83 in**, Height **0.98 in**, Exposed liner Left / Right **0.00** |
+| Page Setup | Stock **USER (2.83 in x 0.98 in)**, Orientation **Portrait** (not 180°), no Mirror / Negative |
+| Page Setup → Advanced Options | Horizontal **0.00**, Vertical **0.00** (0.02–0.04 in only if the top line is cut) |
+
+**d) Receipt printer** (Printing preferences of *Xprinter XP-365B Receipt*):
+
+| Where | Setting |
+|---|---|
+| Page Setup → Stock → **Edit…** | Type **Continuous – Variable Length** (the receipt is as long as the bill), Width **3.15 in**, Height **11 in** (the most it can be) |
+| Page Setup | Orientation: **Portrait**, or **Portrait 180°** if the receipt comes out upside down |
+
+The boxes are in **inches**: 25 mm = 0.98 in, 72 mm = 2.83 in, 80 mm = 3.15 in.
+
+**e) Chrome, the first print on each printer** (Chrome remembers it after that):
+- **Stickers:** Destination **Xprinter XP-365B Stickers**, More settings → Paper size
+  **USER (2.83 × 0.98 in)**, Margins **None**, Scale **Default**.
+- **Bills:** Destination **Xprinter XP-365B Receipt**, Margins **None**, Scale **Default**,
+  Headers and footers **off**.
+
+**f) Changing rolls.** After putting the **sticker roll** in (also after billing on the
+receipt roll), calibrate: switch the printer off, hold **FEED**, switch it on, let go at the
+beep. It feeds a few stickers and stops at a gap. Without this the print creeps from row to
+row on long prints.
 
 ## 2. Bills on the receipt printer
 
@@ -30,7 +63,7 @@ in one place if the first test print is off (see "If the size is wrong").
 3. Click **Print Customer Copy** (right after checkout this one prints by itself). Tear it
    off and give it to the customer, then click **Print Shop Copy** for the shop's own copy.
    Each receipt says at the top which copy it is. In Chrome's print window:
-   - **Destination**: the receipt printer.
+   - **Destination**: **Xprinter XP-365B Receipt**.
    - **More settings → Margins: None**, **Scale: Default**, **Headers and footers: off**.
    - Chrome remembers these for next time.
 4. One receipt comes out per press (A4 prints both copies at once).
@@ -52,19 +85,10 @@ The shop uses one sticker roll: **35 × 25 mm stickers, 2 side by side, 2 mm apa
 Xprinter XP-365B. The sticker page is made for exactly that roll; each row of the roll
 (both stickers, 72 × 25 mm) is one printed page.
 
-**Printer settings that work** (Printing preferences of the XP-365B):
-
-| Where | Setting |
-|---|---|
-| Page Setup → Stock → **Edit…** | Type **Die-Cut Labels**, Width **2.83 in**, Height **0.98 in**, Exposed liner Left **0.00**, Right **0.00** |
-| Page Setup | Stock **USER (2.83 in x 0.98 in)**, Orientation **Portrait**, no Mirror / Negative |
-| Page Setup → Advanced Options → Printing Position | Horizontal **0.00**, Vertical **0.04 in** (moves the print 1 mm down), Default Orientation **0°** |
-
-Careful: the boxes are in **inches**. 25 mm is 0.98 in, not 2.50.
+Printer settings: section 1c (the *Stickers* printer).
 
 **Printing:**
-1. Put in the sticker roll. The first time (and after changing rolls) hold the **FEED**
-   button until it feeds a few stickers and stops: the printer learns the gaps.
+1. Put in the sticker roll and calibrate (section 1f): the printer learns the gaps.
 2. **Products →** tick the products you want (the box at the start of each row). You can
    search again and tick more: the ticks are kept. **Print Labels (3 chosen)** prints only
    those. With nothing ticked, **Print Labels (this page)** prints every product shown; or
@@ -75,7 +99,7 @@ Careful: the boxes are in **inches**. 25 mm is 0.98 in, not 2.50.
    - **Right sticker only**: only the right sticker of each row (when the left stickers of
      the roll are already used).
 4. Choose how many and what each sticker shows, then **Print**. In Chrome's print window:
-   the XP-365B, **Margins: None**, **Scale: Default**.
+   **Xprinter XP-365B Stickers**, **Margins: None**, **Scale: Default**.
 5. Scan a printed sticker at the POS to check it.
 
 Put the receipt roll back before billing.
