@@ -60,10 +60,10 @@ def barcode_svg(value, module_px=None, height_px=None):
     )
 
 
-# The shop's sticker roll (D47, D48): Xprinter XP-365B, 35 × 25 mm stickers, 2 side by side,
-# 2 mm apart. One row of the roll is one printed page (72 × 25 mm), so the printer driver's
+# The shop's sticker roll (D47, D48): Xprinter XP-365B, 35 × 20 mm stickers, 2 side by side,
+# 2 mm apart. One row of the roll is one printed page (72 × 20 mm), so the printer driver's
 # paper is that row (PRINTERS.md). TO USE ANOTHER ROLL: change these numbers.
-ROLL = {"kind": "roll", "cols": 2, "rows": 1, "w": 35, "h": 25, "gap": 2}
+ROLL = {"kind": "roll", "cols": 2, "rows": 1, "w": 35, "h": 20, "gap": 2}
 # "side": which sticker of each row is printed when only one is (the other stays empty).
 LAYOUTS = {
     "both": {**ROLL, "title": "Both stickers", "detail": "Fills the left and right sticker of each row"},

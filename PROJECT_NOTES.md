@@ -715,6 +715,24 @@ Then (2026-11-19) a long name still pushed the number off on Windows: the price 
 (3.6 mm with Bigger writing) and the bars may shrink to 4 mm. PRINTERS.md section 1 is the
 whole printer setup for a new computer (one XP-365B added twice: Stickers and Receipt, COM4).
 
+### D52 — Stickers: no blank row after each row (2026-12-29)
+The printed page was exactly 25 mm high, but the driver's paper is 0.98 in (24.89 mm, less after
+rounding), so Chrome put the overflow on an extra blank page after every row. In print the page
+is now 1 mm shorter than the row (`labels.css`); the sticker layout is unchanged.
+
+
+### D53 — The roll's stickers are 20 mm high, not 25 (2026-12-29)
+Prints crept about 3 mm further along on every row. Measured from photos against the 7 mm bars, the
+stickers are about 35 × 20 mm with a 2 mm gap. `labels.ROLL` is now 20 mm high (72 × 20 mm rows; replaces the size in
+D48) and the writing a little tighter to fit. The driver paper "Barcode" is 71.9 × 20 mm, Die-Cut Labels.
+
+
+### D54 — Receipt: item table with lines, clear of the right edge (2026-12-29)
+On 80 mm paper the receipt is 68 mm wide, 5 mm from the left (`chalan.css`), and the item table has a
+line around every cell, so Rate and Amount are easy to tell apart. The two Windows printers are named
+**Barcode** and **Receipt**; the printer itself stays in LABEL mode for both (`PRINTERS.md`).
+
+
 ## Requirements status
 
 **Confirmed:** Inventory management is needed (owner's original request).

@@ -92,7 +92,7 @@
    is cut off, make it smaller; if there is a wide empty strip on the right, make it bigger.
    --receipt-font is the size of the writing. --receipt-left is the space from the paper's left
    edge (printed receipts start at the left, not centred): bigger moves it right, 0 = at the edge. */
-body.paper-80 { --receipt-width: 72mm; --receipt-font: 11.5px; --receipt-left: 3mm; }
+body.paper-80 { --receipt-width: 68mm; --receipt-font: 11.5px; --receipt-left: 5mm; }
 body.paper-58 { --receipt-width: 48mm; --receipt-font: 10.5px; --receipt-left: 3mm; }
 
 body.paper-80 .ch-copy, body.paper-58 .ch-copy {
@@ -113,11 +113,12 @@ body.paper-80 .ch-meta, body.paper-58 .ch-meta { display: block; margin: 0.4rem 
 body.paper-80 .ch-meta table, body.paper-58 .ch-meta table { width: 100%; margin: 0; }
 body.paper-80 .ch-meta th, body.paper-58 .ch-meta th { width: 30%; padding: 0 0.4rem 0 0; }
 
+/* Item table: a line around every cell, so Rate and Amount are easy to tell apart. */
 body.paper-80 .ch-items th, body.paper-80 .ch-items td,
-body.paper-58 .ch-items th, body.paper-58 .ch-items td { border: none; padding: 0.15rem 0.15rem; }
-body.paper-80 .ch-items thead th, body.paper-58 .ch-items thead th { border-top: 1px dashed #111111; border-bottom: 1px dashed #111111; }
-body.paper-80 .ch-items tbody tr:last-child td, body.paper-58 .ch-items tbody tr:last-child td { border-bottom: 1px dashed #111111; }
-body.paper-80 .ch-sn, body.paper-58 .ch-sn { width: 1.4em; }
+body.paper-58 .ch-items th, body.paper-58 .ch-items td { border: 1px solid #111111; padding: 0.2rem 0.25rem; font-size: 0.95em; line-height: 1.25; overflow-wrap: anywhere; }
+body.paper-80 .ch-items .ch-num, body.paper-58 .ch-items .ch-num { overflow-wrap: normal; }
+body.paper-80 .ch-items .ch-num:nth-child(3), body.paper-58 .ch-items .ch-num:nth-child(3) { white-space: normal; }  /* Qty: the unit may go under the number */
+body.paper-80 .ch-items .ch-sn, body.paper-58 .ch-items .ch-sn { width: 1.9em; padding-left: 0; padding-right: 0; white-space: nowrap; }
 body.paper-58 .ch-items th:nth-child(4), body.paper-58 .ch-items td:nth-child(4) { display: none; }  /* 58 mm: no Rate column */
 
 body.paper-80 .ch-bottom, body.paper-58 .ch-bottom { display: flex; flex-direction: column-reverse; gap: 0.4rem; margin-top: 0.3rem; }
@@ -139,5 +140,5 @@ body.paper-80 .ch-void-mark, body.paper-58 .ch-void-mark { font-size: 2.5rem; }
 body.paper-80 .ch-note, body.paper-58 .ch-note { margin-top: 0.4rem; }
 
 @media print {
-    body.paper-80 .ch-copy, body.paper-58 .ch-copy { margin: 0 0 0 var(--receipt-left); padding: 2mm 0 6mm; }
+    body.paper-80 .ch-copy, body.paper-58 .ch-copy { margin: 0 0 0 var(--receipt-left); padding: 14mm 0 6mm; }
 }

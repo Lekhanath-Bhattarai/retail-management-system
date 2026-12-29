@@ -157,9 +157,9 @@ class ManagerOnlyTests(TestCase):
 
         each = page(mode="each", **{f"q_{self.product.pk}": "2", f"q_{other.pk}": "0"})
         self.assertEqual(each.count('class="label"'), 2)  # 0 leaves a product out
-        # The shop's roll only (D48): 35 x 25 mm stickers, 2 side by side, 2 mm apart = 72 x 25 mm rows.
+        # The shop's roll only (D48): 35 x 20 mm stickers, 2 side by side, 2 mm apart = 72 x 20 mm rows.
         both = page(copies="3")  # 2 products x 3 = 6 stickers
-        self.assertIn("size: 72mm 25mm", both)
+        self.assertIn("size: 72mm 20mm", both)
         self.assertEqual(both.count('<section class="page">'), 3)
         self.assertEqual(both.count('class="label empty"'), 0)
         odd = page(mode="each", **{f"q_{self.product.pk}": "1", f"q_{other.pk}": "0"})
@@ -172,7 +172,7 @@ class ManagerOnlyTests(TestCase):
             empty_first = first_row.index('label empty') < first_row.index('class="label"')
             self.assertEqual(empty_first, key == "right")
         for old in ("a4-24", "custom", "roll-50x25"):  # old links and bookmarks print on the roll
-            self.assertIn("size: 72mm 25mm", page(layout=old))
+            self.assertIn("size: 72mm 20mm", page(layout=old))
         self.assertNotIn("My own sticker size", both)
         self.assertNotIn("A4 sheet", both)
         hidden = page(price="0", code="0", text="big")
