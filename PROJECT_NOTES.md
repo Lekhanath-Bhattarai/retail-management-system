@@ -733,6 +733,12 @@ line around every cell, so Rate and Amount are easy to tell apart. The two Windo
 **Barcode** and **Receipt**; the printer itself stays in LABEL mode for both (`PRINTERS.md`).
 
 
+### D55 — Printer setup by double-click (2026-12-29)
+`Setup Printers.cmd` (`scripts/setup_printers.ps1`) makes the Barcode and Receipt printers on a shop
+PC and sets the driver's papers; it backs up the old paper sizes and never prints. The sticker size
+in it must match `labels.ROLL`. The driver, LABEL mode and calibrating stay manual.
+
+
 ## Requirements status
 
 **Confirmed:** Inventory management is needed (owner's original request).

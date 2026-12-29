@@ -38,7 +38,8 @@ Everything is in `C:\RMS`. The downloaded folder can be deleted afterwards.
 3. Enter the opening stock of each product (Products → the product → Adjust Stock).
 4. Open **Backups** and add a USB drive or Google Drive/OneDrive folder, then print the
    recovery sheet it shows.
-5. A small receipt / sticker printer: follow [PRINTERS.md](PRINTERS.md).
+5. A small receipt / sticker printer: install its driver, double-click **Setup Printers**,
+   then follow [PRINTERS.md](PRINTERS.md), section 1 e) and f).
 
 Close the window when the shop closes: the system checks the data, takes a backup and
 shuts the database down by itself.
