@@ -10,6 +10,11 @@ The shop has **one** printer (Xprinter XP-365B) for both jobs, added to Windows 
 "Barcode" and "Receipt". Each keeps its own settings, and Chrome remembers its paper per
 printer, so nothing has to be switched between bills and stickers.
 
+**Quick way:** connect the printer, install its **Xprinter XP-365B** driver, then double-click
+**Setup Printers** in the downloaded folder (or in `C:\RMS\app`). It makes the *Barcode* and
+*Receipt* printers with the right papers and checks them; nothing is printed. It is safe to run
+again. Then only e) and f) below are left. To do it all by hand:
+
 **a) Driver and port**
 1. Connect the printer and switch it on. Install the **Xprinter XP-365B** driver (CD or
    Xprinter's website). Windows' own generic driver prints blank or tiny.
